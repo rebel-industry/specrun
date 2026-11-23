@@ -8,6 +8,7 @@ describe('ConfigSchema', () => {
     expect(ConfigSchema.parse({ verify })).toEqual({
       specsDir: 'specrun/specs',
       featuresDir: 'specrun/features',
+      glossary: 'specrun/GLOSSARY.md',
       verify,
       verifyFinal: [],
       setup: null,

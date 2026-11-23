@@ -38,6 +38,7 @@ Follow the **refine** skill. Before the questions, walk this checklist and mark 
 - tests and verify
 - docs to update
 - feature map impact (features touched, new features) — only with a map
+- domain terms (new, renamed, redefined, ambiguous; Czech words the user used) — glossary skill
 - out of scope
 
 ## 3. Gate

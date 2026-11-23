@@ -23,6 +23,7 @@ export const DEFAULT_SIZES: Readonly<Record<SizeName, Size>> = {
 /** Kept under one `specrun/` folder so the feature map never sits among the specs (`run --all`). */
 export const DEFAULT_SPECS_DIR = 'specrun/specs';
 export const DEFAULT_FEATURES_DIR = 'specrun/features';
+export const DEFAULT_GLOSSARY = 'specrun/GLOSSARY.md';
 
 const VerifyStepSchema = z.strictObject({
   name: z.string().min(1),
@@ -73,6 +74,8 @@ export const ConfigSchema = z.strictObject({
   specsDir: z.string().min(1).default(DEFAULT_SPECS_DIR),
   /** Repo-relative feature map folder; when it doesn't exist every feature-map step is skipped. */
   featuresDir: z.string().min(1).default(DEFAULT_FEATURES_DIR),
+  /** Repo-relative domain glossary maintained by the plugin skills; specrun itself never reads it. */
+  glossary: z.string().min(1).default(DEFAULT_GLOSSARY),
   verify: z.array(VerifyStepSchema).min(1),
   /** Extra steps (e.g. the full test suite) after the spec's last task and after a merge. */
   verifyFinal: z.array(VerifyStepSchema).default([]),

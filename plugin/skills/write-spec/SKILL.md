@@ -92,9 +92,11 @@ configured ranges before sizing.
 permission rules, data model or migration changes, cross-cutting refactors shared by several
 callers, tricky state / history / concurrency handling. Everything else is `default`.
 
-**Feature map.** When the context or repo has a feature map (`<featuresDir>/README.md`; format:
-**feature-map** skill), add a last task "Update the feature map" (`needs: all`, size S, model
-default) from `templates/feature-map-task.md`. Without a map, no such task.
+**Living docs.** When the repo has a feature map (`<featuresDir>/README.md`; format:
+**feature-map** skill) or a glossary (the `glossary` file; format: **glossary** skill), add one
+last task "Update the feature map and glossary" — named after the docs that exist — (`needs: all`,
+size S, model default) from `templates/docs-task.md`. Keep the glossary part only when the spec
+agreed term changes. No feature map and no term changes → no such task.
 
 In §4 of the README, add one line on how the work was cut when it isn't obvious.
 
@@ -138,12 +140,17 @@ With a feature map, each task also gets `features: [<area>/<name>]` — the feat
 - §3 Decision log: one row per decision, precise enough to implement without guessing (names,
   formats, keys, signatures). Date + "agreed with the product owner". With a user-visible
   change, a `### UI/UX` subsection below the table holds the agreed walkthrough (refine §4) in
-  English: entry points, flow, mockups, states, texts.
+  English: entry points, flow, mockups, states, texts. Terms the spec adds, renames or
+  redefines get one decision row listing each term with its definition, Czech words and words to
+  avoid — the docs task applies exactly that row.
 - §4 Tasks: the overview table only (link, Needs, size, model — the same as `tasks.yaml`);
   details live in the briefs.
 - §5 Resolved questions (`Q1…`, answer in bold, decision ID). §6 Out of scope.
 
 **tasks/<PX>-n.md** — self-contained; the agent sees nothing else from the spec:
+
+- Write every file of the spec in the glossary's terms (it is in the agent's context through
+  `CLAUDE.md`); a brief that names code after a new term quotes the term decision.
 
 - **Decisions:** quote verbatim every decision the task implements, the §5 answers it depends
   on, and the side effects from §2 that concern it. Don't reference IDs without the text. A UI
@@ -188,7 +195,8 @@ nothing is left.
    neighbouring words. Rephrase so no inline code contains a backtick. Also check numbered
    lists: a continuation line starting with inline code that contains `<…>` can lose its
    indentation.
-2. With a feature map: every brief lists the features it touches; the last task is the map update.
+2. With a feature map: every brief lists the features it touches. With a feature map or agreed
+   term changes: the last task is the docs update.
 3. Consistency: every task in `tasks.yaml` has a brief and a row in the README overview with the
    same phase, needs, size and model; the brief's header line has the same phase and needs;
    every decision ID a brief cites is quoted in it and exists in §3.

@@ -19,6 +19,10 @@ Before asking anything, learn what the codebase already answers:
   of earlier specs are binding unless the user reopens them.
 - Find existing patterns the solution should reuse (modules, components, data shapes, naming,
   error handling, translations) and the exact files it would touch.
+- Map the user's words onto the glossary (`GLOSSARY.md`, in context via `CLAUDE.md`; format:
+  **glossary** skill) — its `_Czech_` lines translate Czech requests. A new concept, a rename, a
+  redefinition, or one word used for two things is a **blocker**: settle the term (name,
+  definition, Czech words, words to avoid) with the user, never pick it silently.
 - Never ask what you can find out yourself. Never ask about things with an obvious conventional
   default — decide, and mention the default in the summary.
 
@@ -66,7 +70,8 @@ Rules for every question:
   "which places / which roles" questions.
 - Use **`preview`** when comparing concrete artifacts: ASCII mockups of layouts, data shapes,
   API signatures, URL or CLI formats. Previews only work with single-select.
-- Phrase questions in the user's language and in the domain terms they use.
+- Phrase questions in the user's language, with the glossary's terms (or the words the user
+  uses, when there is no glossary).
 - One decision per question. Don't bundle "A and also B?".
 
 Order of rounds:
@@ -114,6 +119,8 @@ After the last round, give a compact summary the user can scan:
 - **Decisions** — one line each: question → answer → consequence. Mark which ones were your
   defaults (not asked) so the user can still object.
 - **UI/UX** — the agreed walkthrough from §4 (or "no user-visible change").
+- **Terms** — new, renamed or redefined domain terms: term — definition · Czech words · avoid
+  (or "no term changes"). They become one decision and the glossary update.
 - **Risks accepted / mitigated** — what you will handle and how.
 - **Out of scope** — what was explicitly declined.
 - **File map** — the list from §1, updated with the decisions (drop files a declined variant

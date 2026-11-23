@@ -1,6 +1,6 @@
 {
   "name": "@rebel-industry/specrun",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "description": "Runs implementation specs task by task with Claude, unattended",
   "type": "module",
   "license": "MIT",

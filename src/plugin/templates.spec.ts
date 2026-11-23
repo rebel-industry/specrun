@@ -41,12 +41,12 @@ describe('write-spec templates', () => {
   });
 });
 
-describe('feature-map task template', () => {
+describe('docs task template', () => {
   const read = (file: string): string =>
     readFileSync(join(SKILLS_DIR, 'write-spec/templates', file), 'utf8');
 
   it('names the check and needs: all, with the header line of task.md', () => {
-    const template = read('feature-map-task.md');
+    const template = read('docs-task.md');
     expect(template).toContain('specrun features check');
     expect(template).toContain('needs: all');
     const format = /^Phase \d+ · Needs: .+ · Implements: .+$/m;
@@ -97,8 +97,10 @@ describe('plugin skills', () => {
     .filter((entry) => entry.isDirectory())
     .map((entry) => entry.name);
 
-  it('ships refine, write-spec, plan and feature-map', () => {
-    expect(skills).toEqual(expect.arrayContaining(['refine', 'write-spec', 'plan', 'feature-map']));
+  it('ships refine, write-spec, plan, feature-map and glossary', () => {
+    expect(skills).toEqual(
+      expect.arrayContaining(['refine', 'write-spec', 'plan', 'feature-map', 'glossary']),
+    );
   });
 
   it.each(skills)('%s has a SKILL.md with name and description frontmatter', (skill) => {

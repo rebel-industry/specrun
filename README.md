@@ -113,6 +113,15 @@ Ask the `feature-map` skill to "create the feature map" in a repo without `<feat
 
 Only you flip `draft` to `verified` — do it gradually, e.g. when a spec touches a doc.
 
+## Glossary
+
+A repo can keep its domain language in one file, `glossary` in `specrun.config.json` (default
+`specrun/GLOSSARY.md`): English terms with a tight definition, the Czech words used when assigning
+work and the words to avoid, plus relationships and resolved ambiguities. Import it in `CLAUDE.md`
+(`@specrun/GLOSSARY.md`) so every session — planning, runs, reviews — has it in context. Refine
+settles new or renamed terms with you, and the spec's last docs task writes them in. The format
+and the bootstrap ("create the glossary") are in the plugin's `glossary` skill.
+
 ## Planning
 
 `specrun plan -n <name>` creates the next numbered spec folder (`docs/<NNN>-<name>/`) and starts
