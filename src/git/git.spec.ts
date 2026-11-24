@@ -59,6 +59,29 @@ describe('createGit', () => {
     expect(await git.isClean(['docs'])).toBe(false);
   });
 
+  it('cherry-picks a commit onto the checked-out branch, aborting a conflict', async () => {
+    sh(dir, 'switch', '-q', '-c', 'side');
+    writeFileSync(join(dir, 'b.txt'), 'side\n');
+    sh(dir, 'add', '-A');
+    sh(dir, 'commit', '-q', '-m', 'side b');
+    const side = sh(dir, 'rev-parse', 'HEAD').trim();
+    writeFileSync(join(dir, 'a.txt'), 'side\n');
+    sh(dir, 'commit', '-q', '-am', 'side a');
+    const conflicting = sh(dir, 'rev-parse', 'HEAD').trim();
+    sh(dir, 'switch', '-q', 'main');
+    writeFileSync(join(dir, 'a.txt'), 'main\n');
+    sh(dir, 'commit', '-q', '-am', 'main a');
+
+    const picked = await git.cherryPick(side);
+    expect(picked).toEqual({ ok: true, sha: sh(dir, 'rev-parse', 'HEAD').trim() });
+    expect(sh(dir, 'log', '-1', '--format=%B')).toContain(`(cherry picked from commit ${side})`);
+
+    const failed = await git.cherryPick(conflicting);
+    expect(failed.ok).toBe(false);
+    expect(await git.isClean()).toBe(true);
+    expect(sh(dir, 'log', '-1', '--format=%s').trim()).toBe('side b');
+  });
+
   it('tells whether a branch is merged', async () => {
     sh(dir, 'branch', 'merged');
     sh(dir, 'checkout', '-q', '-b', 'ahead');

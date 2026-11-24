@@ -53,6 +53,11 @@ export interface Git {
     branch: string,
     mode: 'ff-only' | 'merge',
   ): Promise<{ ok: true } | { ok: false; error: string }>;
+  /**
+   * `git cherry-pick -x` onto the checked-out branch; on failure aborts it (a conflict would leave
+   * the checkout half-applied) and returns git's message.
+   */
+  cherryPick(sha: string): Promise<{ ok: true; sha: string } | { ok: false; error: string }>;
   /** Commits reachable from `to` but not from `from`. */
   countCommits(from: string, to: string): Promise<number>;
   remoteExists(name: string): Promise<boolean>;
@@ -259,6 +264,17 @@ export function createGit(cwd: string, run: ProcessRunner): Git {
       if (result.code === 0) return { ok: true };
       // A conflicted merge would leave the checkout half-merged; put it back as it was.
       await run('git', ['merge', '--abort'], { cwd });
+      return {
+        ok: false,
+        error: (result.stdout + result.stderr).trim() || `exit code ${result.code}`,
+      };
+    },
+
+    async cherryPick(sha) {
+      const result = await run('git', ['cherry-pick', '-x', sha], { cwd });
+      if (result.code === 0) return { ok: true, sha: await api.head() };
+      // Fails when nothing was started (e.g. a dirty index refused it): nothing to undo then.
+      await run('git', ['cherry-pick', '--abort'], { cwd });
       return {
         ok: false,
         error: (result.stdout + result.stderr).trim() || `exit code ${result.code}`,

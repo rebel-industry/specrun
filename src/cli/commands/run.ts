@@ -206,7 +206,8 @@ export function register(
       checkFlags(spec, flags);
       const repoRoot = findRepoRoot(deps.cwd);
       await ensureConfig(repoRoot, deps);
-      const config = loadConfig(repoRoot);
+      // SRD-41: replaced when a task commits a config change, so a run started afterwards uses it.
+      let config = loadConfig(repoRoot);
       const setExitCode = overrides.setExitCode ?? ((code) => void (process.exitCode = code));
       const allOptions = {
         base: flags.base,
@@ -274,6 +275,9 @@ export function register(
             signal: controller.signal,
             stop: controls.stop,
             version,
+            onConfigChange: (changed) => {
+              config = changed;
+            },
           };
           const result =
             spec === undefined

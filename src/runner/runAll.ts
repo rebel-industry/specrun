@@ -233,6 +233,7 @@ export async function runAll(options: RunAllOptions, deps: RunAllDeps): Promise<
     const withWork = specs.filter(
       (loaded) => runnableTasks(loaded.spec, stateOf(loaded), options).length > 0,
     );
+    let current = config;
     const summaries: SpecSummary[] = [];
     let end: Pick<RunAllResult, 'exitCode' | 'message'> | null = null;
     for (const loaded of specs) {
@@ -272,7 +273,16 @@ export async function runAll(options: RunAllOptions, deps: RunAllDeps): Promise<
               : { modelOverride: options.modelOverride }),
             ...(options.burn === undefined ? {} : { burn: options.burn }),
           },
-          { ...deps, reporter: withPosition(deps.reporter, index + 1, withWork.length) },
+          {
+            ...deps,
+            config: current,
+            // SRD-41: the next spec runs with what this one committed.
+            onConfigChange: (changed) => {
+              current = changed;
+              deps.onConfigChange?.(changed);
+            },
+            reporter: withPosition(deps.reporter, index + 1, withWork.length),
+          },
         );
         outcome = { kind: 'ran', result };
         if (result.reason !== 'done') {

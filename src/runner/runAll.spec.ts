@@ -149,6 +149,27 @@ describe('runAll', () => {
     expect(result.specs.map((s) => s.outcome.kind)).toEqual(['ran', 'not-run']);
   });
 
+  it('runs the next spec with the config the previous one committed (SRD-41)', async () => {
+    addSpec('alpha', 'A');
+    addSpec('beta', 'B');
+    const changed = { ...config(), maxTurns: 42 };
+    const seen: number[] = [];
+    const reported: number[] = [];
+    await runAll(
+      { base: 'HEAD', retryBlocked: false },
+      deps([], {
+        onConfigChange: (c) => void reported.push(c.maxTurns),
+        runSpec: (_options, specDeps) => {
+          seen.push(specDeps.config.maxTurns);
+          specDeps.onConfigChange?.(changed);
+          return Promise.resolve({ exitCode: 0, reason: 'done' });
+        },
+      }),
+    );
+    expect(seen).toEqual([150, 42]);
+    expect(reported).toEqual([42, 42]);
+  });
+
   it('starts no spec after a stop request', async () => {
     addSpec('alpha', 'A');
     const stop = createStopRequest();

@@ -176,6 +176,18 @@ export function createEventFormatter(): EventFormatter {
           );
         case 'protocol.violation':
           return one(`! ${event.task} protocol violation: ${event.detail}`, 'yellow');
+        case 'config.committed': {
+          const where =
+            event.propagation.status === 'picked'
+              ? `, picked onto ${event.propagation.branch}`
+              : event.propagation.status === 'skipped'
+                ? `, not in the main checkout: ${event.propagation.reason}`
+                : '';
+          return one(
+            `⚙ ${event.task} config committed ${event.commit.slice(0, 7)}${where}`,
+            event.propagation.status === 'skipped' ? 'yellow' : 'dim',
+          );
+        }
         default:
           return null;
       }

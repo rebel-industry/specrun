@@ -10,10 +10,13 @@ code:
   - src/verify/
   - src/git/git.ts
   - src/git/commitMessage.ts
+  - src/config/configDiff.ts
+  - src/runner/configChange.ts
 tests:
   - src/verify/verify.spec.ts
   - src/git/git.spec.ts
   - src/git/commitMessage.spec.ts
+  - src/config/configDiff.spec.ts
 specs:
   - v1
 ---
@@ -23,7 +26,7 @@ specs:
 ## Purpose
 
 Turns a finished agent session into a trustworthy commit, or keeps the failed work for a human,
-so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24](../../v1/README.md).
+so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24, SRD-41](../../v1/README.md).
 
 ## Capabilities
 
@@ -33,6 +36,8 @@ so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24](.
 - Every commit carries the task and session as trailers, plus any extra trailers the user configured.
 - A task that stays red, or that the agent blocks, is blocked and its changes are parked under a git ref the user can inspect.
 - After parking, the next task starts from a clean tree.
+- A task that changes the project's specrun config is checked with the new config right away; on green the change gets its own commit, which is also applied to the branch the user has checked out, so the next run uses it too.
+- If the config change can't be applied to the user's checkout safely, the run says so and leaves the user's files alone.
 
 ## Expectations
 
@@ -41,6 +46,8 @@ so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24](.
 - Parked work includes untracked files but not ignored ones, and is never lost by a later run.
 - The commit subject names the task, even if the agent's message left it out.
 - The failure summary the agent gets is short enough to act on, not the full output.
+- An invalid config written by the agent is handed back to it like a failed check, never adopted.
+- A config change that removes a check step shows up for review as a deviation.
 
 ## Out of scope
 

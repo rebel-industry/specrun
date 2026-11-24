@@ -3,7 +3,9 @@ import { writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { z } from 'zod';
 import type { PreparedAccount } from '../accounts/prepare.js';
+import { describeDiff, type ConfigDiff } from '../config/configDiff.js';
 import type { Config } from '../config/configSchema.js';
+import { CONFIG_FILE } from '../config/loadConfig.js';
 import type {
   CompleteTaskPayload,
   EventOf,
@@ -46,7 +48,14 @@ import {
 } from '../session/followUps.js';
 import { loadSpec, specDir } from '../spec/loadSpec.js';
 import type { SpecTask } from '../spec/specSchema.js';
-import { runVerify, verifySteps } from '../verify/verify.js';
+import { runVerify, verifySteps, type VerifyResult } from '../verify/verify.js';
+import {
+  configDeviation,
+  invalidConfigResult,
+  propagateConfig,
+  readWorktreeConfig,
+  type Propagation,
+} from './configChange.js';
 import { acquireLock, isProcessAlive, lockFile, type Lock } from './lock.js';
 import type { RunPhase, RunReporter, WaitingUpdate } from './reporter.js';
 import { NO_STOP, type StopRequest } from './stopRequest.js';
@@ -87,6 +96,8 @@ export interface RunSpecDeps {
   /** Defaults: `process.pid` and a `kill(pid, 0)` probe. */
   pid?: number;
   isAlive?: (pid: number) => boolean;
+  /** SRD-41: a task's config change was committed; later work (the next spec) should use it. */
+  onConfigChange?: (config: Config) => void;
 }
 
 export type RunReason = EventOf<'run.finished'>['reason'];
@@ -207,7 +218,11 @@ function previewDone(state: SpecState, task: string, payload: CompleteTaskPayloa
  * record them in yet; everything after `run.started` ends in a `run.finished`.
  */
 export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promise<RunResult> {
-  const { repoRoot, config, clock, reporter, signal } = deps;
+  const { repoRoot, clock, reporter, signal } = deps;
+  // SRD-41: `settled` is the committed config; `config` the one in force, which includes the
+  // running task's uncommitted change of specrun.config.json until it is committed or blocked.
+  let settled = deps.config;
+  let config = settled;
   const stop = deps.stop ?? NO_STOP;
   const take = (name: string): Lock =>
     acquireLock(lockFile(repoRoot, name), deps.pid ?? process.pid, deps.isAlive ?? isProcessAlive);
@@ -420,6 +435,31 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       append({ t: 'task.committed', task: task.id, commit, ...stat });
     };
 
+    /** SRD-41: committed on its own and cherry-picked, so the main checkout's config follows. */
+    const commitConfig = async (task: SpecTask, diff: ConfigDiff): Promise<void> => {
+      const commit = await git.commitPaths(
+        {
+          subject: `chore(specrun): update ${CONFIG_FILE} (${task.id})`,
+          body: describeDiff(diff).join('\n'),
+          trailers: config.commitTrailers,
+        },
+        [CONFIG_FILE],
+      );
+      if (commit === null) return;
+      const propagation: Propagation = deps.config.worktree
+        ? await propagateConfig(createGit(repoRoot, deps.run), commit)
+        : { status: 'in-place' };
+      settled = config;
+      deps.onConfigChange?.(config);
+      append({ t: 'config.committed', task: task.id, commit, ...diff, propagation });
+      if (propagation.status === 'skipped') {
+        reporter.log(
+          'warn',
+          `${CONFIG_FILE} of ${task.id} not in the main checkout (${propagation.reason}); cherry-pick ${commit.slice(0, 7)} by hand`,
+        );
+      }
+    };
+
     /** SRD-22: the log is committed first, so parking takes only the agent's work. */
     const blockTask = async (
       task: SpecTask,
@@ -427,6 +467,8 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       reason: string,
       kind?: string,
     ): Promise<void> => {
+      // A config change is parked with the rest of the work, so it is no longer in force.
+      config = settled;
       budgetCheck(task);
       const ref = `refs/specrun/parked/${options.spec}/${task.id}`;
       const work = (await git.changedFiles('HEAD')).filter((file) => !logPaths.includes(file));
@@ -669,24 +711,51 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
           await blockTask(task, 'error', 'completed without a complete_task call');
           return null;
         }
-        const { payload } = result.toolCall;
+        // SRD-41: before verify, so a task that changes the verify steps is checked by them.
+        const change = await readWorktreeConfig(worktree, git, settled);
+        config = change.kind === 'changed' ? change.config : settled;
+        const deviation = change.kind === 'changed' ? configDeviation(change.diff) : null;
+        const reported = result.toolCall.payload;
+        const payload =
+          deviation === null
+            ? reported
+            : { ...reported, deviations: [...reported.deviations, deviation] };
         append({ t: 'task.completed', task: task.id, sessionId, payload });
+        if (change.kind === 'changed') {
+          reporter.log(
+            'info',
+            `${task.id} changed ${CONFIG_FILE}: ${describeDiff(change.diff).join('; ')}`,
+          );
+        }
         const logFile = join(logDir, `${task.id}-verify-${verifyRound}.log`);
-        const steps = verifySteps(config, isLastOpenTask(spec, currentState(), task.id));
-        reporter.phase({
-          kind: 'verify',
-          task: task.id,
-          round: verifyRound,
-          steps: steps.map((step) => step.name),
-        });
-        const verify = await runVerify({
-          steps,
-          cwd: worktree,
-          logFile,
-          run: deps.run,
-          onStep: (finished, next) =>
-            reporter.phase({ kind: 'verify-step', task: task.id, finished, next }),
-        });
+        let verify: VerifyResult;
+        if (change.kind === 'invalid') {
+          verify = await invalidConfigResult(change.problems, logFile);
+        } else {
+          // A new setup command (e.g. a first install) runs in the worktree before the checks.
+          const setup =
+            change.kind === 'changed' && change.diff.setupChanged && deps.config.worktree
+              ? config.setup
+              : null;
+          const steps = [
+            ...(setup === null ? [] : [{ name: 'setup', command: setup }]),
+            ...verifySteps(config, isLastOpenTask(spec, currentState(), task.id)),
+          ];
+          reporter.phase({
+            kind: 'verify',
+            task: task.id,
+            round: verifyRound,
+            steps: steps.map((step) => step.name),
+          });
+          verify = await runVerify({
+            steps,
+            cwd: worktree,
+            logFile,
+            run: deps.run,
+            onStep: (finished, next) =>
+              reporter.phase({ kind: 'verify-step', task: task.id, finished, next }),
+          });
+        }
         append({
           t: 'verify.finished',
           task: task.id,
@@ -698,6 +767,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         });
         verifyRound += 1;
         if (verify.ok) {
+          if (change.kind === 'changed') await commitConfig(task, change.diff);
           await commitTask(task, payload, sessionId);
           return null;
         }

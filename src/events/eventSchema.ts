@@ -217,6 +217,25 @@ export const ProtocolViolationSchema = z.object({
   detail: z.string(),
 });
 
+/** SRD-41: a task's change of `specrun.config.json`, committed on its own before the task. */
+export const ConfigCommittedSchema = z.object({
+  ...EVENT_BASE,
+  t: z.literal('config.committed'),
+  task: z.string(),
+  commit: z.string().min(1),
+  addedSteps: z.array(z.string()),
+  removedSteps: z.array(z.string()),
+  changedSteps: z.array(z.string()),
+  setupChanged: z.boolean(),
+  otherKeys: z.array(z.string()),
+  /** `in-place`: the spec runs in the main checkout, so the config there is already the new one. */
+  propagation: z.discriminatedUnion('status', [
+    z.object({ status: z.literal('picked'), branch: z.string(), commit: z.string().min(1) }),
+    z.object({ status: z.literal('skipped'), reason: z.string() }),
+    z.object({ status: z.literal('in-place') }),
+  ]),
+});
+
 export const ManualStatusSchema = z.object({
   ...EVENT_BASE,
   t: z.literal('manual.status'),
@@ -289,6 +308,7 @@ export const EventSchema = z.discriminatedUnion('t', [
   TaskBlockedSchema,
   BudgetExceededSchema,
   ProtocolViolationSchema,
+  ConfigCommittedSchema,
   ManualStatusSchema,
   DeviationsReviewedSchema,
   AnalyticsSessionSchema,

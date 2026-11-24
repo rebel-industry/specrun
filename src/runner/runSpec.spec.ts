@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -782,5 +782,149 @@ describe('runSpec with the implicit account', () => {
     expect(new Set(carrying.map((e) => e.t)).size).toBe(4);
     expect(carrying.every((e) => 'account' in e && e.account === 'default')).toBe(true);
     expect(ofType('account.switched')).toEqual([]);
+  });
+});
+
+describe('runSpec with a config change (SRD-41)', () => {
+  const CHECK = { name: 'check', command: 'true' };
+
+  /** The config as specrun.config.json text; `transcriptsDir` keeps transcripts in the temp dir. */
+  const configText = (overrides: Record<string, unknown> = {}): string =>
+    `${JSON.stringify({ verify: [CHECK], transcriptsDir: join(dir, 'transcripts'), ...overrides })}\n`;
+
+  /** The repo with its committed config, which is also the config the run starts with. */
+  function setupWithConfig(tasks: TaskDef[], overrides: Record<string, unknown> = {}): Config {
+    writeFileSync(join(repo, 'specrun.config.json'), configText(overrides));
+    setupRepo(tasks);
+    return makeConfig(overrides);
+  }
+
+  const stepsOf = (task: string): string[][] =>
+    ofType('verify.finished')
+      .filter((e) => e.task === task)
+      .map((e) => e.steps.map((step) => step.name));
+
+  it('verifies with the new steps, commits the config on its own and cherry-picks it', async () => {
+    const config = setupWithConfig([{ id: 'A-1' }, { id: 'A-2', needs: ['A-1'] }]);
+    const changed = configText({ verify: [CHECK, { name: 'lint', command: 'echo lint' }] });
+    const { result } = await start({
+      config,
+      segments: [{ edits: { 'specrun.config.json': changed, 'one.txt': '1' } }, {}],
+    });
+
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    expect(stepsOf('A-1')).toEqual([['check', 'lint']]);
+    expect(stepsOf('A-2')).toEqual([['check', 'lint']]);
+    expect(subjects()).toEqual([
+      'chore(specrun): update specrun.config.json (A-1)',
+      'feat: implement (A-1)',
+      'feat: implement (A-2)',
+      'chore(specrun): demo run log',
+    ]);
+    const [committed] = ofType('config.committed');
+    expect(committed).toMatchObject({
+      task: 'A-1',
+      addedSteps: ['lint'],
+      removedSteps: [],
+      propagation: { status: 'picked', branch: 'main' },
+    });
+    expect(filesIn(committed?.commit ?? '')).toEqual(['specrun.config.json']);
+    expect(filesIn(commitOf('A-1'))).not.toContain('specrun.config.json');
+    expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe(
+      'chore(specrun): update specrun.config.json (A-1)',
+    );
+    expect(readFileSync(join(repo, 'specrun.config.json'), 'utf8')).toBe(changed);
+    expect(git(repo, 'status', '--porcelain')).toBe('');
+    expect(ofType('task.completed')[0]?.payload.deviations).toEqual([]);
+  });
+
+  it('records a deviation when the change removes a verify step', async () => {
+    const extra = { name: 'extra', command: 'true' };
+    const config = setupWithConfig([{ id: 'A-1' }], { verify: [CHECK, extra] });
+    await start({
+      config,
+      segments: [{ edits: { 'specrun.config.json': configText(), 'one.txt': '1' } }],
+    });
+
+    expect(stepsOf('A-1')).toEqual([['check']]);
+    expect(ofType('task.completed')[0]?.payload.deviations).toEqual([
+      expect.objectContaining({ kind: 'scope', what: expect.stringContaining('extra') }),
+    ]);
+    expect(ofType('config.committed')[0]?.removedSteps).toEqual(['extra']);
+  });
+
+  it('gives an invalid config back to the agent like a red verify round', async () => {
+    const config = setupWithConfig([{ id: 'A-1' }]);
+    const { result, session } = await start({
+      config,
+      segments: [
+        { edits: { 'specrun.config.json': '{ verify: ' } },
+        { edits: { 'specrun.config.json': configText({ maxTurns: 99 }) } },
+      ],
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(session.inputs[1]?.prompt).toContain(
+      'specrun.config.json in the worktree is not a valid',
+    );
+    expect(ofType('verify.finished').map((e) => [e.round, e.ok])).toEqual([
+      [0, false],
+      [1, true],
+    ]);
+    expect(stepsOf('A-1')[0]).toEqual(['config']);
+    expect(ofType('config.committed')[0]?.otherKeys).toEqual(['maxTurns']);
+  });
+
+  it('runs a changed setup before the verify steps', async () => {
+    const config = setupWithConfig([{ id: 'A-1' }]);
+    await start({
+      config,
+      segments: [{ edits: { 'specrun.config.json': configText({ setup: 'echo setup' }) } }],
+    });
+
+    expect(stepsOf('A-1')).toEqual([['setup', 'check']]);
+    expect(ofType('config.committed')[0]?.setupChanged).toBe(true);
+  });
+
+  it('leaves an uncommitted config in the main checkout alone and warns', async () => {
+    const config = setupWithConfig([{ id: 'A-1' }]);
+    const mine = configText({ maxTurns: 7 });
+    writeFileSync(join(repo, 'specrun.config.json'), mine);
+    const warnings: string[] = [];
+    await start({
+      config,
+      reporter: {
+        ...nullReporter,
+        log: (level, message) => void (level === 'warn' && warnings.push(message)),
+      },
+      segments: [{ edits: { 'specrun.config.json': configText({ maxTurns: 99 }) } }],
+    });
+
+    expect(ofType('config.committed')[0]?.propagation).toEqual({
+      status: 'skipped',
+      reason: 'specrun.config.json has uncommitted changes in the main checkout',
+    });
+    expect(readFileSync(join(repo, 'specrun.config.json'), 'utf8')).toBe(mine);
+    expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('init');
+    expect(warnings.some((w) => w.includes('cherry-pick'))).toBe(true);
+  });
+
+  it('parks the change of a blocked task and goes on with the committed config', async () => {
+    const config = setupWithConfig([{ id: 'A-1' }, { id: 'A-2' }], { verifyFixRounds: 0 });
+    const failing = configText({
+      verifyFixRounds: 0,
+      verify: [CHECK, { name: 'fails', command: 'false' }],
+    });
+    await start({
+      config,
+      segments: [{ edits: { 'specrun.config.json': failing } }, { edits: { 'two.txt': '2' } }],
+    });
+
+    expect(stepsOf('A-1')).toEqual([['check', 'fails']]);
+    expect(stepsOf('A-2')).toEqual([['check']]);
+    expect(ofType('task.blocked').map((e) => e.task)).toEqual(['A-1']);
+    expect(ofType('config.committed')).toEqual([]);
+    expect(git(repo, 'show', 'refs/specrun/parked/demo/A-1:specrun.config.json')).toBe(failing);
+    expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('init');
   });
 });
