@@ -24,7 +24,7 @@ specs:
 ## Purpose
 
 Lets a long unattended run live within a Claude plan's usage windows: it waits out the short one
-and stops cleanly on the weekly one. Design: [SRD-10, SRD-25](../../v1/README.md).
+and stops cleanly on the weekly one. Design: [SRD-10, SRD-25, SRD-43](../../v1/README.md).
 
 ## Capabilities
 
@@ -42,6 +42,7 @@ and stops cleanly on the weekly one. Design: [SRD-10, SRD-25](../../v1/README.md
 - A stop request during a wait ends the run at once.
 - Waiting never loses a session; the task resumes with its context.
 - Usage readings that cannot be obtained never fail the task.
+- Accounts whose token cannot read the plan usage directly are measured with a one-word request at start, so the run has limit data before the first task.
 
 ## Pitfalls
 
