@@ -153,6 +153,14 @@ describe('createGit', () => {
     expect(sh(dir, 'status', '--porcelain').trim()).toBe('A  b.txt');
   });
 
+  it('resetIndex unstages everything and keeps the working tree', async () => {
+    writeFileSync(join(dir, 'a.txt'), 'changed\n');
+    writeFileSync(join(dir, 'new.txt'), 'new\n');
+    await git.addAll();
+    await git.resetIndex();
+    expect(sh(dir, 'status', '--porcelain').trim().split('\n')).toEqual(['M a.txt', '?? new.txt']);
+  });
+
   it('parks tracked and untracked changes in a ref and cleans the worktree', async () => {
     const base = await git.head();
     writeFileSync(join(dir, 'a.txt'), 'changed\n');

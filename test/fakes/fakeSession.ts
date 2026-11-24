@@ -26,6 +26,8 @@ export type FakeSegment = {
   stats?: Partial<SegmentStats>;
   /** Files written relative to the worktree, simulating the agent's edits. */
   edits?: Record<string, string>;
+  /** Called with the worktree before the edits, to see the state the agent starts from. */
+  inspect?: (cwd: string) => void;
   /** `git add -A && git commit -m <message>` in the worktree: an agent breaking the protocol. */
   commit?: string;
   /** Reported through `onUsage`, as a `rate_limit_event` would be. */
@@ -136,6 +138,7 @@ export function createFakeSession(
           cumulative: add(input.previous, { ...DEFAULT_STATS, turns: 0, costUsd: 0 }),
         };
       }
+      step.inspect?.(input.cwd);
       for (const [path, content] of Object.entries(step.edits ?? {})) {
         const file = join(input.cwd, path);
         mkdirSync(dirname(file), { recursive: true });

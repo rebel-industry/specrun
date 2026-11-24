@@ -747,14 +747,22 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
             round: verifyRound,
             steps: steps.map((step) => step.name),
           });
-          verify = await runVerify({
-            steps,
-            cwd: worktree,
-            logFile,
-            run: deps.run,
-            onStep: (finished, next) =>
-              reporter.phase({ kind: 'verify-step', task: task.id, finished, next }),
-          });
+          // SRD-42: the index holds the task's work while the steps run, so a step can tell
+          // its own changes (e.g. a regenerated file) from the agent's with `git diff`.
+          await git.addAll();
+          try {
+            verify = await runVerify({
+              steps,
+              cwd: worktree,
+              logFile,
+              run: deps.run,
+              onStep: (finished, next) =>
+                reporter.phase({ kind: 'verify-step', task: task.id, finished, next }),
+            });
+          } finally {
+            // A fix session reads `git diff` for its whole work, not only what came after.
+            await git.resetIndex();
+          }
         }
         append({
           t: 'verify.finished',

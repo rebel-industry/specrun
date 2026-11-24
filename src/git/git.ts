@@ -35,6 +35,8 @@ export interface Git {
   /** Commits only `paths` (other staged or unstaged changes stay); null when they're unchanged. */
   commitPaths(message: CommitMessageParts, paths: readonly string[]): Promise<string | null>;
   resetSoft(sha: string): Promise<void>;
+  /** Unstages everything (the index back to HEAD); the working tree stays as it is. */
+  resetIndex(): Promise<void>;
   resetHardClean(): Promise<void>;
   /** Moves the checked-out branch to `sha`, discarding changes. */
   resetHard(sha: string): Promise<void>;
@@ -165,6 +167,10 @@ export function createGit(cwd: string, run: ProcessRunner): Git {
 
     async resetSoft(sha) {
       await git(['reset', '--soft', sha]);
+    },
+
+    async resetIndex() {
+      await git(['reset', '-q']);
     },
 
     async resetHardClean() {

@@ -299,6 +299,32 @@ describe('runSpec', () => {
     expect(subjects()).toEqual(['feat: implement (A-1)', 'chore(specrun): demo run log']);
   });
 
+  it('stages the work while verify runs and unstages it before a fix session (SRD-42)', async () => {
+    writeFileSync(join(repo, 'gen.txt'), 'v1');
+    setupRepo([{ id: 'A-1' }]);
+    let stagedAtFix: string | null = null;
+    // Regenerating gen.txt must not count as a change; ok.txt only comes with the fix round.
+    const command = 'printf v2 > gen.txt && git diff --exit-code -- gen.txt && test -f ok.txt';
+    const { result } = await start({
+      config: makeConfig({ verifyFixRounds: 1, verify: [{ name: 'regen', command }] }),
+      segments: [
+        { edits: { 'gen.txt': 'v2' } },
+        {
+          inspect: (cwd) => {
+            stagedAtFix = git(cwd, 'diff', '--cached', '--name-only');
+          },
+          edits: { 'ok.txt': 'ok' },
+        },
+      ],
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(ofType('verify.finished').map((e) => e.ok)).toEqual([false, true]);
+    expect(stagedAtFix).toBe('');
+    expect(filesIn(commitOf('A-1'))).toEqual(expect.arrayContaining(['gen.txt', 'ok.txt']));
+    expect(git(worktree, 'status', '--porcelain')).toBe('');
+  });
+
   it('blocks and parks a task that stays red, skips its dependents and runs the rest', async () => {
     setupRepo([{ id: 'A-1' }, { id: 'A-2', needs: ['A-1'] }, { id: 'A-3' }]);
     const { result, session } = await start({
