@@ -87,6 +87,8 @@ export const ConfigSchema = z.strictObject({
   models: ModelsSchema.prefault({}),
   maxTurns: z.number().int().positive().default(150),
   verifyFixRounds: z.number().int().nonnegative().default(2),
+  /** RBD-13: how often a transient session error is retried per task and run. */
+  transientRetries: z.number().int().nonnegative().default(2),
   limits: LimitsSchema.prefault({}),
   sizes: SizesSchema.prefault({}),
   transcriptsDir: z.string().min(1).default('~/.specrun/runs'),

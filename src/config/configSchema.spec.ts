@@ -17,6 +17,7 @@ describe('ConfigSchema', () => {
       models: { default: 'sonnet', strong: 'opus' },
       maxTurns: 150,
       verifyFixRounds: 2,
+      transientRetries: 2,
       limits: { sessionMinLeft: 15, weeklyMinLeft: 5, accounts: {} },
       sizes: DEFAULT_SIZES,
       transcriptsDir: '~/.specrun/runs',

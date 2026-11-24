@@ -29,6 +29,7 @@ import { recordAnalytics } from '../analytics/recordAnalytics.js';
 import { createGit } from '../git/git.js';
 import { SHARED_BRANCH, SHARED_ID } from '../git/workspace.js';
 import { ensureCheckout, ensureWorktree, type WorktreeStep } from '../git/worktree.js';
+import { isTransientError, TRANSIENT_WAITS_MS } from '../session/transientError.js';
 import { waitUntil, type Clock } from '../limits/clock.js';
 import {
   chooseAccount,
@@ -52,6 +53,7 @@ import {
   blockRetryPrompt,
   crashResumePrompt,
   limitResumePrompt,
+  errorRetryPrompt,
   noCallNudgePrompt,
   verifyFailedPrompt,
 } from '../session/followUps.js';
@@ -192,6 +194,11 @@ export function workspacePhase(repoRoot: string, step: WorktreeStep): RunPhase {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
+}
+
+function shorten(text: string): string {
+  const line = text.replace(/\s+/g, ' ').trim();
+  return line.length > 80 ? `${line.slice(0, 80)}…` : line;
 }
 
 function isAbort(error: unknown): boolean {
@@ -678,6 +685,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       let { sessionId, segment, previous, next, fixRounds, verifyRound } = entry;
       // MAD-9: chosen in priority order at task start, then sticky.
       let taskAccount: string | null = null;
+      let errorRetries = 0;
 
       for (;;) {
         const pause = await pauseCheck(task.id, taskAccount);
@@ -836,9 +844,26 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
           case 'max-turns':
             await blockTask(task, 'max-turns', `reached maxTurns (${config.maxTurns})`);
             return null;
-          case 'error':
-            await blockTask(task, 'error', result.error ?? 'session failed');
-            return null;
+          case 'error': {
+            const error = result.error ?? 'session failed';
+            if (!isTransientError(error) || errorRetries >= config.transientRetries) {
+              await blockTask(task, 'error', error);
+              return null;
+            }
+            const waitMs =
+              TRANSIENT_WAITS_MS[Math.min(errorRetries, TRANSIENT_WAITS_MS.length - 1)] ?? 0;
+            errorRetries += 1;
+            reporter.log(
+              'warn',
+              `${task.id} session error (${shorten(error)}), retry ${errorRetries}/${config.transientRetries} in ${waitMs / 1000} s`,
+            );
+            const until = new Date(clock.now().getTime() + waitMs);
+            if ((await wait(task.id, account.name, 'error-retry', until)) === 'stopped') {
+              return stoppedWhileWaiting(task.id);
+            }
+            next = { reason: 'error-retry', prompt: errorRetryPrompt(error) };
+            continue;
+          }
           case 'completed':
             break;
         }

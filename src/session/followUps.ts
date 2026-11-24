@@ -27,6 +27,16 @@ export function limitResumePrompt(): string {
   ].join('\n');
 }
 
+export function errorRetryPrompt(error: string): string {
+  const shown = error.length > 200 ? `${error.slice(0, 200)}…` : error;
+  return [
+    `The session failed with a transient error: "${shown}"`,
+    'The working tree is as you left it. Continue the task where you stopped. A command that ' +
+      'was running may not have finished — run it again. ' +
+      END_WITH_A_TOOL,
+  ].join('\n');
+}
+
 export function crashResumePrompt(): string {
   return [
     'The runner was interrupted while this session was running and has restarted.',

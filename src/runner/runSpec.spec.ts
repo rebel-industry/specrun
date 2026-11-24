@@ -377,6 +377,70 @@ describe('runSpec', () => {
     expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
   });
 
+  describe('transient session errors', () => {
+    const overloaded = {
+      outcome: 'error' as const,
+      toolCall: null,
+      error: 'API Error: overloaded',
+    };
+
+    it('waits and resumes the same session after an overloaded error', async () => {
+      setupRepo([{ id: 'A-1' }]);
+      const { result, session } = await start({
+        segments: [overloaded, { edits: { 'one.txt': '1\n' } }],
+      });
+
+      expect(result.exitCode).toBe(0);
+      expect(ofType('limit.wait')).toMatchObject([
+        {
+          task: 'A-1',
+          reason: 'error-retry',
+          until: new Date(START.getTime() + 60_000).toISOString(),
+        },
+      ]);
+      expect(ofType('session.started').map((e) => [e.reason, e.sessionId])).toEqual([
+        ['start', null],
+        ['error-retry', 'session-1'],
+      ]);
+      expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
+      expect(ofType('task.committed').map((e) => e.task)).toEqual(['A-1']);
+    });
+
+    it('blocks with source error once transientRetries are used up', async () => {
+      setupRepo([{ id: 'A-1' }]);
+      await start({
+        config: makeConfig({ transientRetries: 1 }),
+        segments: [overloaded, overloaded],
+      });
+
+      expect(ofType('limit.wait')).toHaveLength(1);
+      expect(ofType('task.blocked')).toMatchObject([{ task: 'A-1', source: 'error' }]);
+    });
+
+    it('blocks a non-transient error at once', async () => {
+      setupRepo([{ id: 'A-1' }]);
+      await start({
+        segments: [{ outcome: 'error', toolCall: null, error: 'TypeError: lorem' }],
+      });
+
+      expect(ofType('limit.wait')).toHaveLength(0);
+      expect(ofType('task.blocked')).toMatchObject([{ task: 'A-1', source: 'error' }]);
+    });
+
+    it('ends the run stopped on a stop request during the wait', async () => {
+      setupRepo([{ id: 'A-1' }]);
+      const stop = createStopRequest();
+      const { result } = await start({
+        segments: [overloaded],
+        stop,
+        reporter: { ...nullReporter, waiting: () => stop.request() },
+      });
+
+      expect(result).toMatchObject({ exitCode: 0, reason: 'stopped' });
+      expect(ofType('task.blocked')).toHaveLength(0);
+    });
+  });
+
   it('runs in the main checkout on the spec branch with "worktree": false', async () => {
     setupRepo([{ id: 'A-1' }]);
     const { result, session } = await start({
