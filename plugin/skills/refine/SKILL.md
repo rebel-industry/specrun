@@ -55,21 +55,37 @@ Be honest about problems with the user's own idea. If the request as stated woul
 inconsistent with the rest of the product, or a hack, say so and offer the better alternative as
 a choice — the user decides.
 
-## 3. Ask with `AskUserQuestion`
+## 3. Ask: explain in the output, pick in `AskUserQuestion`
+
+The question dialog is too small to explain a problem the user may not know. So every round has
+two parts in the same message:
+
+1. **Print the questions** in the normal output, one block each, headed `### Question N`
+   (numbered across the whole session, in the user's language — e.g. `### Otázka 3`):
+   - **Context** — what the problem is and why it matters, in plain words: what the user of the
+     product notices, what breaks later. Explain every identifier; a bare file or function name
+     tells the user nothing.
+   - **The question** — one sentence.
+   - **Options** — a numbered list matching the dialog (`1.` … `4.`), recommended first and
+     marked _(Recommended)_. Each option: a few plain words naming the outcome, then its
+     consequences — what the user will see, what it costs, what it rules out.
+   - **Sketches** where they help comparing: ASCII mockups of layouts, data shapes, API
+     signatures, URL or CLI formats — as code blocks under the option they belong to.
+   - **Recommendation** — one sentence on why.
+2. **Then call `AskUserQuestion`** with just the picker: `question` = the heading
+   (`Question N` / `Otázka N`), `header` = `QN` (or the topic, ≤ 12 characters), option labels
+   = the number plus the option's short name from the printed list, so the pick is recognisable
+   without scrolling back (`1 · URL query (Recommended)`), `description` = one
+   short line at most. No `preview` — sketches live in the printed block.
 
 Rules for every question:
 
 - **Max 4 questions per round**, each with **2–4 options**. The automatic "Other" option covers
-  free-form answers — never add one yourself.
-- **Recommended option first**, label ending with ` (Recommended)`. Recommend whenever you have
-  a reasoned preference.
-- **Option descriptions state consequences**, not just names: what the user will see, what it
-  costs, what it rules out.
-- `header` ≤ 12 characters.
+  free-form answers — never add one yourself, and don't number it.
+- **Recommended option first**, marked in the printed list and its label ending with
+  ` (Recommended)`. Recommend whenever you have a reasoned preference.
 - Use **`multiSelect: true`** for improvement menus ("Which of these should I add?") and for
   "which places / which roles" questions.
-- Use **`preview`** when comparing concrete artifacts: ASCII mockups of layouts, data shapes,
-  API signatures, URL or CLI formats. Previews only work with single-select.
 - Phrase questions in the user's language, with the glossary's terms (or the words the user
   uses, when there is no glossary).
 - One decision per question. Don't bundle "A and also B?".
@@ -106,7 +122,7 @@ automatic "Other" field takes the user's own changes — never add a "Something 
 
 - **Agree** → it becomes a decision; continue with the summary.
 - **Show alternatives** → offer 2–3 variants of the parts with a real choice as a single-select
-  question with `preview` mockups, then print the updated block and ask again.
+  question (§3: mockups in the printed block), then print the updated block and ask again.
 - **Free text** → apply it, print the updated block and ask again.
 
 Repeat until the user agrees. Don't ask the same question for every detail: one walkthrough per
@@ -136,18 +152,27 @@ Then continue with what the user asked for: implement it, or — if they want a 
 
 ## Examples
 
-Good question (variants with consequences, recommended first):
+Good question — printed in the output:
 
-> **Where should the active filter live?** (header: `State`)
+> ### Question 2
 >
-> - **URL query (Recommended)** — `/orders?status=open`; refresh keeps the filter, links can be
->   shared, browser Back restores the previous filter.
-> - **Component state** — simplest; refresh resets the filter, links always open unfiltered.
+> The orders list gets a status filter. Where the chosen filter is kept decides whether it
+> survives a page refresh and whether a colleague opening your link sees the same list.
+>
+> **Where should the active filter live?**
+>
+> 1. **URL query** _(Recommended)_ — `/orders?status=open`; refresh keeps the filter, links can
+>    be shared, browser Back restores the previous filter.
+> 2. **Component state** — simplest; refresh resets the filter, links always open unfiltered.
+>
+> Recommendation: 1 — sharing a filtered list is common and costs one query parameter.
 
-Good improvement menu (multi-select):
+…and the picker: `question: "Question 2"`, `header: "Q2"`, options `1 · URL query
+(Recommended)` and `2 · Component state`.
 
-> **Which entry points should open the export dialog?** — Toolbar button / Row context menu /
-> Keyboard shortcut
+Good improvement menu (multi-select): printed as a numbered list (1. Toolbar button, 2. Row
+context menu, 3. Keyboard shortcut — each with what it adds), picker `1 · Toolbar` /
+`2 · Context menu` / `3 · Shortcut`.
 
 Bad questions — don't ask these:
 
