@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -174,6 +174,87 @@ describe('createGit', () => {
     expect(sh(dir, 'show', `${ref}:a.txt`)).toBe('changed\n');
     expect(sh(dir, 'show', `${ref}:sub/u.txt`)).toBe('untracked\n');
     expect(sh(dir, 'rev-parse', `${ref}^`).trim()).toBe(base);
+  });
+
+  describe('restoreParked', () => {
+    const ref = 'refs/specrun/parked/demo/SR-3';
+    const park = async (): Promise<string> => {
+      writeFileSync(join(dir, 'a.txt'), 'changed\n');
+      writeFileSync(join(dir, 'gone.txt'), 'x\n');
+      sh(dir, 'add', '-A');
+      sh(dir, 'commit', '-q', '-m', 'gone');
+      const base = await git.head();
+      writeFileSync(join(dir, 'a.txt'), 'parked\n');
+      writeFileSync(join(dir, 'new.txt'), 'new\n');
+      rmSync(join(dir, 'gone.txt'));
+      await git.parkChanges(ref, 'park');
+      return base;
+    };
+
+    it('brings tracked, untracked and deleted changes back unstaged', async () => {
+      const base = await park();
+      expect(await git.restoreParked(ref, 'abort')).toEqual({ ok: true, conflicts: [] });
+      expect(await git.head()).toBe(base);
+      expect(sh(dir, 'diff', '--cached', '--name-only')).toBe('');
+      expect(sh(dir, 'status', '--porcelain').trim().split('\n')).toEqual([
+        'M a.txt',
+        ' D gone.txt',
+        '?? new.txt',
+      ]);
+    });
+
+    it('applies onto a HEAD that moved with an unrelated commit', async () => {
+      await park();
+      writeFileSync(join(dir, 'other.txt'), 'o\n');
+      sh(dir, 'add', '-A');
+      sh(dir, 'commit', '-q', '-m', 'other');
+      const head = await git.head();
+      expect(await git.restoreParked(ref, 'abort')).toEqual({ ok: true, conflicts: [] });
+      expect(await git.head()).toBe(head);
+      expect(sh(dir, 'diff', '--cached', '--name-only')).toBe('');
+      expect(sh(dir, 'show', ':a.txt')).toBe('changed\n');
+    });
+
+    const conflictingHead = async (): Promise<string> => {
+      await park();
+      writeFileSync(join(dir, 'a.txt'), 'diverged\n');
+      sh(dir, 'commit', '-q', '-am', 'diverge');
+      return git.head();
+    };
+
+    it('aborts on conflict and leaves a clean tree and the ref', async () => {
+      const head = await conflictingHead();
+      const parked = sh(dir, 'rev-parse', ref);
+      expect(await git.restoreParked(ref, 'abort')).toEqual({ ok: false, conflicts: ['a.txt'] });
+      expect(await git.isClean()).toBe(true);
+      expect(await git.head()).toBe(head);
+      expect(sh(dir, 'rev-parse', ref)).toBe(parked);
+    });
+
+    it('keeps conflict markers and allows a following commit', async () => {
+      await conflictingHead();
+      expect(await git.restoreParked(ref, 'keep')).toEqual({ ok: true, conflicts: ['a.txt'] });
+      expect(readFileSync(join(dir, 'a.txt'), 'utf8')).toContain('<<<<<<<');
+      writeFileSync(join(dir, 'a.txt'), 'resolved\n');
+      await git.addAll();
+      const sha = await git.commit({ subject: 'feat: done', body: '', trailers: [] });
+      expect(sha).toBe(await git.head());
+    });
+
+    it('rejects a dirty tree', async () => {
+      await park();
+      writeFileSync(join(dir, 'a.txt'), 'dirty\n');
+      await expect(git.restoreParked(ref, 'abort')).rejects.toMatchObject({ code: 'git-failed' });
+    });
+  });
+
+  it('deletes existing and missing refs', async () => {
+    const ref = 'refs/specrun/parked/demo/SR-4';
+    await git.updateRef(ref, await git.head());
+    expect(await git.refExists(ref)).toBe(true);
+    await git.deleteRef(ref);
+    expect(await git.refExists(ref)).toBe(false);
+    await expect(git.deleteRef(ref)).resolves.toBeUndefined();
   });
 
   it('commits only the given paths and leaves other changes in place', async () => {
