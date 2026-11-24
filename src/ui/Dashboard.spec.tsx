@@ -81,8 +81,31 @@ describe('Dashboard', () => {
       />,
     );
     const frame = lastFrame() ?? '';
-    expect(frame).toContain('default session 41 % left');
-    expect(frame).toContain('▸ ipsum session 7 % left');
+    expect(frame).toContain('  default  session 41 % left');
+    expect(frame).toContain('▸ ipsum    session 7 % left');
+  });
+
+  it('puts each account on its own line, so a narrow box never hides the active one', () => {
+    const usage = { sessionLeft: 0, sessionResetsAt: null, weeklyLeft: 43 };
+    const { lastFrame } = render(
+      <Dashboard
+        view={view({
+          accounts: [
+            { name: 'lorem-ipsum-account', usage },
+            { name: 'dolor-account', usage: { ...usage, sessionLeft: 56, weeklyLeft: 67 } },
+          ],
+          activeAccount: 'dolor-account',
+        })}
+        control={IDLE}
+        now={NOW}
+        frame={0}
+        width={60}
+      />,
+    );
+    const lines = (lastFrame() ?? '').split('\n');
+    const first = lines.findIndex((line) => line.includes('lorem-ipsum-account'));
+    expect(lines[first]).not.toContain('dolor-account');
+    expect(lines[first + 1]).toContain('▸ dolor-account        session 56 % left');
   });
 
   it('shows the log, the header with the task clock, task rows, the tool and usage', () => {

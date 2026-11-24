@@ -33,7 +33,7 @@ Design: [SRD-2, SRD-25, SRD-27, SRD-33](../../v1/README.md).
 
 - In a terminal the user sees a live log of milestones above every task with its state.
 - The user sees the running task's progress: turns, context size, cost and current activity.
-- The user sees the usage windows, or the countdown while the run waits; with several accounts, those of each account, the active one marked, and every account switch.
+- The user sees the usage windows, or the countdown while the run waits; with several accounts, those of each account on its own line, the active one marked, and every account switch.
 - The user can ask to stop after the current task, which is still verified and committed or blocked.
 - The user can cancel a pending stop and the run goes on.
 - The user can interrupt immediately; the task is resumed on the next run.

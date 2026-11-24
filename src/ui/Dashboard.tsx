@@ -50,30 +50,33 @@ function header(view: DashboardView, now: Date, frame: number): string {
   return parts.join(' · ');
 }
 
-function footer(view: DashboardView, now: Date): { text: string; color?: string } {
+type FooterLine = { text: string; color?: string };
+
+/** The wait, or the usage: one line per account, so a long account list never hides the active one. */
+function footer(view: DashboardView, now: Date): FooterLine[] {
   if (view.waiting !== null) {
     const left = formatElapsed(view.waiting.until.getTime() - now.getTime());
     const until = clockTime(view.waiting.until).slice(0, 5);
     const account = view.waiting.account;
     const who = account === undefined || account === 'default' ? '' : `${account} `;
-    return {
-      text: `⏳ ${who}waiting until ${until} (${view.waiting.reason}) · ${left} left`,
-      color: 'yellow',
-    };
+    return [
+      {
+        text: `⏳ ${who}waiting until ${until} (${view.waiting.reason}) · ${left} left`,
+        color: 'yellow',
+      },
+    ];
   }
   const onlyDefault =
     view.accounts.length === 0 ||
     (view.accounts.length === 1 && view.accounts[0]?.name === 'default');
   if (!onlyDefault) {
-    const text = view.accounts
-      .map(({ name, usage }) => {
-        const marker = name === view.activeAccount ? '▸ ' : '';
-        return `${marker}${name} ${usageText(usage)}`;
-      })
-      .join(' | ');
-    return { text };
+    const nameWidth = Math.max(...view.accounts.map(({ name }) => name.length));
+    return view.accounts.map(({ name, usage }) => {
+      const marker = name === view.activeAccount ? '▸ ' : '  ';
+      return { text: `${marker}${name.padEnd(nameWidth)}  ${usageText(usage)}` };
+    });
   }
-  return { text: view.usage === null ? 'usage unknown' : usageText(view.usage) };
+  return [{ text: view.usage === null ? 'usage unknown' : usageText(view.usage) }];
 }
 
 export interface ControlState {
@@ -144,9 +147,15 @@ export function Dashboard({ view, control, now, frame, width }: DashboardProps):
           </Box>
         ))}
         <Text dimColor>{'─'.repeat(Math.max(0, boxWidth - 4))}</Text>
-        <Text wrap="truncate-end" {...(bottom.color === undefined ? {} : { color: bottom.color })}>
-          {bottom.text}
-        </Text>
+        {bottom.map((line, i) => (
+          <Text
+            key={i}
+            wrap="truncate-end"
+            {...(line.color === undefined ? {} : { color: line.color })}
+          >
+            {line.text}
+          </Text>
+        ))}
         {controls === null ? null : controls.pending ? (
           <Text bold color="yellow" wrap="truncate-end">
             {controls.text}
