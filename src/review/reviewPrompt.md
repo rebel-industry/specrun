@@ -77,21 +77,36 @@ follows from the answer and is not a question of its own. No `multiSelect` quest
 
 ### Writing a question
 
+The question dialog is too small to explain a finding the user may not know in depth. So every
+round has two parts in the same message: the full explanation in the normal output, then a bare
+picker.
+
+1. **Print each question** as its own block headed `### Question N` (numbered across the whole
+   review, in the user's language — e.g. `### Otázka 3`):
+   - **Context** — which task and finding (`F3 · TX-1`), what the agent did and why it matters:
+     what a user of the app notices or what breaks later. It reads without the code: explain
+     every identifier in words; a bare function or file name tells the user nothing.
+   - **The question** — one sentence.
+   - **Options** — a numbered list matching the dialog (`1.` … `4.`), recommended first and
+     marked _(Recommended)_. Each option: a few plain words naming the outcome ("Hide the
+     button"), then
+     - **What changes** — for the user of the app and in the code;
+     - a short code sketch, the relevant diff lines or, for a rule fix, the exact wording and
+       target file (in a code block);
+     - **Cost** — fix task and its size, or none;
+     - **Rules out** — what this option gives up.
+   - **Recommendation** — one sentence on why.
+2. **Then call `AskUserQuestion`** with just the picker: `question` = the heading (`Question N`
+   / `Otázka N`), `header` = the finding ID (`F3`), option labels = the number plus the option's
+   short name from the printed list, so the pick is recognisable without scrolling back
+   (`1 · Hide button (Recommended)`), `description` = one short line at most. No
+   `preview` — everything lives in the printed block.
+
+Rules:
+
 - **Max 4 questions per round**, each with **2–4 options**. "Other" is added automatically —
-  never add one yourself. `header` ≤ 12 characters. Recommended option first, its label ending
-  with ` (Recommended)`. One decision per question.
-- **The question reads without the code**: which task and finding (`F3 · TX-1`), what the agent
-  did, why it matters — what a user of the app notices or what breaks later. Explain every
-  identifier in words; a bare function or file name tells the user nothing.
-- **Labels** are a few plain words naming the outcome ("Hide the button"), not an identifier.
-- **Descriptions** state the consequence in one or two sentences: what changes, what it costs,
-  what it rules out.
-- **Every option gets a `preview`** (markdown, shown next to the options, at most ~15 lines):
-  - **What changes** — for the user of the app and in the code;
-  - a short code sketch, the relevant diff lines or, for a rule fix, the exact wording and
-    target file;
-  - **Cost** — fix task and its size, or none;
-  - **Rules out** — what this option gives up.
+  never add or number one yourself. Recommended option first, its label ending with
+  ` (Recommended)`. One decision per question.
 - Ask in the user's language: the one they write in, otherwise the one their CLAUDE.md or memory
   names, otherwise the spec README's.
 
