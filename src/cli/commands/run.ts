@@ -223,7 +223,10 @@ export function register(
     .option('--all', 'run every spec, alphabetically, in one shared worktree')
     .option('--dry-run', 'with --all: show what would run, change nothing')
     .option('--task <id>', 'run only this task')
-    .option('--retry-blocked', 'run blocked tasks again')
+    .option(
+      '--retry-blocked',
+      'retry tasks blocked by the agent, max-turns, protocol or errors (verify-blocked tasks re-verify on every run)',
+    )
     .option('--base <ref>', 'ref the spec branch is created from', 'HEAD')
     .option('--model <alias>', 'model alias for every session')
     .option(

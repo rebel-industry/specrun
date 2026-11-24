@@ -7,7 +7,12 @@ import {
 } from '../../archive/history.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { readEvents } from '../../events/eventStore.js';
-import { deriveState, type SpecState } from '../../events/taskState.js';
+import {
+  deriveState,
+  nextAction,
+  type NextAction,
+  type SpecState,
+} from '../../events/taskState.js';
 import { isProcessAlive, lockFile, readLockPid } from '../../runner/lock.js';
 import { formatUsd } from '../../progress/renderProgress.js';
 import { SpecrunError } from '../../errors.js';
@@ -72,6 +77,14 @@ function overview(repoRoot: string, config: Config, name: string): Overview {
   };
 }
 
+const NEXT_LABELS: Record<NextAction, string> = {
+  start: '',
+  resume: 'resume',
+  're-verify': 're-verify',
+  'wait-retry': '--retry-blocked',
+  retry: '',
+};
+
 export function register(program: Command, deps: CliDeps): void {
   program
     .command('status')
@@ -132,12 +145,16 @@ export function register(program: Command, deps: CliDeps): void {
         files.workspace === 'shared' ? SHARED_BRANCH : (spec.branch ?? `specrun/${name}`);
       const tasks = spec.tasks.map((task) => {
         const s = state.tasks.get(task.id);
+        const next = s === undefined ? null : nextAction(s, { retryBlocked: false });
         return {
           id: task.id,
           title: task.title,
           size: task.size,
           model: task.model,
           status: s?.status ?? 'todo',
+          block: s?.block ?? null,
+          parkedRef: s?.parkedRef ?? null,
+          next,
           turns: s?.totals.turns ?? 0,
           costUsd: s?.totals.costUsd ?? 0,
         };
@@ -148,13 +165,15 @@ export function register(program: Command, deps: CliDeps): void {
         return;
       }
       const rows = [
-        ['ID', 'TITLE', 'SIZE', 'MODEL', 'STATUS', 'TURNS', 'COST'],
+        ['ID', 'TITLE', 'SIZE', 'MODEL', 'STATUS', 'PARKED', 'NEXT', 'TURNS', 'COST'],
         ...tasks.map((t) => [
           t.id,
           t.title,
           t.size,
           t.model,
-          t.status,
+          t.status !== 'blocked' || t.block === null ? t.status : `${t.status} (${t.block.source})`,
+          t.parkedRef === null ? '' : 'parked',
+          t.next === null ? '' : NEXT_LABELS[t.next],
           String(t.turns),
           formatUsd(t.costUsd),
         ]),
