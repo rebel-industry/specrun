@@ -954,3 +954,256 @@ describe('runSpec with a config change (SRD-41)', () => {
     expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('init');
   });
 });
+
+describe('runSpec with parked work (RBD-3 … RBD-9)', () => {
+  const REF = 'refs/specrun/parked/demo/A-1';
+
+  const refExists = (ref: string): boolean => {
+    try {
+      git(repo, 'rev-parse', '--verify', '--quiet', ref);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  function capture(): { logs: string[]; reporter: RunReporter } {
+    const logs: string[] = [];
+    return {
+      logs,
+      reporter: { ...nullReporter, log: (_level, message) => void logs.push(message) },
+    };
+  }
+
+  /** A-1 is blocked by verify with a.txt parked: `ok.txt` is missing in the worktree. */
+  async function blockOnVerify(): Promise<void> {
+    setupRepo([{ id: 'A-1' }]);
+    await start({
+      config: makeConfig({
+        verifyFixRounds: 0,
+        verify: [{ name: 'check', command: 'test -f ok.txt' }],
+      }),
+      segments: [{ edits: { 'a.txt': 'a' }, payload: { commitMessage: 'feat: lorem' } }],
+    });
+    expect(ofType('task.blocked')).toMatchObject([
+      { task: 'A-1', source: 'verify', parkedRef: REF },
+    ]);
+  }
+
+  /** A-1 blocked by verify, A-2 committed: both added shared.txt, so restoring A-1 conflicts. */
+  async function blockWithConflict(): Promise<void> {
+    setupRepo([{ id: 'A-1' }, { id: 'A-2' }]);
+    await start({
+      config: makeConfig({
+        verifyFixRounds: 0,
+        verify: [{ name: 'check', command: 'test ! -f fail.txt' }],
+      }),
+      segments: [
+        { edits: { 'fail.txt': 'x', 'shared.txt': 'lorem\n' } },
+        { edits: { 'shared.txt': 'ipsum\n' } },
+      ],
+    });
+    expect(ofType('task.committed').map((e) => e.task)).toEqual(['A-2']);
+  }
+
+  it('re-verifies a verify-blocked task in a plain run and commits it without a session', async () => {
+    await blockOnVerify();
+    writeFileSync(join(worktree, 'ok.txt'), 'ok');
+    git(worktree, 'add', 'ok.txt');
+    git(worktree, 'commit', '-q', '-m', 'chore: dolor');
+    const { logs, reporter } = capture();
+    const { result, session } = await start({
+      config: makeConfig({ verify: [{ name: 'check', command: 'test -f ok.txt' }] }),
+      segments: [],
+      reporter,
+    });
+
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    expect(session.inputs).toHaveLength(0);
+    expect(ofType('session.started')).toHaveLength(1);
+    expect(ofType('task.restored')).toMatchObject([
+      { task: 'A-1', parkedRef: REF, mode: 'verify', conflicts: [] },
+    ]);
+    const commit = commitOf('A-1');
+    expect(git(repo, 'log', '-1', '--format=%s', commit).trim()).toBe('feat: lorem (A-1)');
+    expect(git(repo, 'log', '-1', '--format=%B', commit)).toContain('Specrun-Session: session-1');
+    expect(filesIn(commit)).toContain('a.txt');
+    expect(refExists(REF)).toBe(false);
+    expect(logs).toContain('↻ A-1 restoring parked work (verify) → verify');
+    expect(logs).toContain(`✓ A-1 verify green → committed ${commit.slice(0, 7)}`);
+    expect(git(worktree, 'status', '--porcelain')).toBe('');
+  });
+
+  it('blocks a re-verify that is still red again at once and parks the work again', async () => {
+    await blockOnVerify();
+    const { logs, reporter } = capture();
+    const { result, session } = await start({
+      config: makeConfig({ verify: [{ name: 'check', command: 'test -f ok.txt' }] }),
+      segments: [],
+      reporter,
+    });
+
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    expect(session.inputs).toHaveLength(0);
+    expect(ofType('session.started')).toHaveLength(1);
+    const again = ofType('task.blocked')[1];
+    expect(again).toMatchObject({ task: 'A-1', source: 'verify', parkedRef: REF });
+    expect(again?.reason).toMatch(/^verify step "check" still failing on re-verify; log: .+/);
+    expect(git(repo, 'show', `${REF}:a.txt`)).toBe('a');
+    expect(existsSync(join(worktree, 'a.txt'))).toBe(false);
+    expect(git(worktree, 'status', '--porcelain')).toBe('');
+    expect(logs).toContain('✗ A-1 verify still red (check); parked again');
+    // The worktree path may be the temp dir's real path (macOS: /private/var).
+    expect(logs).toContainEqual(
+      expect.stringMatching(
+        /^fix the environment and run again, or --retry-blocked to let the agent fix it \(verify runs in .*\/\.specrun\/worktrees\/demo on specrun\/demo\)$/,
+      ),
+    );
+  });
+
+  it('leaves an agent-blocked task alone in a plain run', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    await start({ segments: [{ outcome: 'blocked', edits: { 'a.txt': 'a' } }] });
+    const { result, session } = await start({ segments: [] });
+
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    expect(session.inputs).toHaveLength(0);
+    expect(ofType('task.restored')).toEqual([]);
+    expect(ofType('task.blocked')).toHaveLength(1);
+    expect(git(repo, 'show', `${REF}:a.txt`)).toBe('a');
+  });
+
+  it('names the flag only for a task that waits for --retry-blocked', async () => {
+    setupRepo([{ id: 'A-1' }, { id: 'A-2', needs: ['A-1'] }]);
+    await start({ segments: [{ outcome: 'blocked', edits: { 'a.txt': 'a' } }] });
+    const { result } = await start({ segments: [], options: { taskFilter: 'A-1' } });
+    expect(result).toEqual({
+      exitCode: 1,
+      reason: 'failed',
+      message: 'Task A-1 is not runnable: blocked (use --retry-blocked)',
+    });
+  });
+
+  it('restores the work and continues the logged session with --retry-blocked', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    await start({ segments: [{ outcome: 'blocked', edits: { 'a.txt': 'a' } }] });
+    let restored = false;
+    const { result, session } = await start({
+      options: { retryBlocked: true },
+      segments: [
+        {
+          inspect: (cwd) => (restored = existsSync(join(cwd, 'a.txt'))),
+          edits: { 'b.txt': 'b' },
+        },
+      ],
+    });
+
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    expect(restored).toBe(true);
+    expect(ofType('task.restored')).toMatchObject([
+      { task: 'A-1', parkedRef: REF, mode: 'session', conflicts: [] },
+    ]);
+    expect(ofType('session.started').at(-1)).toMatchObject({
+      reason: 'block-retry',
+      sessionId: 'session-1',
+      segment: 1,
+      attempt: 1,
+    });
+    const input = session.inputs[0];
+    expect(input?.resumeSessionId).toBe('session-1');
+    expect(input?.prompt).toContain('blocked (source: agent): cannot do it');
+    expect(input?.prompt).toContain('Re-read the task brief');
+    expect(filesIn(commitOf('A-1'))).toEqual(expect.arrayContaining(['a.txt', 'b.txt']));
+    expect(refExists(REF)).toBe(false);
+  });
+
+  it('gives a verify block that stays red fix rounds in the resumed session with --retry-blocked', async () => {
+    await blockOnVerify();
+    const { result, session } = await start({
+      config: makeConfig({
+        verifyFixRounds: 1,
+        verify: [{ name: 'check', command: 'test -f ok.txt' }],
+      }),
+      options: { retryBlocked: true },
+      segments: [{ edits: { 'ok.txt': 'ok' } }],
+    });
+
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    expect(ofType('task.restored')).toMatchObject([{ mode: 'verify' }]);
+    expect(ofType('session.started').map((e) => [e.reason, e.sessionId, e.attempt])).toEqual([
+      ['start', null, 1],
+      ['verify-fix', 'session-1', 1],
+    ]);
+    expect(session.inputs[0]?.prompt).toContain('fix round 1 of 1');
+    expect(filesIn(commitOf('A-1'))).toEqual(expect.arrayContaining(['a.txt', 'ok.txt']));
+  });
+
+  it('blocks again with the conflict when the parked work clashes with HEAD in a plain run', async () => {
+    await blockWithConflict();
+    const { logs, reporter } = capture();
+    const { session } = await start({ segments: [], reporter });
+
+    expect(session.inputs).toHaveLength(0);
+    expect(ofType('task.restored')).toEqual([]);
+    expect(ofType('task.blocked').at(-1)).toMatchObject({
+      task: 'A-1',
+      source: 'verify',
+      parkedRef: REF,
+      reason: 'parked work conflicts with HEAD (shared.txt)',
+    });
+    expect(git(worktree, 'status', '--porcelain')).toBe('');
+    expect(readFileSync(join(worktree, 'shared.txt'), 'utf8')).toBe('ipsum\n');
+    expect(git(repo, 'show', `${REF}:shared.txt`)).toBe('lorem\n');
+    expect(logs.some((m) => m.includes('resolve by hand, --retry-blocked'))).toBe(true);
+  });
+
+  it('hands the conflicting files to the session with --retry-blocked', async () => {
+    await blockWithConflict();
+    let markers = false;
+    const { result, session } = await start({
+      options: { retryBlocked: true },
+      segments: [
+        {
+          inspect: (cwd) =>
+            (markers = readFileSync(join(cwd, 'shared.txt'), 'utf8').includes('<<<<<<<')),
+          edits: { 'shared.txt': 'lorem ipsum\n' },
+        },
+      ],
+    });
+
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    expect(markers).toBe(true);
+    expect(ofType('task.restored')).toMatchObject([{ mode: 'session', conflicts: ['shared.txt'] }]);
+    expect(ofType('session.started').at(-1)).toMatchObject({ reason: 'block-retry' });
+    const prompt = session.inputs[0]?.prompt ?? '';
+    expect(prompt).toContain('shared.txt');
+    expect(prompt).toContain('Resolve the conflict markers');
+    // The session resolves the conflict first; verify only runs after it.
+    expect(ofType('verify.finished').filter((e) => e.task === 'A-1')).toHaveLength(2);
+    expect(filesIn(commitOf('A-1'))).toContain('shared.txt');
+  });
+
+  it('verifies a task interrupted after complete_task without a session, then commits', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    const first = await start({
+      segments: [{ edits: { 'a.txt': 'a' } }],
+      reporter: {
+        ...nullReporter,
+        event: (event) => {
+          if (event.t === 'task.completed') throw new Error('lorem crash');
+        },
+      },
+    });
+    expect(first.result.reason).toBe('failed');
+    expect(existsSync(join(worktree, 'a.txt'))).toBe(true);
+
+    const { logs, reporter } = capture();
+    const { result, session } = await start({ segments: [], reporter });
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    expect(session.inputs).toHaveLength(0);
+    expect(ofType('session.started')).toHaveLength(1);
+    expect(ofType('task.restored')).toEqual([]);
+    expect(logs).toContain('↻ A-1 interrupted after complete_task → verify');
+    expect(filesIn(commitOf('A-1'))).toContain('a.txt');
+  });
+});

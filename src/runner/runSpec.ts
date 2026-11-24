@@ -18,8 +18,11 @@ import {
   deriveState,
   isLastOpenTask,
   lowestOpenPhase,
+  nextAction,
   runnableTasks,
   type SpecState,
+  type TaskBlock,
+  type TaskState,
 } from '../events/taskState.js';
 import { buildCommitMessage } from '../git/commitMessage.js';
 import { recordAnalytics } from '../analytics/recordAnalytics.js';
@@ -39,8 +42,14 @@ import type { UsageSnapshot } from '../limits/usage.js';
 import type { ProcessRunner } from '../process/run.js';
 import { PROGRESS_FILE, renderProgress } from '../progress/renderProgress.js';
 import type { AgentSession, CumulativeTotals, SessionObserver } from '../session/agentSession.js';
-import { buildPrompt, loadProtocol, type PromptParts } from '../session/buildPrompt.js';
 import {
+  buildPrompt,
+  loadProtocol,
+  PART_SEPARATOR,
+  type PromptParts,
+} from '../session/buildPrompt.js';
+import {
+  blockRetryPrompt,
   crashResumePrompt,
   limitResumePrompt,
   noCallNudgePrompt,
@@ -110,7 +119,25 @@ export interface RunResult {
 
 type SessionReason = (typeof SESSION_REASONS)[number];
 type RunEnd = { reason: RunReason; message?: string };
-type SettleResult = { kind: 'committed' } | { kind: 'blocked' } | { kind: 'fix'; prompt: string };
+type SettleResult =
+  | { kind: 'committed'; commit: string }
+  | { kind: 'blocked'; step: string }
+  | { kind: 'fix'; prompt: string };
+/** How a red verify with no fix round left is described: after fix rounds, or a re-verify (RBD-4). */
+type RedReason = 'fix-rounds' | 're-verify';
+type NextSegment = { reason: SessionReason; prompt: string };
+/** Where the session loop of a task starts. */
+interface SessionEntry {
+  sessionId: string | null;
+  segment: number;
+  previous: CumulativeTotals | null;
+  next: NextSegment;
+  attempt: number;
+  fixRounds: number;
+  verifyRound: number;
+}
+type Restore =
+  { kind: 'restored'; conflicts: string[] } | { kind: 'conflict'; conflicts: string[] };
 type BlockSource = EventOf<'task.blocked'>['source'];
 
 const EXIT_CODES: Readonly<Record<RunReason, RunResult['exitCode']>> = {
@@ -125,6 +152,8 @@ const EXIT_CODES: Readonly<Record<RunReason, RunResult['exitCode']>> = {
 
 /** A probe snapshot older than this is refreshed before the next pause check (SRD-10). */
 export const SNAPSHOT_MAX_AGE_MS = 10 * 60_000;
+
+const NO_ROUNDS = { fixRounds: 0, verifyRound: 0 } as const;
 
 // Follow-up prompts carry none of the initial parts.
 const NO_PARTS: PromptParts = { protocol: 0, spec: 0, brief: 0, deps: 0 };
@@ -196,6 +225,12 @@ function cumulativeOf(state: SpecState, task: string, sessionId: string): Cumula
     }),
     { turns: 0, inputTokens: 0, outputTokens: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 },
   );
+}
+
+/** Segment number after the latest recorded segment of `sessionId`; 0 when none is recorded. */
+function nextSegmentOf(state: SpecState, task: string, sessionId: string): number {
+  const segments = state.sessions.filter((s) => s.task === task && s.sessionId === sessionId);
+  return segments.reduce((next, s) => Math.max(next, s.segment + 1), 0);
 }
 
 /** The state as it will be once the commit is recorded, so the committed PROGRESS.md shows it done. */
@@ -415,11 +450,13 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       });
     };
 
+    const parkedRefOf = (task: string): string => `refs/specrun/parked/${options.spec}/${task}`;
+
     const commitTask = async (
       task: SpecTask,
       payload: CompleteTaskPayload,
       sessionId: string | null,
-    ): Promise<void> => {
+    ): Promise<string> => {
       reporter.phase({ kind: 'commit', task: task.id });
       budgetCheck(task);
       writeProgress(previewDone(currentState(), task.id, payload));
@@ -436,6 +473,9 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       const stat = await git.diffStat(before, commit);
       // Can't be part of the commit it names: goes into the next commit.
       append({ t: 'task.committed', task: task.id, commit, ...stat });
+      // RBD-9: the work is committed, so its parked copy is no longer needed.
+      await git.deleteRef(parkedRefOf(task.id));
+      return commit;
     };
 
     /** SRD-41: committed on its own and cherry-picked, so the main checkout's config follows. */
@@ -473,7 +513,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       // A config change is parked with the rest of the work, so it is no longer in force.
       config = settled;
       budgetCheck(task);
-      const ref = `refs/specrun/parked/${options.spec}/${task.id}`;
+      const ref = parkedRefOf(task.id);
       const work = (await git.changedFiles('HEAD')).filter((file) => !logPaths.includes(file));
       append({
         t: 'task.blocked',
@@ -542,10 +582,11 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         sessionId: string | null;
         verifyRound: number;
         fixRoundsLeft: number;
+        redReason: RedReason;
         onPayload?: (payload: CompleteTaskPayload) => void;
       },
     ): Promise<SettleResult> => {
-      const { sessionId, verifyRound, fixRoundsLeft, onPayload } = input;
+      const { sessionId, verifyRound, fixRoundsLeft, redReason, onPayload } = input;
       const reportedPayload = input.payload;
       // SRD-41: before verify, so a task that changes the verify steps is checked by them.
       const change = await readWorktreeConfig(worktree, git, settled);
@@ -611,8 +652,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       });
       if (verify.ok) {
         if (change.kind === 'changed') await commitConfig(task, change.diff);
-        await commitTask(task, payload, sessionId);
-        return { kind: 'committed' };
+        return { kind: 'committed', commit: await commitTask(task, payload, sessionId) };
       }
       const fixRounds = config.verifyFixRounds - fixRoundsLeft;
       if (fixRoundsLeft > 0) {
@@ -622,30 +662,20 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         };
       }
       const failed = verify.steps.find((step) => !step.ok)?.name ?? 'verify';
+      const why = redReason === 're-verify' ? 'on re-verify' : `after ${fixRounds} fix round(s)`;
       await blockTask(
         task,
         'verify',
-        `verify step "${failed}" still failing after ${fixRounds} fix round(s); log: ${logFile}`,
+        `verify step "${failed}" still failing ${why}; log: ${logFile}`,
       );
-      return { kind: 'blocked' };
+      return { kind: 'blocked', step: failed };
     };
 
-    /** One task through all its segments; null when it ended in a commit or a block. */
-    const runTask = async (task: SpecTask, state: SpecState): Promise<RunEnd | null> => {
-      const initial = state.tasks.get(task.id);
-      if (initial === undefined) throw new Error(`unknown task ${task.id}`);
+    /** The session segments of a task from `entry` on; null when it ended in a commit or a block. */
+    const runSessions = async (task: SpecTask, entry: SessionEntry): Promise<RunEnd | null> => {
       const model = options.modelOverride ?? config.models[task.model];
-      const crashed = initial.status === 'interrupted';
-      const attempt = crashed ? Math.max(1, initial.attempts) : initial.attempts + 1;
-      let sessionId = crashed ? initial.resumeSessionId : null;
-      let segment = sessionId === null ? 0 : initial.nextSegment;
-      let previous = sessionId === null ? null : cumulativeOf(state, task.id, sessionId);
-      let next: { reason: SessionReason; prompt: string } = {
-        reason: 'crash-resume',
-        prompt: crashResumePrompt(),
-      };
-      let fixRounds = 0;
-      let verifyRound = 0;
+      const { attempt } = entry;
+      let { sessionId, segment, previous, next, fixRounds, verifyRound } = entry;
       // MAD-9: chosen in priority order at task start, then sticky.
       let taskAccount: string | null = null;
 
@@ -663,8 +693,10 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         // No session to resume (first segment, or the SDK never reported an id): start fresh.
         if (sessionId === null) {
           const built = buildPrompt({ spec: loaded, task, state: current, protocol });
-          reason = 'start';
-          prompt = built.text;
+          // RBD-5: a retry without a session to continue gets the retry text after the brief.
+          const retry = reason === 'block-retry';
+          reason = retry ? 'block-retry' : 'start';
+          prompt = retry ? `${built.text.trimEnd()}${PART_SEPARATOR}${prompt}\n` : built.text;
           parts = built.parts;
           segment = 0;
           previous = null;
@@ -820,6 +852,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
           sessionId,
           verifyRound,
           fixRoundsLeft: config.verifyFixRounds - fixRounds,
+          redReason: 'fix-rounds',
           onPayload: (payload) =>
             append({ t: 'task.completed', task: task.id, sessionId, payload }),
         });
@@ -833,13 +866,178 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       }
     };
 
+    /** Continues the task's latest session (RBD-5), or starts fresh when it never had an id. */
+    const continueLatest = (
+      state: SpecState,
+      task: SpecTask,
+      current: TaskState,
+      next: NextSegment,
+      rounds: { fixRounds: number; verifyRound: number },
+    ): SessionEntry => {
+      const sessionId = current.lastSessionId;
+      return {
+        sessionId,
+        segment: sessionId === null ? 0 : nextSegmentOf(state, task.id, sessionId),
+        previous: sessionId === null ? null : cumulativeOf(state, task.id, sessionId),
+        next,
+        // The retry is the same attempt, not a new one.
+        attempt: Math.max(1, current.attempts),
+        ...rounds,
+      };
+    };
+
+    /**
+     * RBD-6 / RBD-7: applies the parked work onto HEAD. The tree must be clean, so the log is
+     * committed first. `task.restored` only once the work is in the tree; a restore that keeps
+     * its conflicts continues in a session, whatever `mode` asked for.
+     */
+    const restoreWork = async (
+      task: SpecTask,
+      ref: string,
+      mode: 'verify' | 'session',
+      onConflict: 'abort' | 'keep',
+    ): Promise<Restore> => {
+      await commitRunLog();
+      const { ok, conflicts } = await git.restoreParked(ref, onConflict);
+      if (!ok) return { kind: 'conflict', conflicts };
+      append({
+        t: 'task.restored',
+        task: task.id,
+        parkedRef: ref,
+        mode: conflicts.length > 0 ? 'session' : mode,
+        conflicts,
+      });
+      return { kind: 'restored', conflicts };
+    };
+
+    /** RBD-6: a plain run leaves conflicting parked work where it is and blocks again. */
+    const blockOnConflict = (
+      task: SpecTask,
+      block: TaskBlock,
+      ref: string,
+      conflicts: readonly string[],
+    ): void => {
+      append({
+        t: 'task.blocked',
+        task: task.id,
+        reason: `parked work conflicts with HEAD (${conflicts.join(', ')})`,
+        // Only verify-blocked tasks restore in a plain run; `manual` is not an event source.
+        source: block.source === 'manual' ? 'verify' : block.source,
+        ...(block.kind === null ? {} : { kind: block.kind }),
+        parkedRef: ref,
+      });
+      reporter.log(
+        'warn',
+        `✗ ${task.id} parked work conflicts with HEAD (${conflicts.join(', ')}); stays blocked — resolve by hand, --retry-blocked, or set todo --discard-work`,
+      );
+    };
+
+    /** RBD-5: `--retry-blocked` on a task blocked for anything but a re-verifiable verify. */
+    const retryTask = async (
+      task: SpecTask,
+      state: SpecState,
+      current: TaskState,
+      block: TaskBlock,
+    ): Promise<RunEnd | null> => {
+      let conflicts: string[] = [];
+      if (current.parkedRef !== null) {
+        reporter.log('info', `↻ ${task.id} restoring parked work (${block.source}) → session`);
+        ({ conflicts } = await restoreWork(task, current.parkedRef, 'session', 'keep'));
+      }
+      const next = { reason: 'block-retry' as const, prompt: blockRetryPrompt(block, conflicts) };
+      return runSessions(task, continueLatest(state, task, current, next, NO_ROUNDS));
+    };
+
+    /** RBD-3 / RBD-4 / RBD-8: the verify stage on the recorded completion, with no agent. */
+    const reverifyTask = async (
+      task: SpecTask,
+      state: SpecState,
+      current: TaskState,
+      completed: NonNullable<TaskState['completed']>,
+    ): Promise<RunEnd | null> => {
+      const block = current.status === 'blocked' ? current.block : null;
+      const plain = block !== null && !options.retryBlocked;
+      if (block !== null && current.parkedRef !== null) {
+        reporter.log('info', `↻ ${task.id} restoring parked work (${block.source}) → verify`);
+        const ref = current.parkedRef;
+        const restored = await restoreWork(task, ref, 'verify', plain ? 'abort' : 'keep');
+        if (restored.kind === 'conflict') {
+          blockOnConflict(task, block, ref, restored.conflicts);
+          return null;
+        }
+        // RBD-6: the conflicts come first, so the session resolves them instead of a re-verify.
+        if (restored.conflicts.length > 0) {
+          const prompt = blockRetryPrompt(block, restored.conflicts);
+          const next = { reason: 'block-retry' as const, prompt };
+          return runSessions(task, continueLatest(state, task, current, next, NO_ROUNDS));
+        }
+      } else {
+        reporter.log('info', `↻ ${task.id} interrupted after complete_task → verify`);
+      }
+      const outcome = await settleCompleted(task, {
+        payload: completed.payload,
+        sessionId: completed.sessionId,
+        verifyRound: 0,
+        // A fresh budget: the earlier rounds were spent on what made the task block.
+        fixRoundsLeft: plain ? 0 : config.verifyFixRounds,
+        redReason: plain ? 're-verify' : 'fix-rounds',
+      });
+      switch (outcome.kind) {
+        case 'committed':
+          reporter.log(
+            'info',
+            `✓ ${task.id} verify green → committed ${outcome.commit.slice(0, 7)}`,
+          );
+          return null;
+        case 'blocked':
+          if (plain) {
+            reporter.log('warn', `✗ ${task.id} verify still red (${outcome.step}); parked again`);
+            reporter.log(
+              'warn',
+              `fix the environment and run again, or --retry-blocked to let the agent fix it (verify runs in ${worktree} on ${branch})`,
+            );
+          }
+          return null;
+        case 'fix': {
+          const next = { reason: 'verify-fix' as const, prompt: outcome.prompt };
+          const rounds = { fixRounds: 1, verifyRound: 1 };
+          return runSessions(task, continueLatest(state, task, current, next, rounds));
+        }
+      }
+    };
+
+    /** One task, dispatched on its next action (RBD-2); null when it ended in a commit or a block. */
+    const runTask = async (task: SpecTask, state: SpecState): Promise<RunEnd | null> => {
+      const current = state.tasks.get(task.id);
+      if (current === undefined) throw new Error(`unknown task ${task.id}`);
+      const action = nextAction(current, options);
+      if (action === 're-verify' && current.completed !== null) {
+        return reverifyTask(task, state, current, current.completed);
+      }
+      if (action === 'retry' && current.block !== null) {
+        return retryTask(task, state, current, current.block);
+      }
+      const crashed = current.status === 'interrupted';
+      const sessionId = crashed ? current.resumeSessionId : null;
+      return runSessions(task, {
+        sessionId,
+        segment: sessionId === null ? 0 : current.nextSegment,
+        previous: sessionId === null ? null : cumulativeOf(state, task.id, sessionId),
+        next: { reason: 'crash-resume', prompt: crashResumePrompt() },
+        attempt: crashed ? Math.max(1, current.attempts) : current.attempts + 1,
+        ...NO_ROUNDS,
+      });
+    };
+
     const notRunnable = (state: SpecState, id: string): string => {
       const task = spec.tasks.find((t) => t.id === id);
       if (task === undefined) return `Task ${id} is not in the spec`;
-      const status = state.tasks.get(id)?.status ?? 'todo';
+      const current = state.tasks.get(id);
+      const status = current?.status ?? 'todo';
       const waiting = task.needs.filter((need) => state.tasks.get(need)?.status !== 'done');
       const detail = waiting.length > 0 ? `, waits for ${waiting.join(', ')}` : '';
-      const hint = status === 'blocked' ? ' (use --retry-blocked)' : '';
+      const action = current === undefined ? null : nextAction(current, options);
+      const hint = action === 'wait-retry' ? ' (use --retry-blocked)' : '';
       return `Task ${id} is not runnable: ${status}${detail}${hint}`;
     };
 
@@ -850,8 +1048,12 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         if (signal.aborted) return { reason: 'interrupted' };
         if (stop.requested) return { reason: 'stopped' };
         const state = currentState();
-        if (lowestOpenPhase(spec, state) === null) return { reason: 'done' };
         const runnable = runnableTasks(spec, state, options).filter((t) => !attempted.has(t.id));
+        // Blocked tasks close their phase, but a re-verify or retry of one is still work.
+        const wanted = runnable.filter(
+          (t) => options.taskFilter === undefined || t.id === options.taskFilter,
+        );
+        if (lowestOpenPhase(spec, state) === null && wanted.length === 0) return { reason: 'done' };
         let task: SpecTask | undefined;
         if (options.taskFilter !== undefined) {
           if (attempted.has(options.taskFilter)) return { reason: 'done' };

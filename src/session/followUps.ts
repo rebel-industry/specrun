@@ -1,5 +1,7 @@
 // Fixed texts the runner sends when it resumes a task session (SRD-6, SRD-9).
 
+import type { TaskBlock } from '../events/taskState.js';
+
 const END_WITH_A_TOOL =
   'End the session by calling complete_task, or block_task if you cannot finish.';
 
@@ -32,6 +34,30 @@ export function crashResumePrompt(): string {
       '`git status` and `git diff` are fine), then continue the task. ' +
       END_WITH_A_TOOL,
   ].join('\n');
+}
+
+/**
+ * RBD-5 / RBD-6: `--retry-blocked` continues a blocked task. `conflicts` are the files where the
+ * restored work clashed with HEAD; their conflict markers are still in the tree.
+ */
+export function blockRetryPrompt(block: TaskBlock, conflicts: readonly string[]): string {
+  const lines = [
+    `This task was blocked (source: ${block.source}): ${block.reason}`,
+    'It is being retried. Any work that was parked when it was blocked has been restored into ' +
+      'the working tree (unstaged).',
+  ];
+  if (conflicts.length > 0) {
+    lines.push(
+      `Restoring the work conflicted with the current HEAD in: ${conflicts.join(', ')}. ` +
+        'Resolve the conflict markers in these files first.',
+    );
+  }
+  lines.push(
+    'Re-read the task brief: it may have changed since. Check the work against it, then ' +
+      'finish the task. ' +
+      END_WITH_A_TOOL,
+  );
+  return lines.join('\n');
 }
 
 export function noCallNudgePrompt(): string {
