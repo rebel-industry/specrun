@@ -1,0 +1,60 @@
+# Retry blocked tasks from their parked work — tasks read by specrun (authored; specrun never
+# writes this file, task status lives in events.jsonl). Task ids RB-n, in dependency order.
+# needs: tasks that must be done first (their notes go into the prompt); `all` = every other task.
+# model: strong for tasks that need the stronger model, default otherwise (may be omitted).
+# size: XS · S · M · L · XL — the expected turns and cost (config `sizes`).
+# Strong tasks: RB-1 changes the event model and the state reducer every command reads; RB-4 is
+# the runner's retry state machine (restore, re-verify, conflicts, session resume).
+
+title: Retry blocked tasks from their parked work
+tasks:
+  - id: RB-1
+    phase: 1
+    title: Block source, parked work and next action in the task state
+    needs: []
+    model: strong
+    size: M
+    features: [run/orchestration, insights/run-log]
+  - id: RB-2
+    phase: 1
+    title: Restore parked work and delete its ref (git)
+    needs: []
+    size: S
+    features: [run/verify-commit]
+  - id: RB-3
+    phase: 1
+    title: Extract the verify-and-settle stage of runTask (refactor)
+    needs: []
+    size: M
+    features: [run/verify-commit]
+  - id: RB-4
+    phase: 1
+    title: Runner — re-verify, retry from parked work, conflicts
+    needs: [RB-1, RB-2, RB-3]
+    model: strong
+    size: L
+    features: [run/orchestration, run/verify-commit]
+  - id: RB-5
+    phase: 1
+    title: Retry transient session errors within the run
+    needs: [RB-1, RB-4]
+    size: M
+    features: [run/orchestration, setup/config]
+  - id: RB-6
+    phase: 1
+    title: CLI — set refuses to drop parked work, status shows block and next action
+    needs: [RB-1]
+    size: M
+    features: [specs/format]
+  - id: RB-7
+    phase: 1
+    title: PROGRESS.md and dashboard show the block source
+    needs: [RB-1]
+    size: S
+    features: [run/dashboard, insights/run-log]
+  - id: RB-8
+    phase: 1
+    title: Update the feature map and docs
+    needs: all
+    size: S
+    features: [run/orchestration, run/verify-commit, specs/format]
