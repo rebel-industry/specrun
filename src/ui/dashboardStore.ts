@@ -16,6 +16,8 @@ export interface TaskRowView {
   /** Context of the latest turn, only while the task runs. */
   context: number | null;
   costUsd: number;
+  /** Why a blocked task is blocked (`agent`, `verify`, `manual`, …); null otherwise. */
+  blockSource: string | null;
   /** Dependencies not done yet, for `todo` rows. */
   needs: string[];
 }
@@ -144,6 +146,7 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
       turns: turnUpdate?.turns ?? taskState?.totals.turns ?? 0,
       context: turnUpdate?.context ?? null,
       costUsd: taskState?.totals.costUsd ?? 0,
+      blockSource: taskState?.status === 'blocked' ? (taskState.block?.source ?? null) : null,
       needs: task.needs.filter((need) => current.tasks.get(need)?.status !== 'done'),
     };
   };

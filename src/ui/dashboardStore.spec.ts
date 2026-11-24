@@ -165,6 +165,7 @@ describe('createDashboardStore', () => {
         turns: 14,
         context: 58_000,
         costUsd: 0.4,
+        blockSource: null,
         needs: [],
       },
       {
@@ -175,6 +176,7 @@ describe('createDashboardStore', () => {
         turns: 0,
         context: null,
         costUsd: 0,
+        blockSource: null,
         needs: ['TR-1'],
       },
       expect.objectContaining({ id: 'TR-3', status: 'todo', needs: [] }),
@@ -194,10 +196,12 @@ describe('createDashboardStore', () => {
     store.event(asEvent(5, { t: 'task.blocked', task: 'TR-3', reason: 'stuck', source: 'agent' }));
 
     const view = store.snapshot();
-    expect(view.rows.map((row) => [row.id, row.status, row.turns, row.needs])).toEqual([
-      ['TR-1', 'done', 20, []],
-      ['TR-2', 'todo', 0, []],
-      ['TR-3', 'blocked', 0, []],
+    expect(
+      view.rows.map((row) => [row.id, row.status, row.turns, row.needs, row.blockSource]),
+    ).toEqual([
+      ['TR-1', 'done', 20, [], null],
+      ['TR-2', 'todo', 0, [], null],
+      ['TR-3', 'blocked', 0, [], 'agent'],
     ]);
     expect(view.done).toBe(1);
     expect(view.running).toBeNull();
