@@ -207,7 +207,9 @@ function previewDone(state: SpecState, task: string, payload: CompleteTaskPayloa
     status: 'done',
     resumeSessionId: null,
     lastCompleted: payload,
-    blockedReason: null,
+    block: null,
+    parkedRef: null,
+    completed: null,
   });
   return { ...state, tasks };
 }

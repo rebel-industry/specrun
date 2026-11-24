@@ -1,7 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { Spec, SpecTask } from '../spec/specSchema.js';
 import type { CompleteTaskPayload, EventOf, NewEvent, SpecrunEvent } from './eventSchema.js';
-import { deriveState, isLastOpenTask, lowestOpenPhase, runnableTasks } from './taskState.js';
+import {
+  deriveState,
+  isLastOpenTask,
+  lowestOpenPhase,
+  nextAction,
+  runnableTasks,
+  type TaskState,
+} from './taskState.js';
 
 function task(id: string, phase: number, needs: string[] = []): SpecTask {
   return { id, title: id, phase, needs, model: 'default', size: 'S' };
@@ -91,6 +98,22 @@ function blocked(taskId: string, reason: string): NewEvent {
   return { t: 'task.blocked', task: taskId, reason, source: 'verify' };
 }
 
+function blockedBy(
+  taskId: string,
+  source: EventOf<'task.blocked'>['source'],
+  extra: { kind?: string; parkedRef?: string } = {},
+): NewEvent {
+  return { t: 'task.blocked', task: taskId, reason: `${source} failed`, source, ...extra };
+}
+
+function manual(taskId: string, status: EventOf<'manual.status'>['status']): NewEvent {
+  return { t: 'manual.status', task: taskId, status, reason: 'lorem ipsum' };
+}
+
+function restored(taskId: string, mode: EventOf<'task.restored'>['mode']): NewEvent {
+  return { t: 'task.restored', task: taskId, parkedRef: 'refs/parked/A-1', mode, conflicts: [] };
+}
+
 function stateOf(events: SpecrunEvent[], id = 'A-1') {
   const state = deriveState(spec, events).tasks.get(id);
   if (state === undefined) throw new Error(`no state for ${id}`);
@@ -131,7 +154,11 @@ describe('deriveState', () => {
     const state = stateOf(
       log(started('A-1', null, 0), finished('A-1', 's1', 0), blocked('A-1', 'red')),
     );
-    expect(state).toMatchObject({ status: 'blocked', blockedReason: 'red', commit: null });
+    expect(state).toMatchObject({
+      status: 'blocked',
+      block: { reason: 'red', source: 'verify', kind: null },
+      commit: null,
+    });
   });
 
   it('lets a manual status override a commit', () => {
@@ -243,6 +270,137 @@ describe('deriveState', () => {
   });
 });
 
+describe('deriveState block, parked work and resume point', () => {
+  it.each(['agent', 'verify', 'max-turns', 'protocol', 'error'] as const)(
+    'records a block from %s',
+    (source) => {
+      const state = stateOf(log(blockedBy('A-1', source, { kind: 'test' })));
+      expect(state.block).toEqual({ reason: `${source} failed`, source, kind: 'test' });
+    },
+  );
+
+  it('records a manual block and keeps the parked ref', () => {
+    const state = stateOf(
+      log(blockedBy('A-1', 'agent', { parkedRef: 'p1' }), manual('A-1', 'blocked')),
+    );
+    expect(state).toMatchObject({
+      status: 'blocked',
+      block: { reason: 'lorem ipsum', source: 'manual', kind: null },
+      parkedRef: 'p1',
+    });
+  });
+
+  it('clears block on a later status', () => {
+    const state = stateOf(log(blockedBy('A-1', 'agent'), manual('A-1', 'todo')));
+    expect(state.block).toBeNull();
+  });
+
+  it('sets parkedRef from task.blocked and clears it on commit and manual todo / done', () => {
+    const parked = blockedBy('A-1', 'verify', { parkedRef: 'p1' });
+    expect(stateOf(log(parked)).parkedRef).toBe('p1');
+    expect(stateOf(log(parked, blockedBy('A-1', 'agent'))).parkedRef).toBeNull();
+    expect(stateOf(log(parked, committed('A-1', 'c1'))).parkedRef).toBeNull();
+    expect(stateOf(log(parked, manual('A-1', 'todo'))).parkedRef).toBeNull();
+    expect(stateOf(log(parked, manual('A-1', 'done'))).parkedRef).toBeNull();
+  });
+
+  it('tracks the latest completion and session id', () => {
+    const events = log(
+      started('A-1', null, 0),
+      finished('A-1', 's1', 0),
+      completed('A-1', 'first'),
+      blockedBy('A-1', 'verify', { parkedRef: 'p1' }),
+    );
+    expect(stateOf(events)).toMatchObject({
+      completed: { payload: payload('first'), sessionId: 's1' },
+      lastSessionId: 's1',
+    });
+    const later = stateOf(log(...events, started('A-1', null, 0), finished('A-1', 's2', 0)));
+    expect(later.lastSessionId).toBe('s2');
+    expect(stateOf(log(...events, committed('A-1', 'c1'))).completed).toBeNull();
+    expect(stateOf(log(...events, manual('A-1', 'todo'))).completed).toBeNull();
+    expect(stateOf(log(...events, manual('A-1', 'done'))).completed).toBeNull();
+  });
+
+  it('resumes at verify after a completion with no status event after it', () => {
+    const state = stateOf(
+      log(started('A-1', null, 0), finished('A-1', 's1', 0), completed('A-1', 'did it')),
+    );
+    expect(state).toMatchObject({ status: 'interrupted', resumeAt: 'verify' });
+  });
+
+  it('resumes at verify after a lone task.restored in verify mode', () => {
+    const state = stateOf(
+      log(blockedBy('A-1', 'verify', { parkedRef: 'refs/parked/A-1' }), restored('A-1', 'verify')),
+    );
+    expect(state).toMatchObject({
+      status: 'interrupted',
+      resumeAt: 'verify',
+      resumeSessionId: null,
+      nextSegment: 0,
+    });
+  });
+
+  it('resumes at session after a lone task.restored in session mode', () => {
+    const state = stateOf(log(blockedBy('A-1', 'agent'), restored('A-1', 'session')));
+    expect(state).toMatchObject({ status: 'interrupted', resumeAt: 'session' });
+  });
+
+  it('resumes at session after a verify-fix session started', () => {
+    const state = stateOf(
+      log(
+        started('A-1', null, 0),
+        finished('A-1', 's1', 0),
+        completed('A-1', 'first'),
+        started('A-1', 's1', 1, 'verify-fix'),
+      ),
+    );
+    expect(state).toMatchObject({ status: 'interrupted', resumeAt: 'session' });
+  });
+});
+
+describe('nextAction', () => {
+  const action = (events: SpecrunEvent[], retryBlocked = false): ReturnType<typeof nextAction> =>
+    nextAction(stateOf(events), { retryBlocked });
+  const verifyBlocked = log(
+    started('A-1', null, 0),
+    finished('A-1', 's1', 0),
+    completed('A-1', 'did it'),
+    blockedBy('A-1', 'verify', { parkedRef: 'p1' }),
+  );
+
+  it('starts a todo task', () => {
+    expect(action([])).toBe('start');
+  });
+
+  it('resumes an interrupted session', () => {
+    expect(action(log(started('A-1', 's1', 0)))).toBe('resume');
+  });
+
+  it('re-verifies an interrupted task that resumes at verify', () => {
+    expect(action(log(...verifyBlocked, restored('A-1', 'verify')))).toBe('re-verify');
+  });
+
+  it('re-verifies a verify-blocked task with parked work and a completion', () => {
+    expect(action(verifyBlocked)).toBe('re-verify');
+    expect(action(verifyBlocked, true)).toBe('re-verify');
+  });
+
+  it('retries other blocked tasks only with retryBlocked', () => {
+    const agentBlocked = log(blockedBy('A-1', 'agent', { parkedRef: 'p1' }));
+    expect(action(agentBlocked, true)).toBe('retry');
+    expect(action(agentBlocked)).toBe('wait-retry');
+    // Verify-blocked without parked work cannot be re-verified.
+    expect(action(log(completed('A-1', 'x'), blockedBy('A-1', 'verify')))).toBe('wait-retry');
+    expect(action(log(manual('A-1', 'blocked')), true)).toBe('retry');
+  });
+
+  it('has nothing to do for a done task', () => {
+    const done: TaskState = stateOf(log(committed('A-1', 'c1')));
+    expect(nextAction(done, { retryBlocked: true })).toBeNull();
+  });
+});
+
 describe('deriveState with plan.session', () => {
   it('leaves task state untouched', () => {
     const base: NewEvent[] = [
@@ -285,6 +443,12 @@ describe('runnableTasks', () => {
     const events = log(blocked('A-1', 'red'));
     expect(ids(events)).toEqual([]);
     expect(ids(events, true)).toEqual(['A-1']);
+  });
+
+  it('offers a verify-blocked task with parked work without retryBlocked, not an agent-blocked one', () => {
+    const work = [started('A-1', null, 0), finished('A-1', 's1', 0), completed('A-1', 'did it')];
+    expect(ids(log(...work, blockedBy('A-1', 'verify', { parkedRef: 'p1' })))).toEqual(['A-1']);
+    expect(ids(log(...work, blockedBy('A-1', 'agent', { parkedRef: 'p1' })))).toEqual([]);
   });
 });
 

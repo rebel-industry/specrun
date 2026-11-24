@@ -27,7 +27,7 @@ export function renderProgress(spec: Spec, state: SpecState): string {
       ran ? formatTokens(s.totals.peakContext) : NONE,
       ran ? formatUsd(s.totals.costUsd) : NONE,
       s?.commit == null ? NONE : s.commit.slice(0, 7),
-      s?.lastCompleted?.summary ?? (s?.status === 'blocked' ? (s.blockedReason ?? '') : ''),
+      s?.lastCompleted?.summary ?? (s?.status === 'blocked' ? (s.block?.reason ?? '') : ''),
     ];
   });
 

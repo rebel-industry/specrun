@@ -193,6 +193,21 @@ describe('event store', () => {
     expect(second).toMatchObject({ account: 'ipsum' });
   });
 
+  it('round-trips task.restored', () => {
+    const store = createEventStore({ file, runId: 'r', clock });
+    const restored: NewEvent = {
+      t: 'task.restored',
+      task: 'SR-1',
+      parkedRef: 'refs/specrun/parked/SR-1',
+      mode: 'verify',
+      conflicts: ['src/lorem.ts'],
+    };
+    const event = store.append(restored);
+
+    expect(event).toEqual({ ...restored, v: 1, at: AT.toISOString(), runId: 'r' });
+    expect(store.read()).toEqual({ events: [event], unknown: 0 });
+  });
+
   it('still reads a session.started without an account', () => {
     const flat = join(dir, 'events.jsonl');
     const line = {
