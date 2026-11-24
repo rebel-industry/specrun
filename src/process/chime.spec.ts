@@ -95,6 +95,22 @@ describe('chimeUntilKey', () => {
     expect(released).toBe(true);
   });
 
+  it('repeats a failure twice as often as a success by default', async () => {
+    const sleeps = await Promise.all(
+      (['success', 'failure'] as const).map(async (outcome) => {
+        const clock = createFakeClock(new Date(2026, 0, 1, 12));
+        await chimeUntilKey(outcome, {
+          clock,
+          play: () => undefined,
+          waitForKey: () => new Promise(() => undefined),
+          maxMs: 4_000,
+        });
+        return clock.sleeps[0];
+      }),
+    );
+    expect(sleeps).toEqual([2_000, 1_000]);
+  });
+
   it('gives up after maxMs without a key', async () => {
     const clock = createFakeClock(new Date(2026, 0, 1, 12));
     const play = vi.fn();

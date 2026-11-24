@@ -20,7 +20,7 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 async function runCli(
   args: string[],
-  result: RunResult,
+  result: RunResult | ((deps: RunSpecDeps) => Promise<RunResult>),
   extra: RunCommandOverrides = {},
   cliDeps = captureDeps(dir),
 ): Promise<{ options: RunSpecOptions; deps: RunSpecDeps; exit: number[]; err: string[] }> {
@@ -34,7 +34,7 @@ async function runCli(
     runSpec: (options, deps) => {
       captured.options = options;
       captured.deps = deps;
-      return Promise.resolve(result);
+      return typeof result === 'function' ? result(deps) : Promise.resolve(result);
     },
     setExitCode: (code) => void exit.push(code),
     onSignal: () => () => undefined,
@@ -52,7 +52,7 @@ function fakeInk(
   return () => {
     calls.push('mount');
     return {
-      reporter: nullReporter,
+      reporter: { ...nullReporter, log: (_level, message) => void calls.push(`log ${message}`) },
       unmount: () => {
         calls.push(`unmount (${err.length} errors printed)`);
         return Promise.resolve();
@@ -172,7 +172,8 @@ describe('specrun run', () => {
       { isTTY: true, createInkReporter: fakeInk(calls, cliDeps.err) },
       cliDeps,
     );
-    expect(deps.reporter).toBe(nullReporter);
+    deps.reporter.log('info', 'lorem');
+    expect(calls).toContain('log lorem');
     // unmount runs again in `finally`; the real reporter makes the second call a no-op.
     expect(calls.slice(0, 2)).toEqual(['mount', 'unmount (0 errors printed)']);
     expect(err).toEqual(['specrun: boom\n']);
@@ -245,6 +246,38 @@ describe('specrun run', () => {
       expect(chimes).toEqual(['success']);
     });
 
+    it('chimes a failure when the run throws, after printing the error', async () => {
+      const deps = terminal();
+      const { exit } = await runCli(
+        ['demo'],
+        () => Promise.reject(new SpecrunError('setup-failed', 'Setup command failed')),
+        extra,
+        deps,
+      );
+      expect(exit).toEqual([1]);
+      expect(deps.err).toEqual(['specrun: Setup command failed\n']);
+      expect(chimes).toEqual(['failure']);
+      expect(deps.out.join('')).toContain('♪ specrun needs you — press any key to stop the chime');
+    });
+
+    it('chimes a failure when the run ends 0 with a task blocked', async () => {
+      const blocking = (runDeps: RunSpecDeps): Promise<RunResult> => {
+        runDeps.reporter.event({
+          v: 1,
+          at: '2026-01-01T10:00:00.000Z',
+          runId: 'lorem',
+          t: 'task.blocked',
+          task: 'D-1',
+          reason: 'verify failed',
+          source: 'verify',
+        });
+        return Promise.resolve({ exitCode: 0, reason: 'done' });
+      };
+      const { exit } = await runCli(['demo'], blocking, extra, terminal());
+      expect(exit).toEqual([0]);
+      expect(chimes).toEqual(['failure']);
+    });
+
     it('prints the hint, notes a timeout and skips the questions after Ctrl+C', async () => {
       writeFileSync(
         join(dir, 'specrun', 'specs', 'demo', 'events.jsonl'),
@@ -281,7 +314,8 @@ describe('specrun run', () => {
         { isTTY, createInkReporter: fakeInk(calls) },
       );
       expect(calls).toEqual([]);
-      expect(deps.reporter).not.toBe(nullReporter);
+      deps.reporter.log('info', 'lorem');
+      expect(calls).toEqual([]);
     }
   });
 

@@ -119,6 +119,38 @@ function processSignals({ interrupt, terminate }: SignalHandlers): () => void {
   };
 }
 
+const CHIME_HEADLINES: Readonly<Record<ChimeOutcome, string>> = {
+  success: 'specrun finished',
+  failure: 'specrun needs you',
+};
+
+/** How a run ended, for the exit code and the sound that calls the user back. */
+interface RunEnded {
+  code: number;
+  /** `task.blocked` events of this run: a run can end 0 with tasks left blocked. */
+  blocked: number;
+}
+
+/** Counts `task.blocked` on the way to `reporter`; the runner reports no tally of its own. */
+function countingBlocks(reporter: RunReporter): { reporter: RunReporter; blocked: () => number } {
+  let blocked = 0;
+  return {
+    reporter: {
+      plan: (plan) => reporter.plan(plan),
+      phase: (phase) => reporter.phase(phase),
+      event: (event) => {
+        if (event.t === 'task.blocked') blocked += 1;
+        reporter.event(event);
+      },
+      activity: (update) => reporter.activity(update),
+      turn: (update) => reporter.turn(update),
+      waiting: (update) => reporter.waiting(update),
+      log: (level, message) => reporter.log(level, message),
+    },
+    blocked: () => blocked,
+  };
+}
+
 function chimeOnTerminal(outcome: ChimeOutcome): Promise<ChimeEnd> {
   return chimeUntilKey(outcome, {
     play: (played) =>
@@ -237,7 +269,7 @@ export function register(
       const isTTY = overrides.isTTY ?? process.stdout.isTTY === true;
 
       /** One run with its own controls and dashboard; the questions afterwards may start another. */
-      const execute = async (): Promise<number> => {
+      const execute = async (): Promise<RunEnded> => {
         const controller = new AbortController();
         // Bound late: the dashboard needs the controls, the controls log through the reporter.
         let reporter: RunReporter | null = null;
@@ -262,7 +294,10 @@ export function register(
                 ((c: RunControls) => createInkReporter({ stdout: process.stdout, controls: c }))
               )(controls)
             : null;
-        reporter = ink?.reporter ?? createLineReporter(deps.stdout, { color, now: deps.now });
+        const counted = countingBlocks(
+          ink?.reporter ?? createLineReporter(deps.stdout, { color, now: deps.now }),
+        );
+        reporter = counted.reporter;
         try {
           const runDeps: RunSpecDeps = {
             repoRoot,
@@ -295,7 +330,13 @@ export function register(
           if (result.message !== undefined && result.exitCode !== 0) {
             deps.stderr(`specrun: ${result.message}\n`);
           }
-          return result.exitCode;
+          return { code: result.exitCode, blocked: counted.blocked() };
+        } catch (error) {
+          if (controller.signal.aborted) throw error;
+          // Printed here, not by main.ts, so the chime can call the user back to it.
+          await ink?.unmount();
+          deps.stderr(`specrun: ${error instanceof Error ? error.message : String(error)}\n`);
+          return { code: 1, blocked: counted.blocked() };
         } finally {
           // Also on a throw, so main.ts prints its error below the last frame, not into it.
           await ink?.unmount();
@@ -308,7 +349,7 @@ export function register(
        * Calls whoever is away from the terminal until they press a key; false after Ctrl+C, which
        * also skips the questions.
        */
-      const callUser = async (code: number): Promise<boolean> => {
+      const callUser = async ({ code, blocked }: RunEnded): Promise<boolean> => {
         const wanted = flags.chime ?? config.chimeOnFinish;
         // Ctrl+C (130): whoever ended the run is already at the terminal.
         if (!wanted || code === 130 || !isTTY || !deps.interactive) return true;
@@ -316,15 +357,17 @@ export function register(
         const silenced =
           flags.chime !== true && inSilentWindow(deps.now(), config.chimeSilentBetween);
         if (silenced) return true;
-        deps.stdout('♪ specrun finished — press any key to stop the chime\n');
-        const end = await (overrides.chime ?? chimeOnTerminal)(code === 0 ? 'success' : 'failure');
+        const outcome: ChimeOutcome = code === 0 && blocked === 0 ? 'success' : 'failure';
+        deps.stdout(`♪ ${CHIME_HEADLINES[outcome]} — press any key to stop the chime\n`);
+        const end = await (overrides.chime ?? chimeOnTerminal)(outcome);
         if (end === 'timeout') deps.stdout(`chime stopped after ${CHIME_MAX_MS / 60_000} min\n`);
         return end !== 'interrupt';
       };
 
-      const code = await execute();
+      const ended = await execute();
+      const { code } = ended;
       setExitCode(code);
-      if (!(await callUser(code))) return;
+      if (!(await callUser(ended))) return;
       // SRD-33: only after a complete run, and only where someone can answer.
       const specs = spec === undefined ? listSpecs(repoRoot, config) : [spec];
       const answerable = flags.ui && isTTY && deps.interactive;
@@ -337,9 +380,9 @@ export function register(
           specs,
           rerun: async () => {
             const again = await execute();
-            setExitCode(again);
+            setExitCode(again.code);
             if (!(await callUser(again))) return false;
-            return again === 0 && allDone(repoRoot, config, specs);
+            return again.code === 0 && allDone(repoRoot, config, specs);
           },
           review: () => runReview(specs, {}, repoRoot, config, deps),
           close: () =>

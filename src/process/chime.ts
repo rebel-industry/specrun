@@ -25,7 +25,11 @@ const MAC_SOUNDS: Readonly<Record<ChimeOutcome, string>> = {
   failure: '/System/Library/Sounds/Basso.aiff',
 };
 
-export const CHIME_INTERVAL_MS = 2_000;
+/** A failure repeats faster: it wants someone back sooner than a finished run does. */
+export const CHIME_INTERVALS_MS: Readonly<Record<ChimeOutcome, number>> = {
+  success: 2_000,
+  failure: 1_000,
+};
 export const CHIME_MAX_MS = 30 * 60_000;
 
 /**
@@ -83,7 +87,7 @@ export async function chimeUntilKey(
   outcome: ChimeOutcome,
   deps: ChimeUntilKeyDeps,
 ): Promise<ChimeEnd> {
-  const { clock, intervalMs = CHIME_INTERVAL_MS, maxMs = CHIME_MAX_MS } = deps;
+  const { clock, intervalMs = CHIME_INTERVALS_MS[outcome], maxMs = CHIME_MAX_MS } = deps;
   const stop = new AbortController();
   const ring = async (): Promise<'timeout'> => {
     const until = clock.now().getTime() + maxMs;

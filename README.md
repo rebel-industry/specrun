@@ -152,9 +152,10 @@ is used up; `-b` / `--burn` also moves on when the 5-hour window is low instead 
 reset, and `--account <name>` pins the run to one account.
 
 With `chimeOnFinish` (or `--chime`; `--no-chime` wins over the config) a run that ends on a
-terminal calls you back: a sound every 2 s (macOS: Glass on success, Basso otherwise; elsewhere
-the terminal bell) until you press a key, at most 30 minutes, before the questions after a
-complete run. Ctrl+C at that point stops the sound and skips the questions. No chime after
+terminal calls you back: Glass every 2 s on success, Basso every second when the run failed —
+a non-zero exit, an error such as a failed setup or merge verify, or a task blocked during the
+run (elsewhere the terminal bell) — until you press a key, at most 30 minutes, before the
+questions after a complete run. Ctrl+C at that point stops the sound and skips the questions. No chime after
 Ctrl+C during the run, outside a terminal, or when the run ends within `chimeSilentBetween`
 (unless `--chime` was given).
 
