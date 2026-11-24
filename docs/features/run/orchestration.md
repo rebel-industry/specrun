@@ -24,6 +24,7 @@ tests:
 specs:
   - v1
   - 004-multi-account
+  - 005-retry-blocked
 ---
 
 # Run orchestration
@@ -41,6 +42,9 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - An agent ends its task by reporting it complete (summary, commit message, notes, deviations) or blocked (reason); the runner takes it from there.
 - A user can run again after any interruption and the run continues where it stopped; an interrupted session is resumed with its context.
 - A user can retry blocked tasks; tasks that need a blocked one wait instead of failing.
+- A plain run re-verifies a task that was blocked by a red check, on its restored work, and does the same for a task interrupted after it was reported complete.
+- A run with the retry option restores the parked work of any other blocked task and continues its session on it.
+- A transient error ends a session, such as an overloaded service or a dropped connection. The run waits and continues the session a limited number of times before it blocks the task.
 - A user can run every spec of the repository in one go, one after another in a shared workspace, and gets a summary row per spec.
 - A user can preview that all-specs run (order, state, reasons it would refuse) without changing anything.
 - A user can run with several Claude accounts; each session uses the account the run chose, see [run/accounts](accounts.md).
@@ -55,6 +59,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - The all-specs run refuses to start while a spec has its own worktree or branch.
 - A failing, stopped or interrupted spec ends the all-specs run with that spec's exit code.
 - Without a global configuration the run uses one implicit account and behaves as before.
+- A blocked task is recovered by a plain run (red check) or by a run with the retry option (all other causes); starting over without the parked work is a deliberate status override.
 - Exit codes are stable: 0 done or stopped on request, 1 failure, 75 weekly limit, 130 interrupted.
 
 ## Pitfalls
