@@ -110,6 +110,7 @@ export interface RunResult {
 
 type SessionReason = (typeof SESSION_REASONS)[number];
 type RunEnd = { reason: RunReason; message?: string };
+type SettleResult = { kind: 'committed' } | { kind: 'blocked' } | { kind: 'fix'; prompt: string };
 type BlockSource = EventOf<'task.blocked'>['source'];
 
 const EXIT_CODES: Readonly<Record<RunReason, RunResult['exitCode']>> = {
@@ -528,6 +529,107 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       lastAccount = account.name;
     };
 
+    /**
+     * SRD-41/42/6: config check, staged verify, then commit, fix round or block. Needs only what
+     * the log provides, so it runs without a session, too (re-verify of a restored task).
+     * `onPayload` sees the payload (with a config deviation added) before verify starts; the
+     * caller appends `task.completed` there, this stage never does.
+     */
+    const settleCompleted = async (
+      task: SpecTask,
+      input: {
+        payload: CompleteTaskPayload;
+        sessionId: string | null;
+        verifyRound: number;
+        fixRoundsLeft: number;
+        onPayload?: (payload: CompleteTaskPayload) => void;
+      },
+    ): Promise<SettleResult> => {
+      const { sessionId, verifyRound, fixRoundsLeft, onPayload } = input;
+      const reportedPayload = input.payload;
+      // SRD-41: before verify, so a task that changes the verify steps is checked by them.
+      const change = await readWorktreeConfig(worktree, git, settled);
+      config = change.kind === 'changed' ? change.config : settled;
+      const deviation = change.kind === 'changed' ? configDeviation(change.diff) : null;
+      const reported = reportedPayload;
+      const payload =
+        deviation === null
+          ? reported
+          : { ...reported, deviations: [...reported.deviations, deviation] };
+      onPayload?.(payload);
+      if (change.kind === 'changed') {
+        reporter.log(
+          'info',
+          `${task.id} changed ${CONFIG_FILE}: ${describeDiff(change.diff).join('; ')}`,
+        );
+      }
+      const logFile = join(logDir, `${task.id}-verify-${verifyRound}.log`);
+      let verify: VerifyResult;
+      if (change.kind === 'invalid') {
+        verify = await invalidConfigResult(change.problems, logFile);
+      } else {
+        // A new setup command (e.g. a first install) runs in the worktree before the checks.
+        const setup =
+          change.kind === 'changed' && change.diff.setupChanged && deps.config.worktree
+            ? config.setup
+            : null;
+        const steps = [
+          ...(setup === null ? [] : [{ name: 'setup', command: setup }]),
+          ...verifySteps(config, isLastOpenTask(spec, currentState(), task.id)),
+        ];
+        reporter.phase({
+          kind: 'verify',
+          task: task.id,
+          round: verifyRound,
+          steps: steps.map((step) => step.name),
+        });
+        // SRD-42: the index holds the task's work while the steps run, so a step can tell
+        // its own changes (e.g. a regenerated file) from the agent's with `git diff`.
+        await git.addAll();
+        try {
+          verify = await runVerify({
+            steps,
+            cwd: worktree,
+            logFile,
+            run: deps.run,
+            onStep: (finished, next) =>
+              reporter.phase({ kind: 'verify-step', task: task.id, finished, next }),
+          });
+        } finally {
+          // A fix session reads `git diff` for its whole work, not only what came after.
+          await git.resetIndex();
+        }
+      }
+      append({
+        t: 'verify.finished',
+        task: task.id,
+        round: verifyRound,
+        ok: verify.ok,
+        durationMs: verify.durationMs,
+        steps: verify.steps,
+        log: logFile,
+      });
+      if (verify.ok) {
+        if (change.kind === 'changed') await commitConfig(task, change.diff);
+        await commitTask(task, payload, sessionId);
+        return { kind: 'committed' };
+      }
+      const fixRounds = config.verifyFixRounds - fixRoundsLeft;
+      if (fixRoundsLeft > 0) {
+        return {
+          kind: 'fix',
+          prompt: verifyFailedPrompt(verify.summary, fixRounds + 1, config.verifyFixRounds),
+        };
+      }
+      const failed = verify.steps.find((step) => !step.ok)?.name ?? 'verify';
+      await blockTask(
+        task,
+        'verify',
+        `verify step "${failed}" still failing after ${fixRounds} fix round(s); log: ${logFile}`,
+      );
+      return { kind: 'blocked' };
+    };
+
     /** One task through all its segments; null when it ended in a commit or a block. */
     const runTask = async (task: SpecTask, state: SpecState): Promise<RunEnd | null> => {
       const initial = state.tasks.get(task.id);
@@ -713,88 +815,20 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
           await blockTask(task, 'error', 'completed without a complete_task call');
           return null;
         }
-        // SRD-41: before verify, so a task that changes the verify steps is checked by them.
-        const change = await readWorktreeConfig(worktree, git, settled);
-        config = change.kind === 'changed' ? change.config : settled;
-        const deviation = change.kind === 'changed' ? configDeviation(change.diff) : null;
-        const reported = result.toolCall.payload;
-        const payload =
-          deviation === null
-            ? reported
-            : { ...reported, deviations: [...reported.deviations, deviation] };
-        append({ t: 'task.completed', task: task.id, sessionId, payload });
-        if (change.kind === 'changed') {
-          reporter.log(
-            'info',
-            `${task.id} changed ${CONFIG_FILE}: ${describeDiff(change.diff).join('; ')}`,
-          );
-        }
-        const logFile = join(logDir, `${task.id}-verify-${verifyRound}.log`);
-        let verify: VerifyResult;
-        if (change.kind === 'invalid') {
-          verify = await invalidConfigResult(change.problems, logFile);
-        } else {
-          // A new setup command (e.g. a first install) runs in the worktree before the checks.
-          const setup =
-            change.kind === 'changed' && change.diff.setupChanged && deps.config.worktree
-              ? config.setup
-              : null;
-          const steps = [
-            ...(setup === null ? [] : [{ name: 'setup', command: setup }]),
-            ...verifySteps(config, isLastOpenTask(spec, currentState(), task.id)),
-          ];
-          reporter.phase({
-            kind: 'verify',
-            task: task.id,
-            round: verifyRound,
-            steps: steps.map((step) => step.name),
-          });
-          // SRD-42: the index holds the task's work while the steps run, so a step can tell
-          // its own changes (e.g. a regenerated file) from the agent's with `git diff`.
-          await git.addAll();
-          try {
-            verify = await runVerify({
-              steps,
-              cwd: worktree,
-              logFile,
-              run: deps.run,
-              onStep: (finished, next) =>
-                reporter.phase({ kind: 'verify-step', task: task.id, finished, next }),
-            });
-          } finally {
-            // A fix session reads `git diff` for its whole work, not only what came after.
-            await git.resetIndex();
-          }
-        }
-        append({
-          t: 'verify.finished',
-          task: task.id,
-          round: verifyRound,
-          ok: verify.ok,
-          durationMs: verify.durationMs,
-          steps: verify.steps,
-          log: logFile,
+        const outcome = await settleCompleted(task, {
+          payload: result.toolCall.payload,
+          sessionId,
+          verifyRound,
+          fixRoundsLeft: config.verifyFixRounds - fixRounds,
+          onPayload: (payload) =>
+            append({ t: 'task.completed', task: task.id, sessionId, payload }),
         });
         verifyRound += 1;
-        if (verify.ok) {
-          if (change.kind === 'changed') await commitConfig(task, change.diff);
-          await commitTask(task, payload, sessionId);
-          return null;
-        }
-        if (fixRounds < config.verifyFixRounds) {
+        if (outcome.kind === 'fix') {
           fixRounds += 1;
-          next = {
-            reason: 'verify-fix',
-            prompt: verifyFailedPrompt(verify.summary, fixRounds, config.verifyFixRounds),
-          };
+          next = { reason: 'verify-fix', prompt: outcome.prompt };
           continue;
         }
-        const failed = verify.steps.find((step) => !step.ok)?.name ?? 'verify';
-        await blockTask(
-          task,
-          'verify',
-          `verify step "${failed}" still failing after ${fixRounds} fix round(s); log: ${logFile}`,
-        );
         return null;
       }
     };
