@@ -218,6 +218,7 @@ tasks:
     const cancelled: Prompter = {
       text: () => Promise.reject(new Error('unused')),
       confirm: () => Promise.reject(new SpecrunError('cancelled', 'Cancelled')),
+      choose: () => Promise.reject(new Error('unused')),
       close: () => undefined,
     };
     const { calls } = await answer([], {}, () => cancelled);

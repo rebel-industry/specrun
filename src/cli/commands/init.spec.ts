@@ -154,15 +154,14 @@ describe('specrun init in a terminal', () => {
         limits: { sessionMinLeft: 30 },
       }),
     );
-    const { prompts, deps } = await initInteractive(['', 'n', '', '', '', 'n']);
+    const { prompts, deps } = await initInteractive(['1', '', 'n', '2', '', '3', '', '', '']);
 
-    expect(prompts).toEqual([
+    expect(prompts.filter((p) => !p.startsWith('  1)'))).toEqual([
       'Folder with the specs [plans]: ',
       'Use a worktree [Y/n] ',
       'Keep the 2 verify steps (typecheck, test)? [Y/n] ',
       'Wait before a task while the 5-hour window has less than … % left [30]: ',
       'Stop the run while the weekly window has less than … % left [5]: ',
-      'Run the check now? [Y/n] ',
     ]);
     expect(deps.out.join('')).toContain('Updated specrun.config.json');
     expect(config()).toEqual({
@@ -207,5 +206,43 @@ describe('specrun init in a terminal', () => {
       verify: [{ name: 'check', command: 'true' }],
       limits: { sessionMinLeft: 10 },
     });
+  });
+});
+
+describe('specrun init re-run menu', () => {
+  const original = `${JSON.stringify(
+    {
+      specsDir: 'plans',
+      models: { strong: 'opus' },
+      worktree: false,
+      setup: null,
+      verify: [{ name: 'check', command: 'npm run check' }],
+      limits: { sessionMinLeft: 30, weeklyMinLeft: 5, other: 1 },
+    },
+    null,
+    2,
+  )}\n`;
+
+  it('edits only the picked section and keeps the rest', async () => {
+    writeFileSync(join(dir, 'specrun.config.json'), original);
+    const { prompts } = await initInteractive(['3', '40', '', '']);
+    expect(prompts[0]).toContain('  3) Limits        30 % / 5 %');
+    expect(prompts[0]).toMatch(/Choice \[4\]: $/);
+    expect(config()).toEqual({
+      ...(JSON.parse(original) as object),
+      limits: { sessionMinLeft: 40, weeklyMinLeft: 5, other: 1 },
+    });
+  });
+
+  it('writes nothing when the menu is cancelled', async () => {
+    writeFileSync(join(dir, 'specrun.config.json'), original);
+    const scripted = createScriptedPrompter(['3']);
+    const deps: CapturedDeps = {
+      ...captureDeps(dir),
+      interactive: true,
+      prompter: () => scripted.prompter,
+    };
+    await expect(createProgram(deps).parseAsync(['node', 'specrun', 'init'])).rejects.toThrow();
+    expect(read('specrun.config.json')).toBe(original);
   });
 });

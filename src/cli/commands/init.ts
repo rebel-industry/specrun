@@ -1,19 +1,21 @@
-import { existsSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import type { Command } from 'commander';
-import { CONFIG_FILE, findRepoRoot, readJsonFile } from '../../config/loadConfig.js';
+import { CONFIG_FILE, findRepoRoot, loadConfig, readJsonFile } from '../../config/loadConfig.js';
 import { SpecrunError } from '../../errors.js';
 import { ensureLine } from '../../git/ensureLine.js';
+import { writeIndexes } from '../../index/syncIndex.js';
 import { runCommand, type ProcessRunner } from '../../process/run.js';
 import type { CliDeps } from '../cliDeps.js';
 import {
-  askConfig,
   defaultAnswers,
   detectDefaults,
   mergeConfig,
   parseExisting,
+  type PlannedFileChange,
   runCheck,
 } from '../configWizard.js';
+import { runMenu, walkFirstRun } from '../wizard/menu.js';
 
 export interface SetupConfigOptions {
   /** Ask the questions; otherwise detected defaults and the existing values are written. */
@@ -32,6 +34,27 @@ function readExisting(path: string): Record<string, unknown> | null {
   return json.value as Record<string, unknown>;
 }
 
+function applyChanges(
+  repoRoot: string,
+  changes: readonly PlannedFileChange[],
+  deps: CliDeps,
+): void {
+  for (const change of changes) {
+    const file = join(repoRoot, change.path);
+    if (change.kind === 'create') {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, change.content);
+      deps.stdout(`✔ created ${change.path}\n`);
+    } else {
+      rmSync(file, { force: true });
+      deps.stdout(`✔ deleted ${change.path}\n`);
+    }
+  }
+  if (changes.length === 0) return;
+  // Indexes list what the changes just created or removed.
+  writeIndexes(repoRoot, loadConfig(repoRoot));
+}
+
 /** Writes specrun.config.json (merged into an existing one) and the git ignore/attributes lines. */
 export async function setupConfig(
   repoRoot: string,
@@ -47,14 +70,17 @@ export async function setupConfig(
   if (options.interactive) {
     const prompter = deps.prompter();
     try {
-      deps.stdout(`Setting up specrun in ${repoRoot} — Enter keeps the value in [brackets].\n`);
-      answers = await askConfig({
+      if (raw === null) {
+        deps.stdout(`Setting up specrun in ${repoRoot} — Enter keeps the value in [brackets].\n`);
+      }
+      const input = {
         prompter,
         defaults,
         existing,
         write: deps.stdout,
-        check: (steps) => runCheck(steps, repoRoot, run),
-      });
+        check: (steps: Parameters<typeof runCheck>[0]) => runCheck(steps, repoRoot, run),
+      };
+      answers = raw === null ? await walkFirstRun(input) : await runMenu(input);
     } finally {
       prompter.close();
     }
@@ -63,6 +89,7 @@ export async function setupConfig(
   ensureLine(join(repoRoot, '.gitignore'), '.specrun/');
   ensureLine(join(repoRoot, '.gitattributes'), '**/events.jsonl merge=union');
   deps.stdout(`${raw === null ? 'Wrote' : 'Updated'} ${CONFIG_FILE}\n`);
+  applyChanges(repoRoot, answers.plannedChanges, deps);
   if (!options.interactive && !defaults.checkFound && existing.verify === undefined) {
     deps.stdout(`No check script found — edit "verify" in ${CONFIG_FILE}.\n`);
   }

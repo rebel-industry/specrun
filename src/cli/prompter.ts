@@ -1,10 +1,17 @@
 import { createInterface } from 'node:readline/promises';
 import { SpecrunError } from '../errors.js';
 
+export interface ChoiceOption {
+  key: string;
+  label: string;
+}
+
 /** Questions with a default in brackets; Enter takes it. */
 export interface Prompter {
   text(question: string, fallback: string): Promise<string>;
   confirm(question: string, fallback: boolean): Promise<boolean>;
+  /** Numbered or lettered options, one per line; returns the chosen key (MRD-18). */
+  choose(question: string, options: readonly ChoiceOption[], fallback: string): Promise<string>;
   close(): void;
 }
 
@@ -40,6 +47,14 @@ export function createPrompter(readLine: ReadLine, close: () => void = () => und
         if (answer === '') return fallback;
         if (/^y(es)?$/i.test(answer)) return true;
         if (/^no?$/i.test(answer)) return false;
+      }
+    },
+    async choose(question, options, fallback) {
+      const lines = options.map((option) => `  ${option.key}) ${option.label}\n`).join('');
+      for (;;) {
+        const answer = (await readLine(`${lines}${question} [${fallback}]: `)).trim();
+        if (answer === '') return fallback;
+        if (options.some((option) => option.key === answer)) return answer;
       }
     },
     close,
