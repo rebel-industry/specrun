@@ -50,7 +50,7 @@ export function loadConfig(repoRoot: string, deps: LoadConfigDeps = { homedir })
 
 export interface LenientConfig {
   config: Config;
-  /** Dotted paths of the keys this build doesn't know, e.g. `adrDir` or `limits.extra`. */
+  /** Dotted paths of the keys this build doesn't know, e.g. `reviewDir` or `limits.extra`. */
   ignoredKeys: string[];
 }
 

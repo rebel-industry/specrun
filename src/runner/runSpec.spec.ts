@@ -1109,14 +1109,16 @@ describe('runSpec with a config edit of a newer specrun build (SRD-44)', () => {
       config,
       validateWorktreeConfig: accepts,
       reporter: { ...nullReporter, log: (_level, message) => void logs.push(message) },
-      segments: [{ edits: { 'specrun.config.json': configText({ adrDir: 'docs/adr' }) } }],
+      segments: [{ edits: { 'specrun.config.json': configText({ reviewDir: 'docs/reviews' }) } }],
     });
 
     expect(result).toEqual({ exitCode: 0, reason: 'done' });
     expect(ofType('verify.finished').map((e) => e.ok)).toEqual([true]);
     expect(ofType('config.committed')).toEqual([]);
     expect(filesIn(commitOf('A-1'))).toContain('specrun.config.json');
-    expect(logs).toContain('A-1 sets specrun.config.json keys this specrun build ignores: adrDir');
+    expect(logs).toContain(
+      'A-1 sets specrun.config.json keys this specrun build ignores: reviewDir',
+    );
   });
 
   it('adopts the known keys but keeps the commit out of the main checkout', async () => {
@@ -1125,13 +1127,15 @@ describe('runSpec with a config edit of a newer specrun build (SRD-44)', () => {
       config,
       validateWorktreeConfig: accepts,
       segments: [
-        { edits: { 'specrun.config.json': configText({ adrDir: 'docs/adr', maxTurns: 99 }) } },
+        {
+          edits: { 'specrun.config.json': configText({ reviewDir: 'docs/reviews', maxTurns: 99 }) },
+        },
       ],
     });
 
     expect(ofType('config.committed')[0]).toMatchObject({
       otherKeys: ['maxTurns'],
-      propagation: { status: 'skipped', reason: expect.stringContaining('(adrDir)') },
+      propagation: { status: 'skipped', reason: expect.stringContaining('(reviewDir)') },
     });
     expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('init');
   });
@@ -1140,18 +1144,18 @@ describe('runSpec with a config edit of a newer specrun build (SRD-44)', () => {
     const config = setupWithConfig([{ id: 'A-1' }]);
     const rejectsOnce: WorktreeConfigValidator = vi
       .fn<WorktreeConfigValidator>()
-      .mockResolvedValueOnce({ kind: 'invalid', problems: ['adrDir: expected a string'] })
+      .mockResolvedValueOnce({ kind: 'invalid', problems: ['reviewDir: expected a string'] })
       .mockResolvedValue({ kind: 'valid' });
     const { session } = await start({
       config,
       validateWorktreeConfig: rejectsOnce,
       segments: [
-        { edits: { 'specrun.config.json': configText({ adrDir: 7 }) } },
-        { edits: { 'specrun.config.json': configText({ adrDir: 'docs/adr' }) } },
+        { edits: { 'specrun.config.json': configText({ reviewDir: 7 }) } },
+        { edits: { 'specrun.config.json': configText({ reviewDir: 'docs/reviews' }) } },
       ],
     });
 
-    expect(session.inputs[1]?.prompt).toContain('adrDir: expected a string');
+    expect(session.inputs[1]?.prompt).toContain('reviewDir: expected a string');
     expect(ofType('verify.finished').map((e) => e.ok)).toEqual([false, true]);
   });
 
@@ -1161,7 +1165,7 @@ describe('runSpec with a config edit of a newer specrun build (SRD-44)', () => {
       config,
       validateWorktreeConfig: () => Promise.resolve({ kind: 'unavailable' }),
       segments: [
-        { edits: { 'specrun.config.json': configText({ adrDir: 'docs/adr' }) } },
+        { edits: { 'specrun.config.json': configText({ reviewDir: 'docs/reviews' }) } },
         { edits: { 'specrun.config.json': configText() } },
       ],
     });

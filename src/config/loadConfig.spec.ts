@@ -90,11 +90,11 @@ describe('loadConfigIgnoringUnknownKeys (SRD-44)', () => {
   const verify = [{ name: 'test', command: 'npm test' }];
 
   it('drops unknown keys at the root and in nested objects and names them', () => {
-    writeConfig({ verify, adrDir: 'docs/adr', limits: { sessionMinLeft: 20, burst: 3 } });
+    writeConfig({ verify, reviewDir: 'docs/reviews', limits: { sessionMinLeft: 20, burst: 3 } });
     const { config, ignoredKeys } = loadConfigIgnoringUnknownKeys(dir, { homedir });
-    expect(ignoredKeys).toEqual(['adrDir', 'limits.burst']);
+    expect(ignoredKeys).toEqual(['limits.burst', 'reviewDir']);
     expect(config.limits.sessionMinLeft).toBe(20);
-    expect(config).not.toHaveProperty('adrDir');
+    expect(config).not.toHaveProperty('reviewDir');
     expect(config.transcriptsDir).toBe('/home/tester/.specrun/runs');
   });
 
@@ -104,7 +104,7 @@ describe('loadConfigIgnoringUnknownKeys (SRD-44)', () => {
   });
 
   it('still rejects every other problem', () => {
-    writeConfig({ verify: [], adrDir: 'docs/adr' });
+    writeConfig({ verify: [], reviewDir: 'docs/reviews' });
     expect(() => loadConfigIgnoringUnknownKeys(dir, { homedir })).toThrow(SpecrunError);
   });
 });
