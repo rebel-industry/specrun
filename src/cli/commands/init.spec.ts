@@ -6,6 +6,9 @@ import { createScriptedPrompter } from '../../../test/fakes/fakePrompter.js';
 import { captureDeps, makeTempRepo, type CapturedDeps } from '../../../test/fixtures/specRepo.js';
 import { loadConfig } from '../../config/loadConfig.js';
 import { resolveProjects } from '../../config/projects.js';
+import { writeAdr } from '../../../test/fixtures/adr.js';
+import { runRepoCheck } from '../../check/repoCheck.js';
+import { writeIndexes } from '../../index/syncIndex.js';
 import { PLACEHOLDER_CHECK } from '../configWizard.js';
 import { createProgram } from '../program.js';
 
@@ -535,5 +538,41 @@ describe('specrun init projects section', () => {
     writeConfig({ projects: [{ name: 'web', root: 'web' }] });
     await initInteractive(['5', '1', 'r', '2', '6']);
     expect(config()).not.toHaveProperty('projects');
+  });
+
+  describe('index regeneration', () => {
+    const indexPart = (): unknown =>
+      runRepoCheck(dir, loadConfig(dir))?.groups?.find((g) => g.kind === 'index')?.parts;
+
+    function repoWithRootIndex(extra: Record<string, unknown> = {}): void {
+      writeConfig(extra);
+      writeAdr(dir, loadConfig(dir), 'use-postgres', 'Use Postgres');
+      writeIndexes(dir, loadConfig(dir));
+    }
+
+    it('rewrites the root index as the overview when the first project is added', async () => {
+      repoWithRootIndex();
+      const before = read('specrun/INDEX.md');
+      putFile('web/package.json', '{}');
+      await initInteractive(['5', '1', '1', '', '', 'n', 'n', '3', '6']);
+      expect(config()).toHaveProperty('projects');
+      expect(read('specrun/INDEX.md')).not.toBe(before);
+      expect(indexPart()).toEqual([expect.objectContaining({ status: 'checked', problems: [] })]);
+    });
+
+    it('rewrites the index back when the last project is removed', async () => {
+      repoWithRootIndex({ projects: [{ name: 'web', root: 'web' }] });
+      writeIndexes(dir, loadConfig(dir));
+      await initInteractive(['5', '1', 'r', '2', '6']);
+      expect(config()).not.toHaveProperty('projects');
+      expect(read('specrun/INDEX.md')).toContain('use-postgres');
+    });
+
+    it('leaves the index untouched when only limits change', async () => {
+      repoWithRootIndex();
+      writeFileSync(join(dir, 'specrun/INDEX.md'), 'stale on purpose\n');
+      await initInteractive(['3', '40', '', '']);
+      expect(read('specrun/INDEX.md')).toBe('stale on purpose\n');
+    });
   });
 });

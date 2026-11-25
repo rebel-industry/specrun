@@ -66,11 +66,17 @@ function applyChanges(
   changes: readonly PlannedFileChange[],
   deps: CliDeps,
 ): void {
-  if (changes.length === 0) return;
   applyPlannedChanges(repoRoot, changes, (change) =>
     deps.stdout(`✔ ${change.kind === 'create' ? 'created' : 'deleted'} ${change.path}\n`),
   );
-  // Indexes list what the changes just created or removed.
+}
+
+/** Indexes list what the changes just created or removed, and which projects exist. */
+function regenerateIndexes(
+  repoRoot: string,
+  changes: readonly PlannedFileChange[],
+  deps: CliDeps,
+): void {
   const config = loadConfig(repoRoot);
   const existed = new Set(indexPaths(config).filter((path) => existsSync(join(repoRoot, path))));
   for (const index of writeIndexes(repoRoot, config)) {
@@ -78,6 +84,15 @@ function applyChanges(
   }
   removeStaleIndexes(repoRoot, config, deps);
   for (const hint of hintsFor(config, changes)) deps.stdout(`${hint}\n`);
+}
+
+/** Resolved projects of the config on disk, compared by value rather than raw JSON. */
+function resolvedProjectsOnDisk(repoRoot: string): string {
+  try {
+    return JSON.stringify(resolveProjects(loadConfig(repoRoot)));
+  } catch {
+    return '[]';
+  }
 }
 
 /** Writes specrun.config.json (merged into an existing one) and the git ignore/attributes lines. */
@@ -89,6 +104,7 @@ export async function setupConfig(
   const run = options.run ?? runCommand;
   const path = join(repoRoot, CONFIG_FILE);
   const raw = readExisting(path);
+  const projectsBefore = raw === null ? '[]' : resolvedProjectsOnDisk(repoRoot);
   const existing = parseExisting(raw);
   const defaults = await detectDefaults(repoRoot, run);
   let answers = defaultAnswers(defaults, existing);
@@ -116,6 +132,9 @@ export async function setupConfig(
   ensureLine(join(repoRoot, '.gitattributes'), '**/events.jsonl merge=union');
   deps.stdout(`${raw === null ? 'Wrote' : 'Updated'} ${CONFIG_FILE}\n`);
   applyChanges(repoRoot, answers.plannedChanges, deps);
+  if (answers.plannedChanges.length > 0 || resolvedProjectsOnDisk(repoRoot) !== projectsBefore) {
+    regenerateIndexes(repoRoot, answers.plannedChanges, deps);
+  }
   if (!options.interactive && !defaults.checkFound && existing.verify === undefined) {
     deps.stdout(`No check script found — edit "verify" in ${CONFIG_FILE}.\n`);
   }
