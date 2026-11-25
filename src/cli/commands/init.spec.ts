@@ -392,6 +392,17 @@ describe('specrun init docs switches', () => {
     expect(deps.out.join('')).not.toContain('✔ deleted');
   });
 
+  it('lists extra files before deleting a map and keeps everything on No', async () => {
+    writeConfig();
+    await initInteractive(['4', 'y', '', 'n', '6']);
+    putFile('specrun/features/diagram.png', 'x');
+    const { prompts, deps } = await initInteractive(['4', 'n', 'n', 'n', '6']);
+    expect(prompts).toContain('Delete them? [y/N] ');
+    expect(deps.out.join('')).toContain('\n  specrun/features/diagram.png\n');
+    expect(exists('specrun/features/diagram.png')).toBe(true);
+    expect(exists('specrun/features/README.md')).toBe(true);
+  });
+
   it('writes a changed path to the config', async () => {
     writeConfig();
     await initInteractive(['4', 'y', 'docs/features', 'n', '6']);

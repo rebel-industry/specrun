@@ -10,6 +10,8 @@ import type { Prompter } from '../prompter.js';
 import {
   describeGlossaryContent,
   describeMapContent,
+  formatMapContent,
+  type MapContent,
   mapExists,
   mapReadmePath,
   renderEmptyGlossary,
@@ -79,9 +81,9 @@ export function docsSummary(repoRoot: string, answers: WizardAnswers): string {
 }
 
 /** Whether `Delete them?` may be skipped: nothing but the empty scaffold would go. */
-async function confirmOff(input: DocsInput, content: string | null): Promise<boolean> {
+async function confirmOff(input: DocsInput, content: string | MapContent | null): Promise<boolean> {
   if (content === null) return true;
-  input.write(`${content}\n`);
+  input.write(`${typeof content === 'string' ? content : formatMapContent(content)}\n`);
   return input.prompter.confirm('Delete them?', false);
 }
 

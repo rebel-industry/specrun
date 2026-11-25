@@ -48,7 +48,30 @@ describe('content measuring', () => {
     put('docs/features/README.md', renderEmptyMap('shop'));
     expect(describeMapContent(dir, 'docs/features')).toBeNull();
     put('docs/features/cart/checkout.md', '---\nid: cart/checkout\n---\n# Checkout\n');
-    expect(describeMapContent(dir, 'docs/features')).toBe('docs/features: README + 1 feature doc');
+    expect(describeMapContent(dir, 'docs/features')).toEqual({
+      summary: 'docs/features: README + 1 feature doc',
+      otherFiles: [],
+    });
+  });
+
+  it('lists files that are neither README nor feature doc', () => {
+    put('docs/features/README.md', renderEmptyMap('shop'));
+    put('docs/features/cart/checkout.md', '---\nid: cart/checkout\n---\n# Checkout\n');
+    put('docs/features/diagram.png', 'x');
+    put('docs/features/notes/todo.txt', 'x');
+    expect(describeMapContent(dir, 'docs/features')?.otherFiles).toEqual([
+      'docs/features/diagram.png',
+      'docs/features/notes/todo.txt',
+    ]);
+  });
+
+  it('reports an empty scaffold with an extra file', () => {
+    put('docs/features/README.md', renderEmptyMap('shop'));
+    put('docs/features/diagram.png', 'x');
+    expect(describeMapContent(dir, 'docs/features')).toEqual({
+      summary: 'docs/features: README + 0 feature docs',
+      otherFiles: ['docs/features/diagram.png'],
+    });
   });
 
   it('counts glossary term entries only under Terms', () => {

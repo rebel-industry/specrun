@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { FEATURE_MAP_FILE, loadFeatureMapAt } from '../../features/loadFeatureMap.js';
 import type { PlannedFileChange } from '../configWizard.js';
@@ -42,13 +42,43 @@ export function mapExists(repoRoot: string, featuresDir: string): boolean {
   return existsSync(join(repoRoot, mapReadmePath(featuresDir)));
 }
 
-/** `README + 16 feature docs` for a map with features or index rows; null when it is empty. */
-export function describeMapContent(repoRoot: string, featuresDir: string): string | null {
+export interface MapContent {
+  /** `docs/features: README + 16 feature docs` */
+  summary: string;
+  /** Repo-relative, sorted: files that are neither the README nor a feature doc. */
+  otherFiles: string[];
+}
+
+function filesBelow(root: string, relative: string): string[] {
+  return readdirSync(join(root, relative), { withFileTypes: true }).flatMap((entry) => {
+    const path = `${relative}/${entry.name}`;
+    return entry.isDirectory() ? filesBelow(root, path) : [path];
+  });
+}
+
+/**
+ * What deleting the map folder would remove; null when only an empty scaffold README is there
+ * (nothing to confirm). Anything else in the folder counts, even when the map has no features.
+ */
+export function describeMapContent(repoRoot: string, featuresDir: string): MapContent | null {
   const map = loadFeatureMapAt(repoRoot, featuresDir);
   if (map === null || map.readme === null) return null;
+  const dir = featuresDir.replace(/\\/g, '/').replace(/\/+$/, '');
+  const known = new Set([`${dir}/${FEATURE_MAP_FILE}`, ...map.docs.map((doc) => doc.path)]);
+  const otherFiles = filesBelow(repoRoot, dir)
+    .filter((path) => !known.has(path))
+    .sort();
   const docs = map.docs.length;
-  if (docs === 0 && map.readme.rows.length === 0) return null;
-  return `${featuresDir}: README + ${docs} feature ${docs === 1 ? 'doc' : 'docs'}`;
+  if (docs === 0 && map.readme.rows.length === 0 && otherFiles.length === 0) return null;
+  return {
+    summary: `${featuresDir}: README + ${docs} feature ${docs === 1 ? 'doc' : 'docs'}`,
+    otherFiles,
+  };
+}
+
+/** The summary line, then every other file indented one per line. */
+export function formatMapContent(content: MapContent): string {
+  return [content.summary, ...content.otherFiles.map((file) => `  ${file}`)].join('\n');
 }
 
 const TERM_ENTRY = /^\*\*[^*]+\*\*:/;

@@ -8,7 +8,13 @@ import type { VerifyStep } from '../../verify/verify.js';
 import type { PlannedFileChange, WizardAnswers } from '../configWizard.js';
 import type { Prompter } from '../prompter.js';
 import { detectCandidates, proposeSteps } from './detectProjects.js';
-import { describeMapContent, mapExists, mapReadmePath, renderEmptyMap } from './docsScaffold.js';
+import {
+  describeMapContent,
+  formatMapContent,
+  mapExists,
+  mapReadmePath,
+  renderEmptyMap,
+} from './docsScaffold.js';
 import { askStep } from './verify.js';
 
 export interface ProjectsInput {
@@ -119,7 +125,7 @@ async function askMap(
   if (!(await prompter.confirm(`Feature map for ${project.name}?`, wasOn))) {
     if (previousDir !== null && mapExists(repoRoot, previousDir)) {
       const content = describeMapContent(repoRoot, previousDir);
-      if (content !== null) write(`${content}\n`);
+      if (content !== null) write(`${formatMapContent(content)}\n`);
       if (content === null || (await prompter.confirm('Delete them?', false))) {
         answers.plannedChanges.push({ kind: 'delete', path: previousDir });
         write(`  → will delete ${previousDir}\n`);
