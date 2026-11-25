@@ -1,11 +1,13 @@
 {
   "specsDir": "docs",
   "featuresDir": "docs/features",
+  "adrDir": "docs/adr",
+  "indexFile": "docs/INDEX.md",
   "setup": "npm ci",
   "verify": [
     { "name": "typecheck", "command": "npm run -s verify:typecheck" },
     { "name": "test", "command": "npm run -s verify:test" },
     { "name": "format", "command": "npm run -s verify:format" },
-    { "name": "features", "command": "npx tsx src/cli/main.ts features check" }
+    { "name": "features", "command": "npx tsx src/cli/main.ts check" }
   ]
 }
