@@ -8,7 +8,7 @@ import {
 } from '../configWizard.js';
 import type { Prompter } from '../prompter.js';
 import { askLimits, limitsSummary } from './limits.js';
-import { askCheck, verifySummary } from './verify.js';
+import { editVerifySteps, verifySummary } from './verify.js';
 import { askWorkspace, workspaceSummary } from './workspace.js';
 
 export interface WizardInput {
@@ -23,7 +23,7 @@ async function askVerify(input: WizardInput, answers: WizardAnswers): Promise<vo
   if (!input.defaults.checkFound && input.existing.verify === undefined) {
     input.write('No check, typecheck, lint or test script found in package.json.\n');
   }
-  answers.verify = await askCheck(input.prompter, answers.verify);
+  await editVerifySteps(input.prompter, answers, input.write);
 }
 
 /** A typo in the check would otherwise surface only after the first task's agent session. */
@@ -39,9 +39,7 @@ async function tryCheck(input: WizardInput, answers: WizardAnswers): Promise<voi
     }
     write(`✖ check failed (${seconds}s):\n${result.tail.map((line) => `  ${line}`).join('\n')}\n`);
     if (!(await prompter.confirm('Change the check command?', true))) break;
-    answers.verify = await askCheck(prompter, [
-      { name: 'check', command: answers.verify.map((step) => step.command).join(' && ') },
-    ]);
+    await editVerifySteps(prompter, answers, write);
   }
 }
 

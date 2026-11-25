@@ -113,7 +113,7 @@ describe('specrun init in a terminal', () => {
       '',
       '',
       'npm install',
-      'true',
+      '',
       '20',
       '',
       '',
@@ -124,7 +124,7 @@ describe('specrun init in a terminal', () => {
       'Use a worktree [Y/n] ',
       'Copy ignored files into new worktrees (.env)? [Y/n] ',
       'Setup command for a new worktree (- for none) [npm ci]: ',
-      'Check command run after each task [npm run check]: ',
+      expect.stringContaining('Choice [b]: '),
       'Wait before a task while the 5-hour window has less than … % left [15]: ',
       'Stop the run while the weekly window has less than … % left [5]: ',
       'Run the check now? [Y/n] ',
@@ -135,7 +135,7 @@ describe('specrun init in a terminal', () => {
       worktree: true,
       worktreeFiles: ['.env'],
       setup: 'npm install',
-      verify: [{ name: 'check', command: 'true' }],
+      verify: [{ name: 'check', command: 'npm run check' }],
       limits: { sessionMinLeft: 20, weeklyMinLeft: 5 },
     });
   });
@@ -159,7 +159,7 @@ describe('specrun init in a terminal', () => {
     expect(prompts.filter((p) => !p.startsWith('  1)'))).toEqual([
       'Folder with the specs [plans]: ',
       'Use a worktree [Y/n] ',
-      'Keep the 2 verify steps (typecheck, test)? [Y/n] ',
+      expect.stringContaining('Choice [b]: '),
       'Wait before a task while the 5-hour window has less than … % left [30]: ',
       'Stop the run while the weekly window has less than … % left [5]: ',
     ]);
@@ -182,22 +182,19 @@ describe('specrun init in a terminal', () => {
     const { prompts, deps } = await initInteractive([
       '',
       'n',
-      'echo broken >&2; exit 2',
+      ...['e', '1', '', 'echo broken >&2; exit 2', '', 'b'],
       '150',
       '10',
       '',
       '',
       '',
-      'true',
+      ...['e', '1', '', 'true', '', 'b'],
       '',
     ]);
 
     expect(prompts.filter((p) => p.startsWith('Wait before'))).toHaveLength(2);
-    expect(prompts.slice(-3)).toEqual([
-      'Change the check command? [Y/n] ',
-      'Check command run after each task [echo broken >&2; exit 2]: ',
-      'Run the check now? [Y/n] ',
-    ]);
+    expect(prompts).toContain('Change the check command? [Y/n] ');
+    expect(prompts.at(-1)).toBe('Run the check now? [Y/n] ');
     const out = deps.out.join('');
     expect(out).toContain('✖ check failed');
     expect(out).toContain('  broken');
@@ -244,5 +241,78 @@ describe('specrun init re-run menu', () => {
     };
     await expect(createProgram(deps).parseAsync(['node', 'specrun', 'init'])).rejects.toThrow();
     expect(read('specrun.config.json')).toBe(original);
+  });
+});
+
+describe('specrun init verify step editor', () => {
+  const steps = [
+    { name: 'typecheck', command: 'npm run typecheck' },
+    { name: 'test', command: 'npm test', projects: ['api'] },
+  ];
+  const write = (extra: Record<string, unknown> = {}): string => {
+    const content = `${JSON.stringify(
+      {
+        specsDir: 'plans',
+        worktree: false,
+        setup: null,
+        verify: steps,
+        limits: { sessionMinLeft: 30, weeklyMinLeft: 5 },
+        ...extra,
+      },
+      null,
+      2,
+    )}\n`;
+    writeFileSync(join(dir, 'specrun.config.json'), content);
+    return content;
+  };
+  const projects = [
+    { name: 'api', root: 'services/api' },
+    { name: 'web', root: 'apps/web' },
+  ];
+
+  it('adds a final step, edits one and keeps the others equal', async () => {
+    write({ projects });
+    const { prompts } = await initInteractive([
+      '2',
+      ...['a', 'build', 'npm run build', 'web, nope', 'web', 'final'],
+      ...['e', '1', '', 'tsc --noEmit', '-', ''],
+      'b',
+      '',
+    ]);
+    expect(prompts.filter((p) => p.startsWith('Projects')).length).toBe(3);
+    expect(config()['verify']).toEqual([{ name: 'typecheck', command: 'tsc --noEmit' }, steps[1]]);
+    expect(config()['verifyFinal']).toEqual([
+      { name: 'build', command: 'npm run build', projects: ['web'] },
+    ]);
+  });
+
+  it('removes with confirm, moves and switches a step to final', async () => {
+    write();
+    const { prompts } = await initInteractive([
+      '2',
+      ...['r', '1', 'n'],
+      ...['m', '2', '1'],
+      ...['e', '1', '', '', 'final'],
+      'b',
+      '',
+    ]);
+    expect(prompts).toContain('Remove step "typecheck"? [y/N] ');
+    expect(config()['verify']).toEqual([steps[0]]);
+    expect(config()['verifyFinal']).toEqual([steps[1]]);
+  });
+
+  it('asks for a per-task step when the last one is removed', async () => {
+    write();
+    const { deps } = await initInteractive([
+      '2',
+      ...['r', '1', 'y'],
+      ...['r', '1', 'y'],
+      'b',
+      ...['lint', 'npm run lint', ''],
+      'b',
+      '',
+    ]);
+    expect(deps.out.join('')).toContain('At least one per-task step');
+    expect(config()['verify']).toEqual([{ name: 'lint', command: 'npm run lint' }]);
   });
 });
