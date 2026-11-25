@@ -425,6 +425,26 @@ describe('runSpec', () => {
       expect(ofType('task.committed').map((e) => e.task)).toEqual(['A-1']);
     });
 
+    it('refills the retry budget after a healthy segment', async () => {
+      setupRepo([{ id: 'A-1' }]);
+      const counter = join(dir, 'count');
+      const check = `n=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "${counter}"; [ $n -ge 2 ]`;
+      const { result } = await start({
+        config: makeConfig({ transientRetries: 1, verify: [{ name: 'check', command: check }] }),
+        segments: [overloaded, { edits: { 'a.txt': 'a' } }, overloaded, {}],
+      });
+
+      expect(result.exitCode).toBe(0);
+      expect(ofType('limit.wait')).toHaveLength(2);
+      expect(ofType('session.started').map((e) => e.reason)).toEqual([
+        'start',
+        'error-retry',
+        'verify-fix',
+        'error-retry',
+      ]);
+      expect(ofType('task.committed').map((e) => e.task)).toEqual(['A-1']);
+    });
+
     it('blocks with source error once transientRetries are used up', async () => {
       setupRepo([{ id: 'A-1' }]);
       await start({
@@ -1217,6 +1237,19 @@ describe('runSpec with parked work (RBD-3 … RBD-9)', () => {
     expect(input?.prompt).toContain('Re-read the task brief');
     expect(filesIn(commitOf('A-1'))).toEqual(expect.arrayContaining(['a.txt', 'b.txt']));
     expect(refExists(REF)).toBe(false);
+  });
+
+  it('says nothing was parked when --retry-blocked finds no parked ref', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    await start({ segments: [{ outcome: 'blocked' }] });
+    const { result, session } = await start({
+      options: { retryBlocked: true },
+      segments: [{ edits: { 'b.txt': 'b' } }],
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(ofType('task.restored')).toEqual([]);
+    expect(session.inputs[0]?.prompt).toContain('Nothing was parked');
   });
 
   it('gives a verify block that stays red fix rounds in the resumed session with --retry-blocked', async () => {

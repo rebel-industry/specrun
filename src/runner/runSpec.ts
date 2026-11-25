@@ -842,6 +842,9 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         segment += 1;
         await checkHead(task.id, head);
 
+        // RBD-24: only consecutive transient errors count against transientRetries.
+        if (result.outcome !== 'error') errorRetries = 0;
+
         switch (result.outcome) {
           case 'interrupted':
             return { reason: 'interrupted' };
@@ -1009,7 +1012,10 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         reporter.log('info', `↻ ${task.id} restoring parked work (${block.source}) → session`);
         ({ conflicts } = await restoreWork(task, current.parkedRef, 'session', 'keep'));
       }
-      const next = { reason: 'block-retry' as const, prompt: blockRetryPrompt(block, conflicts) };
+      const next = {
+        reason: 'block-retry' as const,
+        prompt: blockRetryPrompt(block, conflicts, current.parkedRef !== null),
+      };
       return runSessions(task, continueLatest(state, task, current, next, NO_ROUNDS));
     };
 
@@ -1032,7 +1038,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         }
         // RBD-6: the conflicts come first, so the session resolves them instead of a re-verify.
         if (restored.conflicts.length > 0) {
-          const prompt = blockRetryPrompt(block, restored.conflicts);
+          const prompt = blockRetryPrompt(block, restored.conflicts, true);
           const next = { reason: 'block-retry' as const, prompt };
           return runSessions(task, continueLatest(state, task, current, next, NO_ROUNDS));
         }

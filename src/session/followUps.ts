@@ -61,11 +61,18 @@ export function crashResumePrompt(conflicts: readonly string[] = []): string {
  * RBD-5 / RBD-6: `--retry-blocked` continues a blocked task. `conflicts` are the files where the
  * restored work clashed with HEAD; their conflict markers are still in the tree.
  */
-export function blockRetryPrompt(block: TaskBlock, conflicts: readonly string[]): string {
+export function blockRetryPrompt(
+  block: TaskBlock,
+  conflicts: readonly string[],
+  restored: boolean,
+): string {
   const lines = [
     `This task was blocked (source: ${block.source}): ${block.reason}`,
-    'It is being retried. Any work that was parked when it was blocked has been restored into ' +
-      'the working tree (unstaged).',
+    restored
+      ? 'It is being retried. The work that was parked when it was blocked has been restored ' +
+        'into the working tree (unstaged).'
+      : 'It is being retried. Nothing was parked when it was blocked: the working tree is as ' +
+        'the previous attempt left it at HEAD.',
   ];
   if (conflicts.length > 0) {
     lines.push(

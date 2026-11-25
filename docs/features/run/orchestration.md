@@ -44,7 +44,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - A user can retry blocked tasks; tasks that need a blocked one wait instead of failing.
 - A plain run re-verifies a task that was blocked by a red check, on its restored work, and does the same for a task interrupted after it was reported complete.
 - A run with the retry option restores the parked work of any other blocked task and continues its session on it.
-- A transient error ends a session, such as an overloaded service or a dropped connection. The run waits and continues the session a limited number of times before it blocks the task.
+- A transient error ends a session, such as an overloaded service or a dropped connection. The run waits and continues the session up to the configured count in a row before it blocks the task.
 - A user can run every spec of the repository in one go, one after another in a shared workspace, and gets a summary row per spec.
 - A user can preview that all-specs run (order, state, reasons it would refuse) without changing anything.
 - A user can run with several Claude accounts; each session uses the account the run chose, see [run/accounts](accounts.md).

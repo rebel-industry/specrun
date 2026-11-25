@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  blockRetryPrompt,
   crashResumePrompt,
   limitResumePrompt,
   noCallNudgePrompt,
@@ -32,5 +33,24 @@ describe('resume prompts', () => {
 
   it('nudges a session that ended without a call', () => {
     expect(noCallNudgePrompt()).toMatch(/^You ended without calling complete_task or block_task/);
+  });
+});
+
+describe('blockRetryPrompt', () => {
+  const block = { source: 'agent', kind: 'other', reason: 'cannot do it' } as const;
+
+  it('says the parked work was restored', () => {
+    const prompt = blockRetryPrompt(block, [], true);
+    expect(prompt).toContain('blocked (source: agent): cannot do it');
+    expect(prompt).toContain('has been restored into the working tree');
+    expect(prompt).toContain('complete_task');
+  });
+
+  it('says nothing was parked when no work was restored', () => {
+    const prompt = blockRetryPrompt(block, [], false);
+    expect(prompt).toContain('Nothing was parked');
+    expect(prompt).not.toContain('restored');
+    expect(prompt).toContain('Re-read the task brief');
+    expect(prompt).toContain('block_task');
   });
 });
