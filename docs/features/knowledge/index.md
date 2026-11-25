@@ -15,6 +15,9 @@ tests:
   - src/cli/commands/index.spec.ts
 specs:
   - 006-epics
+  - 007-monorepo-support
+adrs:
+  - monorepo-projects
 keywords:
   - index
   - specrun index
@@ -22,6 +25,8 @@ keywords:
   - indexFile
   - keywords
   - merge conflict
+  - projects
+  - monorepo
 ---
 
 # Generated index
@@ -38,6 +43,8 @@ without reading the whole repo.
 - A merge conflict in the index is resolved by regenerating it.
 - The check reports an index that is missing or out of date.
 - The index can be imported into `CLAUDE.md` so every session starts with it.
+- In project mode each project gets its own index, imported by the project's `CLAUDE.md`, and the root index lists the projects and the global ADRs.
+- The check warns when a project's `CLAUDE.md` does not import its index.
 
 ## Expectations
 
@@ -48,3 +55,4 @@ without reading the whole repo.
 ## Pitfalls
 
 - An index conflict combined with other conflicts only regenerates the index; the rest is still resolved as usual.
+- A conflict in any generated index is resolved by regenerating all of them; other indexes the merge changed are staged too.

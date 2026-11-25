@@ -24,12 +24,22 @@ export const AdrFrontmatterSchema = z.strictObject({
   date: DateSchema,
   keywords: z.array(z.string().trim().min(1)).min(3).max(8),
   specs: z.array(z.string().min(1)).default([]),
+  /**
+   * MRD-9: the projects the ADR belongs to; absent or empty means global. Optional rather than
+   * defaulted so ADRs without the key parse to the same object as before.
+   */
+  projects: z.array(z.string().min(1)).optional(),
   // Agents often leave the key in place with no value; both mean "not superseded".
   superseded_by: z
     .union([AdrIdSchema, z.literal('').transform(() => null), z.null()])
     .default(null),
 });
 export type AdrFrontmatter = z.infer<typeof AdrFrontmatterSchema>;
+
+/** MRD-9: the projects an ADR is tagged with; untagged ADRs are global. */
+export function adrProjects(frontmatter: AdrFrontmatter): readonly string[] {
+  return frontmatter.projects ?? [];
+}
 
 /** `## ` sections every ADR has, in this order (IXD-4). */
 export const ADR_SECTIONS = ['Context', 'Options considered', 'Decision', 'Consequences'] as const;

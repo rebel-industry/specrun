@@ -20,10 +20,13 @@ import { SHARED_BRANCH } from '../../git/workspace.js';
 import { listSpecs, loadSpec } from '../../spec/loadSpec.js';
 import type { Config } from '../../config/configSchema.js';
 import { activeSpecFiles, type ActiveSpecFiles, type CliDeps } from '../cliDeps.js';
+import { specsOfProject } from '../specInputs.js';
 import { table } from '../table.js';
 
 interface Overview {
   name: string;
+  /** Only in project mode (MRD-13). */
+  projects?: string[];
   done: number;
   total: number;
   blocked: number;
@@ -35,17 +38,24 @@ interface Overview {
 /** SRD-35: in the same list, so `--json` keeps its shape; only its branch has the spec. */
 interface ShelvedOverview {
   name: string;
+  projects?: string[];
   /** Tasks done when it was shelved; the total is only on the branch. */
   done: number;
   workspace: 'shelved';
   shelved: ShelvedHistory['outcome'];
 }
 
-function shelvedOverviews(repoRoot: string, config: Config): ShelvedOverview[] {
+function shelvedOverviews(
+  repoRoot: string,
+  config: Config,
+  only: readonly string[] | null,
+): ShelvedOverview[] {
   return readArchivedHistories(repoRoot, config)
     .filter(isShelved)
+    .filter((history) => only === null || only.includes(history.spec))
     .map((history) => ({
       name: history.spec,
+      ...(config.projects.length > 0 ? { projects: history.projects } : {}),
       done: history.samples.length,
       workspace: 'shelved',
       shelved: history.outcome,
@@ -69,12 +79,19 @@ function overview(repoRoot: string, config: Config, name: string): Overview {
   const statuses = [...state.tasks.values()].map((task) => task.status);
   return {
     name,
+    ...(config.projects.length > 0 ? { projects: spec.projects ?? [] } : {}),
     done: statuses.filter((s) => s === 'done').length,
     total: spec.tasks.length,
     blocked: statuses.filter((s) => s === 'blocked').length,
     workspace: files.workspace,
     runningPid: runningPid(repoRoot, name),
   };
+}
+
+/** The Projects column exists in project mode only; `—` marks an untagged spec (MRD-5). */
+function projectCell(s: { projects?: string[] }): string[] {
+  if (s.projects === undefined) return [];
+  return [s.projects.length === 0 ? '—' : s.projects.join(', ')];
 }
 
 const NEXT_LABELS: Record<NextAction, string> = {
@@ -90,14 +107,19 @@ export function register(program: Command, deps: CliDeps): void {
     .command('status')
     .description('Show the state of all specs, or the task table of one')
     .argument('[spec]', 'spec folder name')
+    .option('--project <name>', 'only specs tagged with this project')
     .option('--json', 'machine-readable output')
-    .action((name: string | undefined, flags: { json?: boolean }) => {
+    .action((name: string | undefined, flags: { json?: boolean; project?: string }) => {
       const repoRoot = findRepoRoot(deps.cwd);
       const config = loadConfig(repoRoot);
+      const only =
+        flags.project === undefined ? null : specsOfProject(repoRoot, config, flags.project);
 
       if (name === undefined) {
-        const all = listSpecs(repoRoot, config).map((spec) => overview(repoRoot, config, spec));
-        const shelved = shelvedOverviews(repoRoot, config);
+        const all = listSpecs(repoRoot, config)
+          .filter((spec) => only === null || only.includes(spec))
+          .map((spec) => overview(repoRoot, config, spec));
+        const shelved = shelvedOverviews(repoRoot, config, only);
         if (flags.json === true) {
           deps.stdout(`${JSON.stringify([...all, ...shelved], null, 2)}\n`);
           return;
@@ -110,6 +132,7 @@ export function register(program: Command, deps: CliDeps): void {
         if (all.length > 0) {
           const rows = all.map((s) => [
             s.name,
+            ...projectCell(s),
             `${s.done}/${s.total}`,
             s.blocked > 0 ? `${s.blocked} blocked` : '',
             s.workspace === 'checkout' ? '' : s.workspace === 'shared' ? 'run --all' : 'worktree',
@@ -120,6 +143,7 @@ export function register(program: Command, deps: CliDeps): void {
         if (shelved.length > 0) {
           const rows = shelved.map((s) => [
             s.name,
+            ...projectCell(s),
             `${s.done} done`,
             s.shelved.branch,
             s.shelved.remote ?? 'local only',
@@ -160,9 +184,21 @@ export function register(program: Command, deps: CliDeps): void {
         };
       });
       if (flags.json === true) {
-        const info = { spec: name, branch, worktree: files.worktree, runningPid: pid, tasks };
+        const info = {
+          spec: name,
+          ...(config.projects.length > 0 ? { projects: spec.projects ?? [] } : {}),
+          branch,
+          worktree: files.worktree,
+          runningPid: pid,
+          tasks,
+        };
         deps.stdout(`${JSON.stringify(info, null, 2)}\n`);
         return;
+      }
+      if (config.projects.length > 0 && (spec.projects ?? []).length === 0) {
+        deps.stderr(
+          `${config.specsDir}/${name}/tasks.yaml: no projects — every project's verify steps run\n`,
+        );
       }
       const rows = [
         ['ID', 'TITLE', 'SIZE', 'MODEL', 'STATUS', 'PARKED', 'NEXT', 'TURNS', 'COST'],

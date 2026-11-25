@@ -68,3 +68,27 @@ describe('planLaunchArgs', () => {
     ]);
   });
 });
+
+describe('renderPlanContext projects', () => {
+  const { featureMap: _unused, ...rest } = base;
+  const projects = [
+    {
+      name: 'web',
+      root: 'apps/web',
+      summary: 'Customer portal',
+      featureMap: 'apps/web/specrun/features/README.md',
+    },
+    { name: 'api', root: 'services/api', summary: null, featureMap: null },
+  ];
+
+  it('lists projects instead of the feature map line', () => {
+    const text = renderPlanContext({ ...rest, files: [], request: null, projects });
+    expect(text).toContain(
+      '- Projects:\n' +
+        '  - `web` (apps/web) — Customer portal · feature map apps/web/specrun/features/README.md\n' +
+        '  - `api` (services/api) · no feature map',
+    );
+    expect(text).not.toContain('- Feature map:');
+    expect(text).not.toContain('- No feature map');
+  });
+});

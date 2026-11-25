@@ -25,6 +25,9 @@ specs:
   - 004-multi-account
   - 005-retry-blocked
   - 006-epics
+  - 007-monorepo-support
+adrs:
+  - monorepo-projects
 keywords:
   - run
   - orchestration
@@ -58,6 +61,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - A user can preview that all-specs run (order, state, reasons it would refuse) without changing anything.
 - A user can run with several Claude accounts; each session uses the account the run chose, see [run/accounts](accounts.md).
 - A task that ends a session without a result gets a follow-up prompt asking for one before it is blocked.
+- In project mode the task prompt lists the projects, so an agent knows where each lives.
 
 ## Expectations
 

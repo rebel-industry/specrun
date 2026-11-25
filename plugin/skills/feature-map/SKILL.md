@@ -22,6 +22,16 @@ touches behaviour updates it.
 The feature id is `<area>/<name>`, both parts kebab-case (`board/fog-cells`). The id is the file
 path, the frontmatter `id`, the index link and the base of the graph node id.
 
+### Projects (monorepo)
+
+When `specrun.config.json` has `projects`, each project has its own map and index: `featuresDir`
+defaults to `<root>/specrun/features` and `indexFile` to `<root>/specrun/INDEX.md`. Ids inside a
+map stay `<area>/<name>`; across projects use the qualified id `<project>:<area>/<name>`
+(`api:orders/checkout`). `depends_on` accepts both forms, so a cross-project `depends_on` is where
+an API touch point is recorded (cross-project edges are not drawn in the graph). The project's
+`<root>/CLAUDE.md` imports its index as `@specrun/INDEX.md`; the root index only lists projects and
+global ADRs. To add a project or switch a map on, run `specrun init` (Projects / Docs sections).
+
 ## README format
 
 In this order: H1, one intro paragraph, exactly one fenced `mermaid` block, then `## Features`.
@@ -69,7 +79,7 @@ bullets is not a reason to split, and never a reason to merge or lengthen bullet
 
 ## Updating a doc after a change
 
-1. Find the docs whose `code:` covers the files you changed (grep the paths). New behaviour with no
+1. Find the docs whose `code:` covers the files you changed (grep the paths; in project mode grep the map of the project you changed). New behaviour with no
    fitting doc → add a feature doc, an index row and a graph node.
 2. Touch only what the change affects: capabilities, expectations, pitfalls; `code` / `tests` when
    files moved or were added; `depends_on` and edges when the feature starts or stops using another.
@@ -96,5 +106,6 @@ formatters — never edit it by hand.
 
 ## No map yet
 
-No `<featuresDir>/README.md` → bootstrap: follow [bootstrap.md](bootstrap.md) and don't improvise
+No `<featuresDir>/README.md`, or a README with no features (for example created by `specrun init`) → bootstrap: follow [bootstrap.md](bootstrap.md) and don't improvise
 one. Otherwise update, as above.
+In project mode, bootstrap one project's map at a time.

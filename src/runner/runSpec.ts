@@ -57,10 +57,11 @@ import {
   noCallNudgePrompt,
   verifyFailedPrompt,
 } from '../session/followUps.js';
-import { writeIndex } from '../index/syncIndex.js';
+import { writeIndexes } from '../index/syncIndex.js';
 import { loadSpec, specDir } from '../spec/loadSpec.js';
 import type { SpecTask } from '../spec/specSchema.js';
-import { runVerify, verifySteps, type VerifyResult } from '../verify/verify.js';
+import { specProjects, taskProjects } from '../spec/specProjects.js';
+import { finalVerifySteps, runVerify, verifySteps, type VerifyResult } from '../verify/verify.js';
 import {
   configDeviation,
   invalidConfigResult,
@@ -497,7 +498,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       reporter.phase({ kind: 'commit', task: task.id });
       budgetCheck(task);
       writeProgress(previewDone(currentState(), task.id, payload));
-      writeIndex(worktree, config);
+      writeIndexes(worktree, config);
       await git.addAll();
       const before = await git.head();
       const commit = await git.commit(
@@ -658,7 +659,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       // SRD-42: the index holds the task's work while the steps run, so a step can tell
       // its own changes (e.g. a regenerated file) from the agent's with `git diff`.
       // IXD-11: the index is written first, so a check step never sees a stale one.
-      writeIndex(worktree, config);
+      writeIndexes(worktree, config);
       await git.addAll();
       const tree = await git.writeTree();
       const logFile = join(logDir, `${task.id}-verify-${round}-${tree.slice(0, 7)}.log`);
@@ -677,7 +678,11 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
             : null;
         const steps = [
           ...(setup === null ? [] : [{ name: 'setup', command: setup }]),
-          ...verifySteps(config, isLastOpenTask(spec, currentState(), task.id)),
+          // MRD-7: the task's projects for its steps, the spec's for the checks of its result.
+          ...verifySteps(config, {
+            task: taskProjects(spec, task, config),
+            final: isLastOpenTask(spec, currentState(), task.id) ? specProjects(spec) : 'skip',
+          }),
         ];
         reporter.phase({
           kind: 'verify',
@@ -752,7 +757,13 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         let parts = NO_PARTS;
         // No session to resume (first segment, or the SDK never reported an id): start fresh.
         if (sessionId === null) {
-          const built = buildPrompt({ spec: loaded, task, state: current, protocol });
+          const built = buildPrompt({
+            spec: loaded,
+            task,
+            state: current,
+            protocol,
+            workspace: { config, repoRoot: worktree },
+          });
           // RBD-5: a retry without a session to continue gets the retry text after the brief.
           const retry = reason === 'block-retry';
           reason = retry ? 'block-retry' : 'start';
@@ -847,7 +858,9 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
               segment: thisSegment,
               reason,
               briefPath: loaded.briefPath(task.id),
-              verifyCommands: verifySteps(config, true).map((step) => step.command),
+              verifyCommands: finalVerifySteps(config, specProjects(spec)).map(
+                (step) => step.command,
+              ),
             });
           } catch (error) {
             reporter.log('warn', `analytics for ${task.id} failed: ${errorMessage(error)}`);

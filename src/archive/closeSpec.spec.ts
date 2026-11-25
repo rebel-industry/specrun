@@ -6,7 +6,7 @@ import { writeAdr, writeAdrOfSpecs } from '../../test/fixtures/adr.js';
 import { makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema, type Config } from '../config/configSchema.js';
-import { generateIndex, writeIndex } from '../index/syncIndex.js';
+import { generateIndex, writeIndexes } from '../index/syncIndex.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
 import {
   closeSpec,
@@ -88,7 +88,7 @@ const indexConfig = ConfigSchema.parse({ verify: [{ name: 'ok', command: 'true' 
 /** Commits an ADR in `cwd` together with the index generated from it. */
 function commitAdr(cwd: string, id: string, title: string): void {
   writeAdr(cwd, indexConfig, id, title);
-  writeIndex(cwd, indexConfig);
+  writeIndexes(cwd, indexConfig);
   git(cwd, 'add', '-A');
   git(cwd, 'commit', '-q', '-m', `docs: ${title}`);
 }
@@ -139,6 +139,37 @@ describe('closeSpec', () => {
     });
     const { result } = await close({}, config);
     expect(result.verify?.steps.map((s) => s.name)).toEqual(['ok', 'all']);
+  });
+
+  it("runs only the steps of the spec's projects and the global ones after a merge", async () => {
+    const specFile = join(worktree, 'specrun', 'specs', 'demo', 'tasks.yaml');
+    writeFileSync(specFile, `projects: [storefront]\n${readFileSync(specFile, 'utf8')}`);
+    finishTasks(worktree);
+    writeFileSync(join(repo, 'other.txt'), 'meanwhile\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'meanwhile');
+
+    const config = ConfigSchema.parse({
+      projects: [
+        { name: 'storefront', root: 'apps/storefront' },
+        { name: 'backoffice', root: 'apps/backoffice' },
+      ],
+      verify: [
+        { name: 'storefront-lint', command: 'true', projects: ['storefront'] },
+        { name: 'typecheck', command: 'true' },
+        { name: 'backoffice-lint', command: 'exit 1', projects: ['backoffice'] },
+      ],
+      verifyFinal: [
+        { name: 'backoffice-e2e', command: 'exit 1', projects: ['backoffice'] },
+        { name: 'storefront-e2e', command: 'true', projects: ['storefront'] },
+      ],
+    });
+    const { result } = await close({}, config);
+    expect(result.verify?.steps.map((s) => s.name)).toEqual([
+      'storefront-lint',
+      'typecheck',
+      'storefront-e2e',
+    ]);
   });
 
   it('keeps the merge but does not archive when verify is red', async () => {
@@ -234,6 +265,7 @@ describe('closeSpec', () => {
           conflicts: ['shared.txt'],
           cwd: repo,
           again: 'specrun close demo',
+          projects: null,
         },
       ]);
       expect(result).toMatchObject({ merge: 'merge-commit', resolved: ['shared.txt'] });

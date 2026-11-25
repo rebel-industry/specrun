@@ -26,13 +26,14 @@ export function selectDeviations(
   names: readonly string[],
   kind: string | undefined,
   includeReviewed: boolean,
+  project?: string,
 ): DeviationSelection {
   if (kind !== undefined && !isKind(kind)) {
     throw new SpecrunError('spec-invalid', `Invalid --kind "${kind}"`, [
       `expected one of: ${DEVIATION_KINDS.join(', ')}`,
     ]);
   }
-  const history = loadRunHistory(repoRoot, config, names);
+  const history = loadRunHistory(repoRoot, config, names, project);
   const entries = [
     ...deviationEntries(history.inputs),
     ...history.archived.flatMap((h) => h.deviations),

@@ -13,6 +13,7 @@ import { createGit, type Git } from '../git/git.js';
 import { worktreePath } from '../git/worktree.js';
 import { lockFile, readLockPid } from '../runner/lock.js';
 import { SPEC_FILE, specDir } from '../spec/loadSpec.js';
+import { specProjects } from '../spec/specProjects.js';
 import { SpecSchema } from '../spec/specSchema.js';
 import { deviationId } from '../stats/aggregate.js';
 import { archiveSpec, type ArchiveDeps, type ArchiveResult } from './archiveSpec.js';
@@ -142,6 +143,25 @@ async function proposedAdrsOnBranch(
     return proposedAdrsOf(temp, config, [name]);
   } finally {
     rmSync(temp, { recursive: true, force: true });
+  }
+}
+
+/**
+ * MRD-7: the projects of the branch's own copy of the spec, whose checks verify the merge. A copy
+ * that doesn't parse (an unshelve with --force) counts as every project.
+ */
+async function projectsOnBranch(
+  git: Git,
+  branch: string,
+  relDir: string,
+): Promise<string[] | null> {
+  const yaml = await git.showFile(branch, `${relDir}/${SPEC_FILE}`);
+  if (yaml === null) return null;
+  try {
+    const parsed = SpecSchema.safeParse(parse(yaml));
+    return parsed.success ? specProjects(parsed.data) : null;
+  } catch {
+    return null;
   }
 }
 
@@ -305,7 +325,11 @@ export async function unshelveSpec(
   };
   if (!options.merge) return { ...result, closed: null };
 
-  const merged = await mergeInto(branch, into, `specrun close ${name}`, name, deps);
+  const merged = await mergeInto(
+    { branch, into, again: `specrun close ${name}`, logName: name },
+    await projectsOnBranch(git, branch, relDir),
+    deps,
+  );
   deps.onProgress?.({ step: 'archive', spec: name });
   const archive = await archiveSpec(
     { spec: name, force: options.force, shelved: { shelvedAt, reason } },

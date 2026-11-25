@@ -50,9 +50,9 @@ function writeSpecFile(name: string, yaml: string, withoutBrief: string[] = []):
   return dir;
 }
 
-function loadError(name: string): SpecrunError {
+function loadError(name: string, withConfig: Config = config): SpecrunError {
   try {
-    loadSpec(repo, config, name);
+    loadSpec(repo, withConfig, name);
   } catch (error) {
     if (error instanceof SpecrunError) return error;
     throw error;
@@ -251,6 +251,85 @@ describe('task features', () => {
     );
     const { spec } = loadSpec(repo, config, 'v1');
     expect(spec.tasks.map((t) => t.features)).toEqual([['no/such-feature'], []]);
+  });
+});
+
+describe('spec and task projects', () => {
+  const projectConfig: Config = ConfigSchema.parse({
+    verify: [{ name: 'test', command: 'npm test' }],
+    projects: [
+      { name: 'storefront', root: 'apps/storefront' },
+      { name: 'billing', root: 'services/billing' },
+      { name: 'inventory', root: 'services/inventory' },
+    ],
+  });
+  const configured = '(configured: storefront, billing, inventory)';
+
+  function writeProjectSpec(specProjects: string[] | undefined, tasks: SpecTask[]): void {
+    writeSpecFile(
+      'v1',
+      stringify({ title: 'Checkout', ...(specProjects ? { projects: specProjects } : {}), tasks }),
+    );
+  }
+
+  it('loads spec and task projects in project mode', () => {
+    writeProjectSpec(
+      ['storefront', 'billing'],
+      [
+        task('A-1', { projects: ['billing'] }),
+        task('A-2', { features: ['storefront:cart/totals'] }),
+      ],
+    );
+    const { spec } = loadSpec(repo, projectConfig, 'v1');
+    expect(spec.projects).toEqual(['storefront', 'billing']);
+    expect(spec.tasks.map((t) => t.projects)).toEqual([['billing'], undefined]);
+  });
+
+  it('loads a project-mode spec without projects', () => {
+    writeProjectSpec(undefined, [task('A-1', { features: ['inventory:stock/levels'] })]);
+    const { spec } = loadSpec(repo, projectConfig, 'v1');
+    expect(spec.projects).toBeUndefined();
+  });
+
+  it.each<{ name: string; specProjects?: string[]; tasks: SpecTask[]; problem: string }>([
+    {
+      name: 'an unknown spec project',
+      specProjects: ['payments'],
+      tasks: [task('A-1')],
+      problem: `projects: unknown project "payments" ${configured}`,
+    },
+    {
+      name: 'an unknown task project',
+      tasks: [task('A-1', { projects: ['payments'] })],
+      problem: `A-1 projects: unknown project "payments" ${configured}`,
+    },
+    {
+      name: "a task project outside the spec's projects",
+      specProjects: ['storefront'],
+      tasks: [task('A-1', { projects: ['billing'] })],
+      problem: `A-1 projects: "billing" is outside the spec's projects (storefront)`,
+    },
+    {
+      name: "a qualified feature of a project outside the spec's projects",
+      specProjects: ['storefront', 'billing'],
+      tasks: [task('A-1', { features: ['storefront:cart/totals', 'inventory:stock/levels'] })],
+      problem: `A-1 features: "inventory:stock/levels" is outside the spec's projects (storefront, billing)`,
+    },
+  ])('reports $name', ({ specProjects, tasks, problem }) => {
+    writeProjectSpec(specProjects, tasks);
+    const error = loadError('v1', projectConfig);
+    expect(error.code).toBe('spec-invalid');
+    expect(error.details).toEqual([problem]);
+  });
+
+  it('rejects projects in single-map mode', () => {
+    writeProjectSpec(['storefront'], [task('A-1'), task('A-2', { projects: ['billing'] })]);
+    const error = loadError('v1');
+    expect(error.code).toBe('spec-invalid');
+    expect(error.details).toEqual([
+      'projects: no projects are configured in specrun.config.json',
+      'A-2 projects: no projects are configured in specrun.config.json',
+    ]);
   });
 });
 

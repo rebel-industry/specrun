@@ -16,6 +16,9 @@ tests:
   - src/cli/commands/deviations.spec.ts
 specs:
   - 004-multi-account
+  - 007-monorepo-support
+adrs:
+  - monorepo-projects
 keywords:
   - stats
   - cost
@@ -23,6 +26,7 @@ keywords:
   - feedback
   - history
   - calibration
+  - projects
 ---
 
 # Stats, deviations and feedback
@@ -42,6 +46,7 @@ evidence-backed proposals to improve specs, rules and sizes. Output format: [jso
 - A user can ask for feedback after runs and get proposals for briefs, task rules, skills, CLAUDE.md and sizes, each with its evidence.
 - With several accounts a user can see segments, turns and cost per account.
 - A user can read stats and deviations as machine-readable output, also during a run.
+- In project mode stats and deviations can be filtered with `--project`, and archived specs keep their projects.
 
 ## Expectations
 

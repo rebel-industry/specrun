@@ -99,7 +99,7 @@ callers, tricky state / history / concurrency handling. Everything else is `defa
 
 **Living docs.** When the repo has a feature map (`<featuresDir>/README.md`; format:
 **feature-map** skill) or a glossary (the `glossary` file; format: **glossary** skill), add one
-last task "Update the feature map and glossary" — named after the docs that exist — (`needs: all`,
+last task "Update the feature map and glossary" (in project mode: the maps of the touched projects) — named after the docs that exist — (`needs: all`,
 size S, model default) from `templates/docs-task.md`. Keep the glossary part only when the spec
 agreed term changes. No feature map and no term changes → no such task.
 
@@ -137,6 +137,10 @@ every `<placeholder>`; delete optional comment blocks you don't use. Don't autho
 (see **Model** above). No task status — specrun keeps it in `events.jsonl`.
 With a feature map, each task also gets `features: [<area>/<name>]` — the features it touches
 (ids as in the map index). Never invent ids; `specrun check` validates them.
+In project mode (`projects` in the config) add a top-level `projects: [<name>]` listing the
+projects the spec touches, and write `features` as qualified ids `<project>:<area>/<name>`. Give a
+task its own `projects: [<name>]` only when it is narrower than its features imply (a task's
+projects: its own, else its qualified features' projects, else the spec's, else all).
 
 **README.md** — for the humans and as the source of truth:
 
@@ -184,6 +188,10 @@ With a feature map, each task also gets `features: [<area>/<name>]` — the feat
   - Assertions that enumerate exactly what the task extends (a kind or context count, a tool
     list, sidebar links, an exact reference list) are updated, not kept: name them in the
     brief as expected changes.
+  - Exact-shape assertions on something the brief changes (a `toEqual` on an object that gains
+    a field, a call whose signature changes) are expected changes too: name them in the brief.
+    A spec's "existing tests unchanged" rule then reads "unchanged except the expected
+    changes" — otherwise agents keep old signatures as compatibility wrappers.
 - No "Implementation notes" section — notes reach later tasks through `complete_task`.
 - Test know-how (mocks, queries, traps) lives in the project's test docs, which CLAUDE.md or
   `TASK_PROMPT.md` makes the agent read — don't repeat it in briefs. Name only the test to copy

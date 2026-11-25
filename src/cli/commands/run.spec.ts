@@ -426,9 +426,21 @@ describe('specrun run', () => {
     });
 
     it('offers the wizard in a terminal, then runs', async () => {
-      // Offer, then the wizard: the fixture's specs folder, no worktree, default check, default
+      // Offer, then the wizard: the fixture's specs folder, no worktree, default check, no docs, default
       // limits, no check run.
-      const scripted = createScriptedPrompter(['', 'specrun', 'specs', 'n', '', '', '', 'n']);
+      const scripted = createScriptedPrompter([
+        '',
+        'specrun',
+        'specs',
+        'n',
+        '',
+        '',
+        '',
+        '',
+        '',
+        '',
+        'n',
+      ]);
       const cliDeps = { ...captureDeps(dir), interactive: true, prompter: () => scripted.prompter };
       const { exit } = await runCli(['demo'], { exitCode: 0, reason: 'done' }, {}, cliDeps);
       expect(scripted.prompts[0]).toMatch(

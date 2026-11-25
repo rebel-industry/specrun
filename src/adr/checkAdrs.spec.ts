@@ -115,4 +115,18 @@ describe('checkAdrs', () => {
       'warning|specrun/adr/cache-on-disk.md|specs: "002-gone" not found under docs/ or its archive',
     ]);
   });
+
+  it('errors on an unknown project name', () => {
+    const out = messages(set(adr('cache-in-memory', { projects: ['bro', 'tools'] })), {
+      projects: ['bro', 'simulator'],
+    });
+    expect(out).toEqual(['error|specrun/adr/cache-in-memory.md|projects: unknown project "tools"']);
+  });
+
+  it('errors on projects in single-map mode', () => {
+    expect(messages(set(adr('cache-in-memory', { projects: ['bro'] })))).toEqual([
+      'error|specrun/adr/cache-in-memory.md|projects: no projects are configured',
+    ]);
+    expect(messages(set(adr('cache-on-disk', { projects: [] })))).toEqual([]);
+  });
 });

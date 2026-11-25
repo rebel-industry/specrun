@@ -1,11 +1,11 @@
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeAdr } from '../../test/fixtures/adr.js';
 import { makeTempRepo } from '../../test/fixtures/specRepo.js';
 import { ConfigSchema } from '../config/configSchema.js';
 import { resolveIndexConflict } from './resolveIndexConflict.js';
-import { generateIndex } from './syncIndex.js';
+import { generateIndex, generateIndexes, writeIndexes } from './syncIndex.js';
 
 const config = ConfigSchema.parse({ verify: [{ name: 'ok', command: 'true' }] });
 let dir: string;
@@ -56,5 +56,60 @@ describe('resolveIndexConflict', () => {
       config.indexFile,
     ]);
     expect(calls).toEqual([]);
+  });
+});
+
+describe('resolveIndexConflict in project mode', () => {
+  const projectConfig = ConfigSchema.parse({
+    verify: [{ name: 'ok', command: 'true' }],
+    projects: [{ name: 'bro', root: 'tools/bro' }],
+  });
+  const broIndex = 'tools/bro/specrun/INDEX.md';
+  const conflicted = '<<<<<<< HEAD\n=======\n>>>>>>> branch\n';
+
+  function writeTaggedAdr(): void {
+    mkdirSync(join(dir, projectConfig.adrDir), { recursive: true });
+    writeFileSync(
+      join(dir, projectConfig.adrDir, 'unit-export-json.md'),
+      [
+        '---',
+        'id: unit-export-json',
+        'title: Units are exported as JSON',
+        'status: accepted',
+        'date: 2026-11-01',
+        'keywords: [unit export, json, format]',
+        'projects: [bro]',
+        '---',
+        '## Context',
+        '## Options considered',
+        '## Decision',
+        '## Consequences',
+        '',
+      ].join('\n'),
+    );
+  }
+
+  it('regenerates and stages a conflicted project index', async () => {
+    writeTaggedAdr();
+    writeIndexes(dir, projectConfig);
+    writeFileSync(join(dir, broIndex), conflicted);
+
+    expect(await resolveIndexConflict(dir, projectConfig, git, [broIndex])).toEqual([]);
+    const expected = generateIndexes(dir, projectConfig).find((index) => index.path === broIndex);
+    expect(readFileSync(join(dir, broIndex), 'utf8')).toBe(expected?.text);
+    expect(calls).toEqual([`add ${broIndex}`, 'conclude']);
+  });
+
+  it('leaves a conflict in another file and stages only the index', async () => {
+    writeTaggedAdr();
+    writeIndexes(dir, projectConfig);
+    writeFileSync(join(dir, broIndex), conflicted);
+
+    const left = await resolveIndexConflict(dir, projectConfig, git, [
+      'tools/bro/CLAUDE.md',
+      broIndex,
+    ]);
+    expect(left).toEqual(['tools/bro/CLAUDE.md']);
+    expect(calls).toEqual([`add ${broIndex}`]);
   });
 });

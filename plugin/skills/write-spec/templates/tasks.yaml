@@ -6,6 +6,7 @@
 # Strong tasks: <why these tasks need the stronger model, e.g. data model, shared refactors>.
 
 title: <Spec Title>
+# projects: [<name>]   # project mode only: the projects this spec touches
 tasks:
   - id: <PX>-1
     phase: 1
@@ -13,7 +14,8 @@ tasks:
     needs: []
     model: strong
     size: M
-    # features: [<area>/<name>]   # only in repos with a feature map
+    # features: [<area>/<name>]   # only in repos with a feature map; project mode: [<project>:<area>/<name>]
+    # projects: [<name>]          # project mode only, when narrower than the features imply
   - id: <PX>-2
     phase: 1
     title: <title>

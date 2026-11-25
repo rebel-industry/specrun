@@ -1,4 +1,17 @@
-export interface PlanContextInput {
+export interface PlanProject {
+  name: string;
+  root: string;
+  summary: string | null;
+  /** Repo-relative feature map README; null when the project has no map. */
+  featureMap: string | null;
+}
+
+/** Single-map mode carries the one map, project mode the project list. */
+export type PlanContextMaps = { featureMap: string | null } | { projects: PlanProject[] };
+
+export type PlanContextInput = PlanContextBase & PlanContextMaps;
+
+interface PlanContextBase {
   spec: string;
   /** Repo-relative folder. */
   dir: string;
@@ -7,15 +20,29 @@ export interface PlanContextInput {
   specsDir: string;
   /** Content of `--file`, verbatim; null when none was given. */
   request: string | null;
-  /** Repo-relative feature map README; null when the repo has no map. */
-  featureMap: string | null;
   /** Repo-relative file the skill writes its commit message proposal to. */
   commitMessageFile: string;
 }
 
+function mapLines(input: PlanContextMaps): string[] {
+  if ('projects' in input) {
+    return [
+      '- Projects:',
+      ...input.projects.map(({ name, root, summary, featureMap }) => {
+        const about = summary === null ? '' : ` — ${summary}`;
+        return `  - \`${name}\` (${root})${about} · ${
+          featureMap === null ? 'no feature map' : `feature map ${featureMap}`
+        }`;
+      }),
+    ];
+  }
+  const { featureMap } = input;
+  return [featureMap === null ? '- No feature map' : `- Feature map: ${featureMap}`];
+}
+
 /** Only facts the model cannot get cheaply (PLD-4). */
 export function renderPlanContext(input: PlanContextInput): string {
-  const { spec, dir, files, specsDir, request, featureMap, commitMessageFile } = input;
+  const { spec, dir, files, specsDir, request, commitMessageFile } = input;
   const state =
     files.length === 0 ? 'new' : `existing, contains:\n${files.map((f) => `- ${f}`).join('\n')}`;
   return [
@@ -25,7 +52,7 @@ export function renderPlanContext(input: PlanContextInput): string {
     `- Folder: ${dir}`,
     `- State: ${state}`,
     `- specsDir: ${specsDir}`,
-    featureMap === null ? '- No feature map' : `- Feature map: ${featureMap}`,
+    ...mapLines(input),
     `- Commit message file: ${commitMessageFile}`,
     '',
     request === null

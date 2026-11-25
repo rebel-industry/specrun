@@ -53,12 +53,18 @@ export interface FeatureMap {
   problems: Problem[];
 }
 
-/**
- * Reads `<featuresDir>` into a typed model without judging it (that is `checkFeatureMap`'s job);
- * `null` when the repo has no feature map (FMD-1). Never throws on content.
- */
+/** The single-map mode map at the root `featuresDir`; see `loadFeatureMapAt`. */
 export function loadFeatureMap(repoRoot: string, config: Config): FeatureMap | null {
-  const featuresDir = config.featuresDir.replace(/\\/g, '/').replace(/\/+$/, '');
+  return loadFeatureMapAt(repoRoot, config.featuresDir);
+}
+
+/**
+ * Reads the feature folder `featuresDir` (repo-relative) into a typed model without judging it
+ * (that is `checkFeatureMap`'s job); `null` when the folder does not exist (FMD-1). Never throws
+ * on content.
+ */
+export function loadFeatureMapAt(repoRoot: string, folder: string): FeatureMap | null {
+  const featuresDir = folder.replace(/\\/g, '/').replace(/\/+$/, '');
   const root = join(repoRoot, featuresDir);
   if (!existsSync(root) || !statSync(root).isDirectory()) return null;
 

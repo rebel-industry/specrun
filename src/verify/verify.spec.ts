@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { runCommand } from '../process/run.js';
-import { runVerify, summarizeFailure, verifySteps } from './verify.js';
+import { finalVerifySteps, runVerify, summarizeFailure, verifySteps } from './verify.js';
 
 let dir: string;
 let logFile: string;
@@ -135,7 +135,78 @@ describe('verifySteps', () => {
   };
 
   it('adds the verifyFinal steps only for a final verify', () => {
-    expect(verifySteps(config, false).map((s) => s.name)).toEqual(['fast']);
-    expect(verifySteps(config, true).map((s) => s.name)).toEqual(['fast', 'all']);
+    expect(verifySteps(config, { task: null, final: 'skip' }).map((s) => s.name)).toEqual(['fast']);
+    expect(verifySteps(config, { task: null, final: null }).map((s) => s.name)).toEqual([
+      'fast',
+      'all',
+    ]);
+  });
+
+  describe('scoped to projects (MRD-7)', () => {
+    const scoped = {
+      verify: [
+        { name: 'web-lint', command: 'npm run lint -w web', projects: ['web'] },
+        { name: 'typecheck', command: 'npm run typecheck' },
+        { name: 'api-test', command: 'npm test -w api', projects: ['api'] },
+        { name: 'shared-test', command: 'npm test -w shared', projects: ['api', 'web'] },
+      ],
+      verifyFinal: [
+        { name: 'web-e2e', command: 'npm run e2e -w web', projects: ['web'] },
+        { name: 'api-e2e', command: 'npm run e2e -w api', projects: ['api'] },
+        { name: 'audit', command: 'npm audit' },
+      ],
+    };
+    const names = (steps: { name: string }[]): string[] => steps.map((s) => s.name);
+
+    it('runs a step without projects always and one with projects only on intersection', () => {
+      expect(names(verifySteps(scoped, { task: ['api'], final: 'skip' }))).toEqual([
+        'typecheck',
+        'api-test',
+        'shared-test',
+      ]);
+      expect(names(verifySteps(scoped, { task: ['billing'], final: 'skip' }))).toEqual([
+        'typecheck',
+      ]);
+    });
+
+    it('runs every step for null, in config order', () => {
+      expect(names(verifySteps(scoped, { task: null, final: null }))).toEqual([
+        'web-lint',
+        'typecheck',
+        'api-test',
+        'shared-test',
+        'web-e2e',
+        'api-e2e',
+        'audit',
+      ]);
+    });
+
+    it('filters verifyFinal by its own scope', () => {
+      expect(names(verifySteps(scoped, { task: ['web'], final: ['api'] }))).toEqual([
+        'web-lint',
+        'typecheck',
+        'shared-test',
+        'api-e2e',
+        'audit',
+      ]);
+      expect(names(verifySteps(scoped, { task: ['web'], final: null }))).toEqual([
+        'web-lint',
+        'typecheck',
+        'shared-test',
+        'web-e2e',
+        'api-e2e',
+        'audit',
+      ]);
+    });
+
+    it('scopes both lists alike for a final verify', () => {
+      expect(names(finalVerifySteps(scoped, ['web']))).toEqual([
+        'web-lint',
+        'typecheck',
+        'shared-test',
+        'web-e2e',
+        'audit',
+      ]);
+    });
   });
 });

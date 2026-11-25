@@ -24,6 +24,9 @@ specs:
   - 001-plan-command
   - 004-multi-account
   - 006-epics
+  - 007-monorepo-support
+adrs:
+  - monorepo-projects
 keywords:
   - plan
   - specrun plan
@@ -31,6 +34,7 @@ keywords:
   - refine
   - spec folder
   - planning session
+  - projects
 ---
 
 # Planning and writing specs
@@ -53,6 +57,7 @@ consistent and the cost of planning is visible. Decisions: PLD-1 to PLD-11 in
 - The finished spec is validated with the status command before the session ends.
 - The session proposes a commit message describing the spec, used when the spec is committed.
 - Each planning session's turns and tokens are logged in the spec and show up in stats.
+- In project mode planning lists the projects and reads only the maps of the projects the request touches; the written spec names its projects.
 
 ## Expectations
 

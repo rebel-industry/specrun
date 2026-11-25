@@ -12,7 +12,8 @@ import { formatTokens } from '../../progress/renderProgress.js';
 import { isProcessAlive, lockFile, readLockPid } from '../../runner/lock.js';
 import { loadSpec } from '../../spec/loadSpec.js';
 import { AnalyzeJsonSchema, type AnalyzeJson } from '../../stats/jsonOutput.js';
-import { verifySteps } from '../../verify/verify.js';
+import { specProjects } from '../../spec/specProjects.js';
+import { finalVerifySteps } from '../../verify/verify.js';
 import { activeSpecFiles, type CliDeps } from '../cliDeps.js';
 import { loadSpecInputs } from '../specInputs.js';
 
@@ -133,7 +134,9 @@ export function register(program: Command, deps: CliDeps): void {
                   segment: s.segment,
                   reason: s.reason ?? 'start',
                   briefPath: loaded.briefPath(s.task),
-                  verifyCommands: verifySteps(config, true).map((step) => step.command),
+                  verifyCommands: finalVerifySteps(config, specProjects(loaded.spec)).map(
+                    (step) => step.command,
+                  ),
                 });
                 reindexed += 1;
               } catch (error) {

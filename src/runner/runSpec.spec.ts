@@ -27,7 +27,13 @@ const env = {
 const START = new Date('2026-11-09T10:00:00.000Z');
 const HOUR = 3_600_000;
 
-type TaskDef = { id: string; phase?: number; needs?: string[]; size?: 'S' | 'M' | 'L' };
+type TaskDef = {
+  id: string;
+  phase?: number;
+  needs?: string[];
+  size?: 'S' | 'M' | 'L';
+  projects?: string[];
+};
 
 let dir: string;
 let repo: string;
@@ -50,6 +56,7 @@ function setupRepo(tasks: TaskDef[]): void {
       needs: t.needs ?? [],
       model: 'default',
       size: t.size ?? 'M',
+      ...(t.projects === undefined ? {} : { projects: t.projects }),
     })),
   };
   writeFileSync(join(specDir, 'tasks.yaml'), stringify(spec));
@@ -297,6 +304,39 @@ describe('runSpec', () => {
     ).toEqual([
       ['A-1', ['check']],
       ['A-2', ['check', 'all']],
+    ]);
+  });
+
+  it("runs the task's project steps and the global ones, verifyFinal by the spec (MRD-7)", async () => {
+    setupRepo([
+      { id: 'A-1', projects: ['storefront'] },
+      { id: 'A-2', needs: ['A-1'], projects: ['backoffice'] },
+    ]);
+    const { result } = await start({
+      config: makeConfig({
+        projects: [
+          { name: 'storefront', root: 'apps/storefront' },
+          { name: 'backoffice', root: 'apps/backoffice' },
+        ],
+        verify: [
+          { name: 'storefront-lint', command: 'true', projects: ['storefront'] },
+          { name: 'check', command: 'true' },
+          { name: 'backoffice-lint', command: 'true', projects: ['backoffice'] },
+        ],
+        verifyFinal: [
+          { name: 'storefront-e2e', command: 'true', projects: ['storefront'] },
+          { name: 'backoffice-e2e', command: 'true', projects: ['backoffice'] },
+        ],
+      }),
+      segments: [{ edits: { 'one.txt': '1' } }, { edits: { 'two.txt': '2' } }],
+    });
+    expect(result.reason).toBe('done');
+    expect(
+      ofType('verify.finished').map((e) => [e.task, e.steps.map((step) => step.name)]),
+    ).toEqual([
+      ['A-1', ['storefront-lint', 'check']],
+      // The spec names no projects, so its final checks are every project's.
+      ['A-2', ['check', 'backoffice-lint', 'storefront-e2e', 'backoffice-e2e']],
     ]);
   });
 

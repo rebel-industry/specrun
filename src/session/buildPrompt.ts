@@ -1,9 +1,13 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import type { Config } from '../config/configSchema.js';
+import { resolveProjects } from '../config/projects.js';
 import type { CompleteTaskPayload, Deviation } from '../events/eventSchema.js';
 import { formatQuestion } from '../events/formatQuestion.js';
 import type { SpecState } from '../events/taskState.js';
 import type { LoadedSpec } from '../spec/loadSpec.js';
+import { taskProjects } from '../spec/specProjects.js';
 import type { SpecTask } from '../spec/specSchema.js';
 
 /** Next to the compiled module in `dist/session/` (copied by the build) and in `src/session/`. */
@@ -34,6 +38,8 @@ export interface BuildPromptInput {
   task: SpecTask;
   state: SpecState;
   protocol: string;
+  /** Project mode: the config and the checkout (worktree) the paths are looked up in. */
+  workspace?: { config: Pick<Config, 'projects'>; repoRoot: string };
 }
 
 function formatDeviation({ kind, decision, what, why, question }: Deviation): string {
@@ -55,12 +61,43 @@ function dependencySection(id: string, completed: CompleteTaskPayload | null): s
   return lines.join('\n');
 }
 
+function isDirectory(path: string): boolean {
+  return existsSync(path) && statSync(path).isDirectory();
+}
+
+/** MRD-11: where the task's projects keep their indexes and maps; '' in single-map mode. */
+function projectsSection({
+  spec,
+  task,
+  workspace,
+}: Pick<BuildPromptInput, 'spec' | 'task' | 'workspace'>): string {
+  if (workspace === undefined) return '';
+  const all = resolveProjects(workspace.config);
+  if (all.length === 0) return '';
+  const names = taskProjects(spec.spec, task, workspace.config);
+  const chosen = names === null ? all : all.filter((project) => names.includes(project.name));
+  const lines = chosen.map((project) => {
+    const index = existsSync(join(workspace.repoRoot, project.indexFile))
+      ? project.indexFile
+      : 'no index';
+    const map = isDirectory(join(workspace.repoRoot, project.featuresDir))
+      ? project.featuresDir
+      : 'no feature map';
+    return `- \`${project.name}\` (${project.root}) — index ${index} · feature map ${map}`;
+  });
+  return ['## Projects of this task', '', ...lines].join('\n');
+}
+
 /** Protocol + spec prompt (`{TASK}` replaced) + brief + one notes section per need, in order. */
-export function buildPrompt({ spec, task, state, protocol }: BuildPromptInput): BuiltPrompt {
-  const specPrompt =
+export function buildPrompt(input: BuildPromptInput): BuiltPrompt {
+  const { spec, task, state, protocol } = input;
+  const taskPrompt =
     spec.taskPromptPath === null
       ? ''
       : readFileSync(spec.taskPromptPath, 'utf8').replaceAll('{TASK}', task.id).trim();
+  const specPrompt = [taskPrompt, projectsSection(input)]
+    .filter((part) => part.length > 0)
+    .join('\n\n');
   const brief = readFileSync(spec.briefPath(task.id), 'utf8').trim();
   const deps = task.needs
     .map((id) => dependencySection(id, state.tasks.get(id)?.lastCompleted ?? null))

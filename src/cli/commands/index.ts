@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
+import { isProjectMode } from '../../config/projects.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
-import { writeIndex } from '../../index/syncIndex.js';
+import { writeIndexes, type WrittenIndexFile } from '../../index/syncIndex.js';
 import type { CliDeps } from '../cliDeps.js';
 
 export function register(program: Command, deps: CliDeps): void {
@@ -10,16 +11,24 @@ export function register(program: Command, deps: CliDeps): void {
     .action(() => {
       const repoRoot = findRepoRoot(deps.cwd);
       const config = loadConfig(repoRoot);
-      const written = writeIndex(repoRoot, config);
-      if (written === null) {
-        deps.stdout(
-          `Nothing to index (${config.featuresDir}/ and ${config.adrDir}/ do not exist)\n`,
-        );
+      const written = writeIndexes(repoRoot, config);
+      if (written.length === 0) {
+        const sources = isProjectMode(config)
+          ? `no project has a feature map and ${config.adrDir}/ does not exist`
+          : `${config.featuresDir}/ and ${config.adrDir}/ do not exist`;
+        deps.stdout(`Nothing to index (${sources})\n`);
         return;
       }
-      const state = written.changed ? 'updated' : 'unchanged';
-      deps.stdout(
-        `${written.path}: ${String(written.features)} features, ${String(written.decisions)} decisions (${state})\n`,
-      );
+      for (const index of written) deps.stdout(`${describeWritten(index)}\n`);
     });
+}
+
+function describeWritten(index: WrittenIndexFile): string {
+  const state = index.changed ? 'updated' : 'unchanged';
+  const decisions = `${String(index.decisions)} decisions`;
+  const content =
+    index.scope.kind === 'overview'
+      ? `${String(index.scope.projects)} projects, ${decisions}`
+      : `${String(index.features)} features, ${decisions}`;
+  return `${index.path}: ${content} (${state})`;
 }

@@ -5,15 +5,42 @@ import { runShell, type ProcessRunner } from '../process/run.js';
 
 export type VerifyStep = Config['verify'][number];
 
+/** Projects a check is scoped to; null is every project (single-map mode, a spec without any). */
+export type ProjectScope = readonly string[] | null;
+
 /**
- * The per-task steps, plus `verifyFinal` when the tree is about to be the spec's result (its last
- * task, a merge) — the fast per-task steps may cover only what the change touches.
+ * MRD-7: which steps run. `task` scopes `verify`; `final` scopes `verifyFinal`, which is appended
+ * when the tree is about to be the spec's result (its last task, a merge) — the fast per-task
+ * steps may cover only what the change touches. `'skip'` leaves `verifyFinal` out.
  */
+export interface VerifyScope {
+  task: ProjectScope;
+  final: ProjectScope | 'skip';
+}
+
 export function verifySteps(
   config: Pick<Config, 'verify' | 'verifyFinal'>,
-  final: boolean,
+  scope: VerifyScope,
 ): VerifyStep[] {
-  return final ? [...config.verify, ...config.verifyFinal] : [...config.verify];
+  const steps = stepsFor(config.verify, scope.task);
+  return scope.final === 'skip' ? steps : [...steps, ...stepsFor(config.verifyFinal, scope.final)];
+}
+
+/** Every step of a spec's result (`verify` and `verifyFinal`) for the spec's projects. */
+export function finalVerifySteps(
+  config: Pick<Config, 'verify' | 'verifyFinal'>,
+  projects: ProjectScope,
+): VerifyStep[] {
+  return verifySteps(config, { task: projects, final: projects });
+}
+
+/** A step without projects always runs; one with projects only where they meet the scope. */
+function stepsFor(steps: readonly VerifyStep[], projects: ProjectScope): VerifyStep[] {
+  if (projects === null) return [...steps];
+  const wanted = new Set(projects);
+  return steps.filter(
+    (step) => step.projects === undefined || step.projects.some((name) => wanted.has(name)),
+  );
 }
 
 export interface VerifyStepResult {

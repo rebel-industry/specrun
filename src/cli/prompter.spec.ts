@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { createTerminalPrompter } from './prompter.js';
+import { createPrompter, createTerminalPrompter } from './prompter.js';
 
 describe('createTerminalPrompter', () => {
   it('refs the input again, so a question after the Ink dashboard keeps node alive', async () => {
@@ -30,5 +30,37 @@ describe('createTerminalPrompter', () => {
     input.write('\r');
     await expect(answer).resolves.toBe(false);
     prompter.close();
+  });
+});
+
+describe('Prompter.choose', () => {
+  const options = [
+    { key: '1', label: 'Workspace' },
+    { key: '2', label: 'Limits' },
+  ];
+
+  function scripted(answers: string[]): {
+    prompts: string[];
+    prompter: ReturnType<typeof createPrompter>;
+  } {
+    const prompts: string[] = [];
+    const queue = [...answers];
+    const prompter = createPrompter((prompt) => {
+      prompts.push(prompt);
+      return Promise.resolve(queue.shift() ?? '');
+    });
+    return { prompts, prompter };
+  }
+
+  it('takes the fallback on Enter and lists the options one per line', async () => {
+    const { prompts, prompter } = scripted(['']);
+    await expect(prompter.choose('Choice', options, '2')).resolves.toBe('2');
+    expect(prompts).toEqual(['  1) Workspace\n  2) Limits\nChoice [2]: ']);
+  });
+
+  it('asks again on an unknown key', async () => {
+    const { prompts, prompter } = scripted(['9', '1']);
+    await expect(prompter.choose('Choice', options, '2')).resolves.toBe('1');
+    expect(prompts).toHaveLength(2);
   });
 });

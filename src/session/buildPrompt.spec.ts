@@ -170,3 +170,51 @@ describe('loadProtocol', () => {
     expect(protocol.split('\n').length).toBeLessThanOrEqual(61);
   });
 });
+
+describe('buildPrompt projects section', () => {
+  const config = {
+    projects: [
+      { name: 'web', root: 'apps/web' },
+      { name: 'api', root: 'services/api' },
+    ],
+  };
+
+  function build(taskProjects: string[] | undefined, taskPrompt: string | null = 'Rules {TASK}') {
+    const base = loaded(taskPrompt);
+    const scoped = {
+      ...task('A-1'),
+      ...(taskProjects === undefined ? {} : { projects: taskProjects }),
+    };
+    mkdirSync(join(dir, 'apps/web/specrun/features'), { recursive: true });
+    writeFileSync(join(dir, 'apps/web/specrun/INDEX.md'), '# Index\n');
+    return buildPrompt({
+      spec: base,
+      task: scoped,
+      state: stateOf({}),
+      protocol: 'PROTO',
+      workspace: { config, repoRoot: dir },
+    });
+  }
+
+  it('lists only the projects of a scoped task', () => {
+    const { text, parts } = build(['web']);
+    expect(text).toContain(
+      '## Projects of this task\n\n- `web` (apps/web) — index apps/web/specrun/INDEX.md · feature map apps/web/specrun/features',
+    );
+    expect(text).not.toContain('`api`');
+    expect(parts.spec).toBe(
+      'Rules A-1\n\n## Projects of this task'.length +
+        text.split('## Projects of this task')[1]!.split('\n\n---')[0]!.length,
+    );
+  });
+
+  it('lists all projects for null and marks missing files', () => {
+    const { text } = build(undefined);
+    expect(text).toContain('- `api` (services/api) — index no index · feature map no feature map');
+    expect(text).toContain('`web`');
+  });
+
+  it('adds the section without a TASK_PROMPT.md', () => {
+    expect(build(['api'], null).text).toContain('## Projects of this task');
+  });
+});

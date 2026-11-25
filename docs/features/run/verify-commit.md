@@ -22,6 +22,9 @@ tests:
 specs:
   - 005-retry-blocked
   - 006-epics
+  - 007-monorepo-support
+adrs:
+  - monorepo-projects
 keywords:
   - verify
   - commit
@@ -29,6 +32,7 @@ keywords:
   - fix rounds
   - trailers
   - config change
+  - projects
 ---
 
 # Verify, fix and commit
@@ -52,6 +56,7 @@ so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24, S
 - A task that changes the project's specrun config is checked with the new config right away; on green the change gets its own commit, which is also applied to the branch the user has checked out, so the next run uses it too.
 - If the config change can't be applied to the user's checkout safely, the run says so and leaves the user's files alone.
 - When specrun runs a spec of its own repo, a config change is checked by the build on the spec branch, so a setting that spec introduces is accepted before that build is installed; such a setting reaches the user's checkout only with the merge.
+- In project mode a task's check steps are limited to the projects of the task; the final steps run for the spec's projects on the last task and on merges.
 
 ## Expectations
 
@@ -67,6 +72,7 @@ so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24, S
 ## Pitfalls
 
 - Restoring parked work needs a clean tree, and during a run the run log (events and PROGRESS.md) is always modified; commit the run log first.
+- A spec that fails to load counts as touching all projects when a merge check picks its steps.
 
 ## Out of scope
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ConfigSchema, DEFAULT_SIZES, SizeSchema } from './configSchema.js';
+import { formatIssues } from './loadConfig.js';
 
 const verify = [{ name: 'test', command: 'npm test' }];
 
@@ -26,6 +27,7 @@ describe('ConfigSchema', () => {
       commitTrailers: [],
       chimeOnFinish: false,
       chimeSilentBetween: { from: '00:00', to: '08:00' },
+      projects: [],
     });
   });
 
@@ -89,6 +91,92 @@ describe('ConfigSchema', () => {
   it('requires at least one verify step', () => {
     expect(ConfigSchema.safeParse({}).success).toBe(false);
     expect(ConfigSchema.safeParse({ verify: [] }).success).toBe(false);
+  });
+});
+
+describe('ConfigSchema projects', () => {
+  const billing = { name: 'billing-api', root: 'services/billing' };
+  const storefront = { name: 'storefront', root: 'apps/storefront' };
+
+  /** The `path: message` lines of a rejected config. */
+  function issues(config: Record<string, unknown>): string[] {
+    const parsed = ConfigSchema.safeParse({ verify, ...config });
+    if (parsed.success) throw new Error('expected the config to be rejected');
+    return formatIssues(parsed.error);
+  }
+
+  it('accepts projects with nested roots and step projects naming them', () => {
+    const config = ConfigSchema.parse({
+      verify: [{ name: 'test', command: 'npm test', projects: ['billing-api'] }],
+      verifyFinal: [{ name: 'e2e', command: 'npm run e2e', projects: ['billing-invoices'] }],
+      projects: [billing, { name: 'billing-invoices', root: 'services/billing/invoices' }],
+    });
+    expect(config.projects).toHaveLength(2);
+    expect(config.verify[0]?.projects).toEqual(['billing-api']);
+  });
+
+  it('rejects a name that is not kebab-case', () => {
+    expect(issues({ projects: [{ name: 'Billing_API', root: 'services/billing' }] })).toEqual([
+      'projects.0.name: expected a kebab-case name',
+    ]);
+  });
+
+  it('rejects a duplicate name', () => {
+    expect(issues({ projects: [billing, { ...storefront, name: 'billing-api' }] })).toEqual([
+      'projects.1.name: duplicate name billing-api',
+    ]);
+  });
+
+  it('rejects a featuresDir that resolves to another project one', () => {
+    expect(
+      issues({
+        projects: [billing, { ...storefront, featuresDir: 'services/billing/specrun/features/' }],
+      }),
+    ).toEqual(['projects.1.featuresDir: duplicate featuresDir services/billing/specrun/features']);
+  });
+
+  it('rejects a duplicate indexFile', () => {
+    expect(
+      issues({
+        projects: [
+          { ...billing, indexFile: 'docs/INDEX.md' },
+          { ...storefront, indexFile: './docs/INDEX.md' },
+        ],
+      }),
+    ).toEqual(['projects.1.indexFile: duplicate indexFile docs/INDEX.md']);
+  });
+
+  it('rejects a project indexFile equal to the root indexFile', () => {
+    expect(issues({ projects: [{ ...billing, indexFile: 'specrun/INDEX.md' }] })).toEqual([
+      'projects.0.indexFile: specrun/INDEX.md is the root indexFile',
+    ]);
+  });
+
+  it('rejects a step naming an unknown project', () => {
+    expect(
+      issues({
+        projects: [billing],
+        verifyFinal: [{ name: 'e2e', command: 'npm run e2e', projects: ['checkout'] }],
+      }),
+    ).toEqual(['verifyFinal.0.projects.0: unknown project checkout']);
+  });
+
+  it('rejects step projects in single-map mode', () => {
+    expect(
+      issues({ verify: [{ name: 'test', command: 'npm test', projects: ['billing-api'] }] }),
+    ).toEqual(['verify.0.projects: no projects are configured']);
+  });
+
+  it('rejects empty step projects and unknown project keys', () => {
+    expect(
+      ConfigSchema.safeParse({
+        verify: [{ name: 'test', command: 'npm test', projects: [] }],
+        projects: [billing],
+      }).success,
+    ).toBe(false);
+    expect(
+      ConfigSchema.safeParse({ verify, projects: [{ ...billing, owner: 'payments' }] }).success,
+    ).toBe(false);
   });
 });
 
