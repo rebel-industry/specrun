@@ -51,6 +51,10 @@ so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24, S
 - An invalid config written by the agent is handed back to it like a failed check, never adopted.
 - A config change that removes a check step shows up for review as a deviation.
 
+## Pitfalls
+
+- Restoring parked work needs a clean tree, and during a run the run log (events and PROGRESS.md) is always modified; commit the run log first.
+
 ## Out of scope
 
 - Pushing or merging; that is `specs/lifecycle`.

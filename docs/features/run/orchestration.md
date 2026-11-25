@@ -65,6 +65,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 ## Pitfalls
 
 - A session that reaches the turn limit blocks the task; the limit applies per session, not per task.
+- Blocked tasks don't keep their phase open; the run ends only when no task can be re-verified or retried either.
 
 ## Out of scope
 

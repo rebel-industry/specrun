@@ -58,3 +58,23 @@ tasks:
     needs: all
     size: S
     features: [run/orchestration, run/verify-commit, specs/format]
+  # Fixes decided in the deviation review of 2026-11-25.
+  - id: RB-9
+    phase: 1
+    title: Resume the task's session after a restore and record session ids early
+    needs: [RB-4]
+    model: strong
+    size: M
+    features: [run/orchestration, insights/run-log]
+  - id: RB-10
+    phase: 1
+    title: Keep every verify log — continued rounds, tree hash, cleanup on archive
+    needs: [RB-4]
+    size: S
+    features: [run/verify-commit, specs/lifecycle]
+  - id: RB-11
+    phase: 1
+    title: Retry prompt without parked work, transient counter reset
+    needs: [RB-4, RB-5]
+    size: S
+    features: [run/orchestration]
