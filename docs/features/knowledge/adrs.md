@@ -13,6 +13,9 @@ tests:
   - src/adr/proposedAdrs.spec.ts
 specs:
   - 006-epics
+  - 007-monorepo-support
+adrs:
+  - monorepo-projects
 keywords:
   - ADR
   - decision record
@@ -20,6 +23,7 @@ keywords:
   - proposed
   - superseded
   - close refusal
+  - projects
 ---
 
 # Architecture decision records
@@ -37,6 +41,7 @@ contradict them unknowingly. The format lives in the adr skill.
 - A user can check ADRs: file format, sections, ids, supersession links and status rules.
 - Closing or unshelving a spec is refused while it still has proposed ADRs, unless forced, which warns.
 - A feature doc can list the ADRs that shape it.
+- In project mode an ADR can name the projects it applies to; an ADR without projects is global and listed in the root index.
 
 ## Expectations
 

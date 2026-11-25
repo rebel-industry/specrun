@@ -8,13 +8,19 @@ code:
   - src/spec/
   - src/cli/commands/status.ts
   - src/cli/commands/set.ts
+  - src/spec/specProjects.ts
+  - src/features/featureRef.ts
 tests:
   - src/spec/loadSpec.spec.ts
   - src/spec/taskOrder.spec.ts
   - src/cli/commands/status.spec.ts
   - src/cli/commands/set.spec.ts
+  - src/spec/specProjects.spec.ts
 specs:
   - 005-retry-blocked
+  - 007-monorepo-support
+adrs:
+  - monorepo-projects
 keywords:
   - tasks.yaml
   - spec format
@@ -22,6 +28,8 @@ keywords:
   - status
   - phases
   - needs
+  - projects
+  - monorepo
 ---
 
 # Spec format and status
@@ -42,6 +50,8 @@ correct where it stands. Design: [SRD-5, SRD-20](../../v1/README.md).
 - A user can override a task's status by hand, with a required reason that is recorded.
 - A user can see why a task is blocked, whether parked work exists and what the next run will do with it.
 - A manual override that would drop parked work is refused unless the user explicitly chooses to discard it, which starts the task over.
+- A spec and its tasks can name the `projects` they touch; a task's projects must be inside the spec's, and task features may be qualified with a project.
+- Status shows the projects of each spec in project mode, and warns about a spec that names none.
 
 ## Expectations
 
@@ -49,6 +59,10 @@ correct where it stands. Design: [SRD-5, SRD-20](../../v1/README.md).
 - A task's status comes from the run log; a manual override is an event in it, not an edit.
 - Task ids are unique and match the required pattern; dependency cycles are an error.
 - Briefs are self-contained; a missing brief fails validation.
+
+## Pitfalls
+
+- Unqualified or unknown-prefix features don't narrow a task's projects.
 
 ## Out of scope
 
