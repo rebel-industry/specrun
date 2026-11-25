@@ -5,7 +5,7 @@ import type { Config } from '../config/configSchema.js';
 import type { Git } from '../git/git.js';
 import { mergeConflictPrompt } from '../session/followUps.js';
 import type { AgentSession } from '../session/agentSession.js';
-import { verifySteps } from '../verify/verify.js';
+import { finalVerifySteps } from '../verify/verify.js';
 
 export interface ConflictedMerge {
   /** The working tree with the merge in progress. */
@@ -15,6 +15,8 @@ export interface ConflictedMerge {
   /** Branch it is merged into. */
   branch: string;
   conflicts: readonly string[];
+  /** MRD-7: the projects of the specs merged; their checks go into the prompt. Null: every one. */
+  projects: readonly string[] | null;
 }
 
 export interface ResolveMergeDeps {
@@ -40,7 +42,7 @@ export async function resolveMerge(
   deps: ResolveMergeDeps,
 ): Promise<ResolveMergeResult> {
   const { config, git } = deps;
-  const checks = verifySteps(config, true).map((step) => step.command);
+  const checks = finalVerifySteps(config, merge.projects).map((step) => step.command);
   const result = await deps.session.run(
     {
       prompt: mergeConflictPrompt(merge.base, merge.branch, merge.conflicts, checks),

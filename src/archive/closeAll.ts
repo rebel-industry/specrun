@@ -8,6 +8,7 @@ import { createGit } from '../git/git.js';
 import { ranShared, SHARED_BRANCH, SHARED_ID, sharedWorktreePath } from '../git/workspace.js';
 import { lockFile, readLockPid } from '../runner/lock.js';
 import { listSpecs, loadSpec } from '../spec/loadSpec.js';
+import { projectsOfSpecs } from '../spec/specProjects.js';
 import { archiveSpec, type ArchiveResult } from './archiveSpec.js';
 import { mergeInto, type CloseDeps, type MergeResult } from './closeSpec.js';
 
@@ -89,7 +90,11 @@ export async function closeAll(options: CloseAllOptions, deps: CloseDeps): Promi
     ]);
   }
 
-  const merged = await mergeInto(SHARED_BRANCH, options.into, 'specrun close --all', 'all', deps);
+  const merged = await mergeInto(
+    { branch: SHARED_BRANCH, into: options.into, again: 'specrun close --all', logName: 'all' },
+    projectsOfSpecs(root, config, members),
+    deps,
+  );
 
   const archived: CloseAllResult['archived'] = [];
   for (const spec of members) {

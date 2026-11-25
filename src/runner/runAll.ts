@@ -15,7 +15,8 @@ import {
 import { resolveIndexConflict } from '../index/resolveIndexConflict.js';
 import type { ProcessRunner } from '../process/run.js';
 import { listSpecs, loadSpec, SPEC_FILE, specDir, type LoadedSpec } from '../spec/loadSpec.js';
-import { runVerify, verifySteps } from '../verify/verify.js';
+import { projectsOfSpecs } from '../spec/specProjects.js';
+import { finalVerifySteps, runVerify } from '../verify/verify.js';
 import { acquireLock, isProcessAlive, lockFile, type Lock } from './lock.js';
 import { resolveMerge } from './resolveMerge.js';
 import type { RunReporter } from './reporter.js';
@@ -115,6 +116,7 @@ async function mergeBase(
   workspace: string,
   baseSha: string,
   base: string,
+  names: readonly string[],
   deps: Pick<
     RunSpecDeps,
     'repoRoot' | 'config' | 'run' | 'reporter' | 'session' | 'accounts' | 'signal'
@@ -146,7 +148,13 @@ async function mergeBase(
   if (left.length > 0) {
     deps.reporter.log('warn', `conflicts in ${left.join(', ')} — a session resolves them`);
     const resolved = await resolveMerge(
-      { cwd: workspace, base, branch: SHARED_BRANCH, conflicts: left },
+      {
+        cwd: workspace,
+        base,
+        branch: SHARED_BRANCH,
+        conflicts: left,
+        projects: projectsOfSpecs(workspace, deps.config, names),
+      },
       { ...deps, account: deps.accounts[0], git },
     );
     if (!resolved.ok) {
@@ -160,7 +168,8 @@ async function mergeBase(
   // A fast-forward lands on a tree the base already had; only a real merge is new.
   if (!fastForward) {
     const verify = await runVerify({
-      steps: verifySteps(deps.config, true),
+      // MRD-7: the union of the run's specs, read from the merged tree.
+      steps: finalVerifySteps(deps.config, projectsOfSpecs(workspace, deps.config, names)),
       cwd: workspace,
       logFile: join(deps.repoRoot, '.specrun', 'logs', 'all', 'merge-verify.log'),
       run: deps.run,
@@ -230,7 +239,7 @@ export async function runAll(options: RunAllOptions, deps: RunAllDeps): Promise<
     const { path: shared } = config.worktree
       ? await ensureWorktree({ ...workspace, setup: config.setup, copyFiles: config.worktreeFiles })
       : await ensureCheckout(workspace);
-    const merged = await mergeBase(shared, baseSha, options.base, deps);
+    const merged = await mergeBase(shared, baseSha, options.base, names, deps);
 
     const missing = names.filter(
       (name) => !existsSync(join(specDir(shared, config, name), SPEC_FILE)),

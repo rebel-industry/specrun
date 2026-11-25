@@ -10,9 +10,11 @@ import { PROTECTED_BRANCHES, worktreePath } from '../git/worktree.js';
 import { resolveIndexConflict } from '../index/resolveIndexConflict.js';
 import { lockFile, readLockPid } from '../runner/lock.js';
 import { loadSpec } from '../spec/loadSpec.js';
+import { specProjects } from '../spec/specProjects.js';
 import {
   runVerify,
-  verifySteps,
+  finalVerifySteps,
+  type ProjectScope,
   type VerifyResult,
   type VerifyStepResult,
 } from '../verify/verify.js';
@@ -45,6 +47,8 @@ export interface MergeConflict {
   cwd: string;
   /** The command that resumes the close after a fix by hand. */
   again: string;
+  /** MRD-7: the projects of the merged spec(s); null for every project. */
+  projects: readonly string[] | null;
 }
 
 export type CloseStep =
@@ -149,7 +153,11 @@ export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise
     ]);
   }
 
-  const merged = await mergeInto(branch, options.into, `specrun close ${name}`, name, deps);
+  const merged = await mergeInto(
+    { branch, into: options.into, again: `specrun close ${name}`, logName: name },
+    specProjects(loaded.spec),
+    deps,
+  );
 
   deps.onProgress?.({ step: 'archive', spec: name });
   const archive = await archiveSpec({ spec: name, force: options.force }, deps);
@@ -162,17 +170,25 @@ export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise
   return { ...merged, archive, deletedBranch, proposedAdrs };
 }
 
+export interface MergeTarget {
+  branch: string;
+  /** Branch to merge into; default the main checkout's current one. */
+  into: string | undefined;
+  /** The command that resumes after a fix. */
+  again: string;
+  logName: string;
+}
+
 /**
  * Merges `branch` into the target (`into`, else the main checkout's branch) and verifies a real
- * merge; red keeps the merge and throws. `again` is the command that resumes after a fix.
+ * merge with the checks of `projects` (MRD-7); red keeps the merge and throws.
  */
 export async function mergeInto(
-  branch: string,
-  intoOption: string | undefined,
-  again: string,
-  logName: string,
+  target: MergeTarget,
+  projects: ProjectScope,
   deps: CloseDeps,
 ): Promise<MergeResult> {
+  const { branch, into: intoOption, again, logName } = target;
   const { repoRoot, config } = deps;
   const git = createGit(repoRoot, deps.run);
   const current = await git.currentBranch();
@@ -211,7 +227,7 @@ export async function mergeInto(
         ]);
       }
       if (left.length > 0 && deps.resolveConflicts !== undefined) {
-        const conflict = { branch, into, conflicts: left, cwd: repoRoot, again };
+        const conflict = { branch, into, conflicts: left, cwd: repoRoot, again, projects };
         deps.onProgress?.({ step: 'resolve', branch, into, conflicts: left });
         await resolveMerge(conflict, deps.resolveConflicts, deps);
         resolved = left;
@@ -221,7 +237,7 @@ export async function mergeInto(
 
     // Only a real merge makes a tree no task verified.
     if (!fastForward) {
-      const steps = verifySteps(config, true);
+      const steps = finalVerifySteps(config, projects);
       deps.onProgress?.({ step: 'verify', steps: steps.map((step) => step.name) });
       verify = await runVerify({
         steps,

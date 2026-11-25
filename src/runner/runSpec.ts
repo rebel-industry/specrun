@@ -60,7 +60,8 @@ import {
 import { writeIndex } from '../index/syncIndex.js';
 import { loadSpec, specDir } from '../spec/loadSpec.js';
 import type { SpecTask } from '../spec/specSchema.js';
-import { runVerify, verifySteps, type VerifyResult } from '../verify/verify.js';
+import { specProjects, taskProjects } from '../spec/specProjects.js';
+import { finalVerifySteps, runVerify, verifySteps, type VerifyResult } from '../verify/verify.js';
 import {
   configDeviation,
   invalidConfigResult,
@@ -677,7 +678,11 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
             : null;
         const steps = [
           ...(setup === null ? [] : [{ name: 'setup', command: setup }]),
-          ...verifySteps(config, isLastOpenTask(spec, currentState(), task.id)),
+          // MRD-7: the task's projects for its steps, the spec's for the checks of its result.
+          ...verifySteps(config, {
+            task: taskProjects(spec, task, config),
+            final: isLastOpenTask(spec, currentState(), task.id) ? specProjects(spec) : 'skip',
+          }),
         ];
         reporter.phase({
           kind: 'verify',
@@ -847,7 +852,9 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
               segment: thisSegment,
               reason,
               briefPath: loaded.briefPath(task.id),
-              verifyCommands: verifySteps(config, true).map((step) => step.command),
+              verifyCommands: finalVerifySteps(config, specProjects(spec)).map(
+                (step) => step.command,
+              ),
             });
           } catch (error) {
             reporter.log('warn', `analytics for ${task.id} failed: ${errorMessage(error)}`);

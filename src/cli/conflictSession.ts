@@ -3,7 +3,7 @@ import type { MergeConflict } from '../archive/closeSpec.js';
 import type { Config } from '../config/configSchema.js';
 import { SpecrunError } from '../errors.js';
 import type { InteractiveRunner } from '../process/run.js';
-import { verifySteps } from '../verify/verify.js';
+import { finalVerifySteps } from '../verify/verify.js';
 import { accountForSession } from './accountsFor.js';
 import type { CliDeps } from './cliDeps.js';
 
@@ -19,7 +19,7 @@ export function conflictResolver(
 ): (conflict: MergeConflict) => Promise<void> {
   return async (conflict) => {
     const account = await accountForSession(repoRoot, config, undefined, deps);
-    const checks = verifySteps(config, true).map((step) => step.command);
+    const checks = finalVerifySteps(config, conflict.projects).map((step) => step.command);
     const result = await launch('claude', [conflictPrompt({ conflict, checks })], {
       cwd: conflict.cwd,
       env: account.env ?? deps.env,

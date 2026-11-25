@@ -141,6 +141,37 @@ describe('closeSpec', () => {
     expect(result.verify?.steps.map((s) => s.name)).toEqual(['ok', 'all']);
   });
 
+  it("runs only the steps of the spec's projects and the global ones after a merge", async () => {
+    const specFile = join(worktree, 'specrun', 'specs', 'demo', 'tasks.yaml');
+    writeFileSync(specFile, `projects: [storefront]\n${readFileSync(specFile, 'utf8')}`);
+    finishTasks(worktree);
+    writeFileSync(join(repo, 'other.txt'), 'meanwhile\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'meanwhile');
+
+    const config = ConfigSchema.parse({
+      projects: [
+        { name: 'storefront', root: 'apps/storefront' },
+        { name: 'backoffice', root: 'apps/backoffice' },
+      ],
+      verify: [
+        { name: 'storefront-lint', command: 'true', projects: ['storefront'] },
+        { name: 'typecheck', command: 'true' },
+        { name: 'backoffice-lint', command: 'exit 1', projects: ['backoffice'] },
+      ],
+      verifyFinal: [
+        { name: 'backoffice-e2e', command: 'exit 1', projects: ['backoffice'] },
+        { name: 'storefront-e2e', command: 'true', projects: ['storefront'] },
+      ],
+    });
+    const { result } = await close({}, config);
+    expect(result.verify?.steps.map((s) => s.name)).toEqual([
+      'storefront-lint',
+      'typecheck',
+      'storefront-e2e',
+    ]);
+  });
+
   it('keeps the merge but does not archive when verify is red', async () => {
     finishTasks(worktree);
     writeFileSync(join(repo, 'other.txt'), 'meanwhile\n');
@@ -234,6 +265,7 @@ describe('closeSpec', () => {
           conflicts: ['shared.txt'],
           cwd: repo,
           again: 'specrun close demo',
+          projects: null,
         },
       ]);
       expect(result).toMatchObject({ merge: 'merge-commit', resolved: ['shared.txt'] });
