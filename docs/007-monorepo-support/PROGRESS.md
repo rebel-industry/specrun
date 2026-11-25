@@ -2,23 +2,30 @@
 
 # Monorepo support: projects, per-project feature maps and indexes — Progress
 
-| Phase | Task | Title                                        | Size | Model   | Status      | Sessions | Turns | Peak ctx | Cost  | Commit | Summary |
-| ----- | ---- | -------------------------------------------- | ---- | ------- | ----------- | -------- | ----- | -------- | ----- | ------ | ------- |
-| 1     | MR-1 | Projects in the config                       | M    | strong  | interrupted | 1        | 0     | 0k       | $0.00 | —      |         |
-| 1     | MR-2 | Projects of specs and tasks                  | M    | strong  | todo        | —        | —     | —        | —     | —      |         |
-| 1     | MR-3 | Verify steps scoped to projects              | M    | strong  | todo        | —        | —     | —        | —     | —      |         |
-| 1     | MR-4 | Feature map per project and qualified ids    | L    | strong  | todo        | —        | —     | —        | —     | —      |         |
-| 1     | MR-5 | ADR projects and per-project indexes         | L    | strong  | todo        | —        | —     | —        | —     | —      |         |
-| 1     | MR-6 | Projects in status, stats and deviations     | M    | default | todo        | —        | —     | —        | —     | —      |         |
-| 1     | MR-7 | Projects in the task prompt and plan context | S    | default | todo        | —        | —     | —        | —     | —      |         |
-| 1     | MR-8 | Plugin skills for project mode               | M    | default | todo        | —        | —     | —        | —     | —      |         |
-| 1     | MR-9 | Update the feature map and write the ADR     | S    | default | todo        | —        | —     | —        | —     | —      |         |
+| Phase | Task  | Title                                        | Size | Model   | Status | Sessions | Turns | Peak ctx | Cost  | Commit | Summary                                                                                                                                                                                                                                 |
+| ----- | ----- | -------------------------------------------- | ---- | ------- | ------ | -------- | ----- | -------- | ----- | ------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | MR-1  | Projects in the config                       | M    | strong  | done   | 2        | 18    | 38k      | $0.59 | —      | Added optional `projects` to the config and optional `projects` to verify steps, with checks that report the offending key, plus the single project resolver (`src/config/projects.ts`). A config without `projects` behaves as before. |
+| 1     | MR-2  | Projects of specs and tasks                  | M    | strong  | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
+| 1     | MR-3  | Verify steps scoped to projects              | M    | strong  | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
+| 1     | MR-4  | Feature map per project and qualified ids    | L    | strong  | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
+| 1     | MR-5  | ADR projects and per-project indexes         | L    | strong  | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
+| 1     | MR-6  | Projects in status, stats and deviations     | M    | default | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
+| 1     | MR-7  | Projects in the task prompt and plan context | S    | default | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
+| 1     | MR-8  | Init: section menu, re-run and choice prompt | M    | default | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
+| 1     | MR-9  | Init: verify step editor                     | M    | default | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
+| 1     | MR-10 | Init: feature map and glossary switches      | M    | default | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
+| 1     | MR-11 | Init: projects section                       | L    | default | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
+| 1     | MR-12 | Plugin skills for project mode               | M    | default | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
+| 1     | MR-13 | Update the feature map and write the ADR     | S    | default | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                                         |
 
 ## Deviations
 
-None.
+- **MR-1** [scope] Changed ExistingSchema in src/cli/configWizard.ts so verify steps are z.looseObject instead of z.object. — `init --yes --force` rewrites `verify` from the parsed existing steps, and z.object stripped the new step `projects` key. Without this, init would silently drop step projects, which goes against MRD-16's 'keeps existing keys'.
+- **MR-1** [scope] Updated the existing 'fills every default for a minimal config' assertion in configSchema.spec.ts to include `projects: []`. — The brief names this as the expected change: 'exactly the same object as before plus projects: []'.
+- **MR-1** [ambiguity] ResolvedProject.summary is `string | null` when the summary isn't set. — The brief lists `summary` as a field of the resolved project but doesn't give its empty value. The repo uses null for unset values (setup, chimeSilentBetween).
+  - Q: What should ResolvedProject.summary be when the config omits it? → null (over undefined (optional field) · empty string)
 
 ## Totals
 
-- Tasks: 9 (0 done · 0 blocked · 1 interrupted · 8 todo)
-- Sessions: 1 · Turns: 0 · Cost: $0.00 · Time: 0m
+- Tasks: 13 (1 done · 0 blocked · 0 interrupted · 12 todo)
+- Sessions: 2 · Turns: 18 · Cost: $0.59 · Time: 2m

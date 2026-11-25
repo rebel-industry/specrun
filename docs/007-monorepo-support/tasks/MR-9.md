@@ -1,62 +1,63 @@
-# MR-9 — Update the feature map and write the ADR
+# MR-9 — Init: verify step editor
 
-Phase 1 · Needs: all · Implements: MRD-15 (docs part), MRD-16 (ADR part)
+Phase 1 · Needs: MR-8 · Implements: MRD-19
 
-Bring the living docs in line with what this spec built, so the next planning session finds
-current docs, and record the cross-spec decision as a proposed ADR. Standards: the
-**feature-map** and **adr** skills.
+Verify steps become editable in `specrun init` as a list: add, edit, remove, move, per-task or
+final, with projects in project mode. It replaces today's "keep all steps or replace them with
+one command" question, in the first-run walk and in the re-run menu's Verify section.
 
 ## Decisions
 
-- Update the docs from the tasks' notes and deviations in the prompt plus `git log --stat`
-  (read-only git only; never run git commands that change state).
-- Feature map: add `007-monorepo-support` to `specs:` of every touched feature doc. A new feature
-  gets a doc (status `draft`), an index row in the map README and a node in the diagram. Obey the
-  detail rule of the feature-map skill. Only a human sets `verified`; keep the status you found.
-  Project mode is a mode of existing features (config, feature map, index, ADRs, verify, status,
-  stats, authoring), not a new feature, unless the detail rule says otherwise.
-- **MRD-16 (ADR part)** — Write `docs/adr/monorepo-projects.md` (the folder doesn't exist yet;
-  `adrDir` is `docs/adr`) as `status: proposed`, `specs: [007-monorepo-support]`, from the adr
-  template. Title: "A monorepo declares projects with their own feature maps and indexes; specs
-  stay central and name their projects". Decision content:
-  - **MRD-1** — projects `{ name, root, summary?, featuresDir?, indexFile? }`, defaults
-    `<root>/specrun/features` and `<root>/specrun/INDEX.md`; no `projects` = single-map mode.
-  - **MRD-3** — qualified ids `<project>:<area>/<name>` for task features and cross-project
-    `depends_on` (API touch points); maps stay separate.
-  - **MRD-4** — one `specsDir` and number series; `tasks.yaml` names `projects` (spec and task).
-  - **MRD-8** — one index per project imported by the project's `CLAUDE.md`; the root index lists
-    projects and global ADRs.
+- **MRD-19** — Lists `verify` (heading `Verify steps (per task)`) and `verifyFinal`
+  (`Final steps`) numbered across both, each line `<n>) <name>  <command>  [<projects>]`
+  (projects only in project mode). The actions are `a) Add  e) Edit  r) Remove  m) Move  b) Back`
+  (default `b`). Add and Edit ask `Step name`, `Command`,
+  `Projects (comma-separated, - for none)` (project mode only; names validated, asks again on an
+  unknown one) and `Run after each task or only at the end? (task/final) [task]`; Edit prefills.
+  Remove confirms `Remove step "<name>"? [y/N]`. Move asks `New position` within the step's
+  list. At least one per-task step must remain; Back with none asks to add one. Replaces today's
+  keep-all-or-one-command question (`askCheck`).
+- **MRD-17 (part)** — The first run ends with `Run the check now?` (today's loop). It runs the
+  per-task steps as today.
+- **MRD-18** — use `choose` for the action prompt (letters as keys).
 
-  Options considered: one map with areas per project (index and diagram grow with every app,
-  every session carries all of it); spec folders per project (global numbering across folders,
-  cross-project specs have no home, specs move when they grow). Add the ADR id to `adrs:` of the
-  touched feature docs, then run `specrun index`.
-
-- `docs/features/setup/config.md` Capabilities: add projects and step `projects`. Pitfalls: the
-  root feature map is ignored in project mode.
+```
+Verify steps (per task)
+  1) typecheck  cd tools/bro && pnpm verify:typecheck   [bro]
+  2) features   specrun check
+  3) engine-test cd game/combat-engine && dotnet test … [engine]
+Final steps
+  4) test-all   cd tools/bro && pnpm verify:test:all    [bro]
+  a) Add  e) Edit  r) Remove  m) Move  b) Back
+Choice [b]:
+```
 
 ## Read first
 
-- `docs/features/README.md` — index and diagram
-- `docs/features/setup/config.md`, `docs/features/knowledge/feature-map.md`,
-  `docs/features/knowledge/index.md`, `docs/features/knowledge/adrs.md`,
-  `docs/features/run/verify-commit.md`, `docs/features/specs/format.md`,
-  `docs/features/insights/stats.md`, `docs/features/specs/lifecycle.md`,
-  `docs/features/run/orchestration.md`, `docs/features/specs/authoring.md` — touched docs
-- `plugin/skills/feature-map/SKILL.md` — format, detail rule, update steps
-- `plugin/skills/adr/SKILL.md` + `plugin/skills/adr/templates/adr.md` — ADR format
+- `src/cli/configWizard.ts` — `askCheck`, the check loop at the end of `askConfig` (or where
+  MR-8 moved them; see its notes).
+- `src/cli/wizard/` (from MR-8) — section module pattern and `WizardAnswers`.
+- `src/config/configSchema.ts` — `VerifyStepSchema` with `projects` (MR-1).
+- `src/config/projects.ts` (from MR-1) — `isProjectMode`, project names.
+- `src/cli/commands/init.spec.ts` — `initInteractive` harness.
 
 ## Changes
 
-- Update the touched feature docs: capabilities, expectations, `code` / `tests` for new files
-  (`src/config/projects.ts`, `src/spec/specProjects.ts`, `src/features/featureRef.ts` and their
-  tests, or the names the tasks reported), `## Pitfalls` from deviations, `keywords` (e.g.
-  `projects`, `monorepo`, `qualified id`).
-- Write the ADR; run `specrun index` so `docs/INDEX.md` lists it.
+- New section module for the verify editor in `src/cli/wizard/`, used by both the first-run
+  walk and the menu. Export the single-step questions (name, command, projects, task/final) as
+  their own function: MR-11 reuses them for per-project steps with the project prefilled.
+- On first run the editor starts from the detected check (`defaultAnswers`), as today's
+  question did.
+- Remove `askCheck` and its callers. The "Change the check command?" branch of the check loop
+  now opens the editor.
+- The menu's Verify summary: `<n> steps, <m> final`.
 
 ## Done when
 
-- `specrun check` is green.
-- Every touched feature lists `007-monorepo-support` under `specs:` and `monorepo-projects` under
-  `adrs:` where the decision shapes it.
-- `docs/adr/monorepo-projects.md` exists with `status: proposed` and is in `docs/INDEX.md`.
+- `init.spec.ts` (or a section spec): add, edit, remove (with confirm), move, switch a step
+  between per-task and final, and projects in project mode (unknown name re-asked). Removing the
+  last per-task step makes Back ask for one. A re-run that edits one step keeps the others
+  byte-equal.
+- First run with detected scripts still writes the same single `check` step when the user only
+  presses Enter (existing case; its scripted answers may change, its config assertion not).
+- `npm run check` green.

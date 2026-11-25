@@ -88,6 +88,17 @@ describe('specrun init --yes', () => {
     // An existing config without the key keeps its specs where the schema default puts them.
     expect(config()).toMatchObject({ custom: true, specsDir: 'specrun/specs', worktree: true });
   });
+
+  it('keeps existing projects and step projects without asking about them', async () => {
+    const projects = [
+      { name: 'billing-api', root: 'services/billing', summary: 'Invoices and payments' },
+      { name: 'storefront', root: 'apps/storefront' },
+    ];
+    const verify = [{ name: 'check', command: 'npm run check', projects: ['billing-api'] }];
+    writeFileSync(join(dir, 'specrun.config.json'), JSON.stringify({ verify, projects }));
+    await init('--yes', '--force');
+    expect(config()).toMatchObject({ verify, projects });
+  });
 });
 
 describe('specrun init in a terminal', () => {

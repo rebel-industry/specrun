@@ -5,7 +5,7 @@
 # size: S · M · L — the expected turns and cost (config `sizes`).
 # Strong tasks: MR-1/MR-2 change the config and spec data model; MR-3 changes verify selection
 # for every caller; MR-4/MR-5 refactor the feature map, check and index shared by runner, merge
-# and CLI.
+# and CLI. The init tasks are default: interactive flow over existing schemas.
 
 title: 'Monorepo support: projects, per-project feature maps and indexes'
 tasks:
@@ -58,11 +58,35 @@ tasks:
     features: [run/orchestration, specs/authoring]
   - id: MR-8
     phase: 1
+    title: 'Init: section menu, re-run and choice prompt'
+    needs: [MR-1]
+    size: M
+    features: [setup/config]
+  - id: MR-9
+    phase: 1
+    title: 'Init: verify step editor'
+    needs: [MR-8]
+    size: M
+    features: [setup/config]
+  - id: MR-10
+    phase: 1
+    title: 'Init: feature map and glossary switches'
+    needs: [MR-5, MR-8]
+    size: M
+    features: [setup/config, knowledge/feature-map]
+  - id: MR-11
+    phase: 1
+    title: 'Init: projects section'
+    needs: [MR-9, MR-10]
+    size: L
+    features: [setup/config]
+  - id: MR-12
+    phase: 1
     title: Plugin skills for project mode
-    needs: [MR-3, MR-5, MR-6, MR-7]
+    needs: [MR-3, MR-5, MR-6, MR-7, MR-11]
     size: M
     features: [specs/authoring, knowledge/feature-map, knowledge/adrs]
-  - id: MR-9
+  - id: MR-13
     phase: 1
     title: Update the feature map and write the ADR
     needs: all

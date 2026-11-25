@@ -46,7 +46,7 @@ const ExistingSchema = z.looseObject({
   worktreeFiles: z.array(z.string()).optional().catch(undefined),
   setup: z.string().nullable().optional().catch(undefined),
   verify: z
-    .array(z.object({ name: z.string(), command: z.string() }))
+    .array(z.looseObject({ name: z.string(), command: z.string() }))
     .optional()
     .catch(undefined),
   limits: z
