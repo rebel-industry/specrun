@@ -8,6 +8,7 @@ Claude Code skills for authoring the specs that `specrun run <spec>` implements 
 | `write-spec`  | Write `<specsDir>/<spec>/` — `tasks.yaml`, README, `TASK_PROMPT.md`, one brief a task |
 | `plan`        | Run the whole planning sequence in one session (started by `specrun plan`)            |
 | `feature-map` | Create and update the feature docs and overview graph in `featuresDir`                |
+| `adr`         | Write, accept and supersede ADRs — decisions reaching beyond one spec                 |
 | `glossary`    | Create and update `GLOSSARY.md`, the project's domain language (English + Czech)      |
 | `feedback`    | Turn `specrun stats` / `deviations` / `analyze` data into reviewed edit proposals     |
 

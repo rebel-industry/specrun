@@ -15,6 +15,8 @@ and/or the glossary (the `glossary` file of specrun.config.json). Title the task
 - Feature map: add this spec to `specs:` of every touched feature doc. A new feature gets a doc
   (status `draft`), an index row in the map README and a node in the diagram. Obey the detail rule
   of the feature-map skill. Only a human sets `verified`; keep the status you found.
+- ADRs: add this spec's ADR ids to `adrs:` of every touched feature doc and keep its `keywords`
+  current (**adr** skill).
 - Glossary: apply exactly these term changes, agreed in <PD>-n — add only terms listed here:
   - <Term> — <definition> · Czech: <words> · Avoid: <words>
   - <Old term> → <New term> (rename; old word goes under Avoid)
@@ -34,8 +36,8 @@ and/or the glossary (the `glossary` file of specrun.config.json). Title the task
 
 ## Done when
 
-- `specrun features check` is green.
-- Every touched feature lists this spec under `specs:`.
+- `specrun check` is green.
+- Every touched feature lists this spec under `specs:` and the spec's ADRs under `adrs:`.
 - Every term change above is in the glossary; no other entry changed. A term the code ended up
   naming differently is reported as a deviation, not added as a second term.
 

@@ -34,6 +34,8 @@ user agreed to.
 - If design questions are still open, resolve them first with the `refine` skill
   (`AskUserQuestion`). Only trivial conventional defaults may go in without asking — list them
   in the final message so the user can object.
+- A decision reaching beyond this spec is also written as a `proposed` ADR in `adrDir` (**adr**
+  skill); the spec's decision log refers to it by id.
 - Never present your own proposals as agreed. If the user explicitly wants the spec before
   answering, mark such rows "proposed, to confirm" and say so in the final message.
 
@@ -134,7 +136,7 @@ every `<placeholder>`; delete optional comment blocks you don't use. Don't autho
 `model` may be omitted for `default`; the header comment says why the strong tasks were picked
 (see **Model** above). No task status — specrun keeps it in `events.jsonl`.
 With a feature map, each task also gets `features: [<area>/<name>]` — the features it touches
-(ids as in the map index). Never invent ids; `specrun features check` validates them.
+(ids as in the map index). Never invent ids; `specrun check` validates them.
 
 **README.md** — for the humans and as the source of truth:
 
