@@ -90,7 +90,7 @@ _Avoid_: job, ticket
 
 ## No glossary yet
 
-No file at `glossary` → bootstrap, with the user:
+No file at `glossary`, or a glossary with no terms → bootstrap, with the user:
 
 1. **Inventory** — collect candidate terms from cheap signals: `CLAUDE.md`, the feature map,
    decision logs of specs, type and module names of the domain layer, user-visible texts. Note

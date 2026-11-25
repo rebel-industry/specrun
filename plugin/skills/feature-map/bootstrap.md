@@ -1,6 +1,9 @@
 # Bootstrap a feature map
 
-Procedure for a repo with no `<featuresDir>/README.md`. Formats, ids, the detail rule and the
+Procedure for a repo with no `<featuresDir>/README.md` (or one with no features).
+In project mode (`projects` in the config) bootstrap **one project's map per session**: use that
+project's `featuresDir` and ids, and leave the other projects for their own session.
+Formats, ids, the detail rule and the
 stability test are in [SKILL.md](SKILL.md) — follow them, don't restate them. Run the phases in
 order; each one ends with the output named below.
 

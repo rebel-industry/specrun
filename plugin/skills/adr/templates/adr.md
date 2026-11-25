@@ -5,6 +5,7 @@ status: proposed
 date: <YYYY-MM-DD>
 keywords: [<keyword>, <keyword>, <keyword>]
 specs: [<current-spec-folder>]
+projects: [<project>] # optional, project mode only; omit for a global ADR
 superseded_by:
 ---
 

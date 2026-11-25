@@ -99,7 +99,7 @@ callers, tricky state / history / concurrency handling. Everything else is `defa
 
 **Living docs.** When the repo has a feature map (`<featuresDir>/README.md`; format:
 **feature-map** skill) or a glossary (the `glossary` file; format: **glossary** skill), add one
-last task "Update the feature map and glossary" — named after the docs that exist — (`needs: all`,
+last task "Update the feature map and glossary" (in project mode: the maps of the touched projects) — named after the docs that exist — (`needs: all`,
 size S, model default) from `templates/docs-task.md`. Keep the glossary part only when the spec
 agreed term changes. No feature map and no term changes → no such task.
 
@@ -137,6 +137,10 @@ every `<placeholder>`; delete optional comment blocks you don't use. Don't autho
 (see **Model** above). No task status — specrun keeps it in `events.jsonl`.
 With a feature map, each task also gets `features: [<area>/<name>]` — the features it touches
 (ids as in the map index). Never invent ids; `specrun check` validates them.
+In project mode (`projects` in the config) add a top-level `projects: [<name>]` listing the
+projects the spec touches, and write `features` as qualified ids `<project>:<area>/<name>`. Give a
+task its own `projects: [<name>]` only when it is narrower than its features imply (a task's
+projects: its own, else its qualified features' projects, else the spec's, else all).
 
 **README.md** — for the humans and as the source of truth:
 

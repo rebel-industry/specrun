@@ -24,6 +24,8 @@ code and docs the request touches. If the folder has files, they are the state t
 If the context names a **Feature map**, read its README first, then only the docs of the
 features the request touches (format: **feature-map** skill). Read the index (`indexFile`) and
 the ADRs the request touches (**adr** skill). "No feature map" → skip this.
+In project mode the context lists the **Projects** with their maps: read only the maps and
+indexes of the projects the request touches, not every project's.
 Without a `<request>`, ask the user what to plan.
 
 ## 2. Refine

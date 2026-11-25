@@ -45,6 +45,8 @@ Copy `templates/adr.md`. Frontmatter:
 - `keywords` — 3–8, chosen to be grepped: the words a later reader would search for. Prefer
   domain terms (glossary) and the names of the things the decision touches.
 - `specs` — spec folder names. Always include the current spec.
+- `projects` — optional, names of configured `projects` the decision applies to; omit it for a
+  global ADR (untagged = global). Only in project mode.
 - `superseded_by` — empty until superseded, then the id of the new ADR.
 
 Sections, in this order: `## Context`, `## Options considered`, `## Decision`, `## Consequences`.
