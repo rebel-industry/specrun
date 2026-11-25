@@ -37,6 +37,7 @@ so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24, S
 - Every commit carries the task and session as trailers, plus any extra trailers the user configured.
 - A task that stays red, or that the agent blocks, is blocked and its changes are parked under a git ref the user can inspect.
 - Parked work is restored into the workspace when its task is retried; if it conflicts with the current branch, a plain run blocks the task again and a retry keeps the conflicts for the agent to resolve.
+- Verify logs are kept per round and never overwritten: the round continues over earlier verifies of the task, and the log name carries the short git tree hash of the checked changes.
 - After parking, the next task starts from a clean tree.
 - A task that changes the project's specrun config is checked with the new config right away; on green the change gets its own commit, which is also applied to the branch the user has checked out, so the next run uses it too.
 - If the config change can't be applied to the user's checkout safely, the run says so and leaves the user's files alone.

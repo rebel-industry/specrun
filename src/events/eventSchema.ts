@@ -195,6 +195,8 @@ export const VerifyFinishedSchema = z.object({
   durationMs: z.number().min(0),
   steps: z.array(z.object({ name: z.string(), ok: z.boolean(), durationMs: z.number().min(0) })),
   log: z.string(),
+  /** Full git tree hash of the staged work the steps checked. */
+  tree: z.string().optional(),
 });
 
 export const TaskCommittedSchema = z.object({

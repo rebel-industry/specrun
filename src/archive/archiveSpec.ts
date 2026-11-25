@@ -327,6 +327,8 @@ export async function archiveSpec(
     deps,
   );
 
+  // RBD-22: local verify logs are of no use once archived; `shelve` (writeArchive only) keeps them.
+  rmSync(join(repoRoot, '.specrun', 'logs', name), { recursive: true, force: true });
   if (worktree !== null) {
     await git.removeWorktree(worktree.path);
     // Checked merged into HEAD above; `-d` would also want a pushed branch (shelve) in its upstream.

@@ -144,6 +144,21 @@ describe('archiveSpec', () => {
     ]);
   });
 
+  it('removes the spec verify logs but leaves other specs logs alone (RBD-22)', async () => {
+    bothDone();
+    commitAll();
+    const logs = join(repo, '.specrun', 'logs');
+    mkdirSync(join(logs, 'demo'), { recursive: true });
+    mkdirSync(join(logs, 'other'), { recursive: true });
+    writeFileSync(join(logs, 'demo', 'D-1-verify-0-abc1234.log'), 'red\n');
+    writeFileSync(join(logs, 'other', 'X-1-verify-0-abc1234.log'), 'red\n');
+
+    await archive();
+
+    expect(existsSync(join(logs, 'demo'))).toBe(false);
+    expect(existsSync(join(logs, 'other', 'X-1-verify-0-abc1234.log'))).toBe(true);
+  });
+
   it('counts status: done of a spec-run.sh spec and keeps no empty history', async () => {
     rmSync(join(specDir, 'tasks'), { recursive: true });
     writeFileSync(

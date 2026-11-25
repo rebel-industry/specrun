@@ -170,6 +170,16 @@ const ToolInputSchema = z
   })
   .partial();
 
+/** RBD-22: the verify round after the highest recorded one of the task; 0 for its first verify. */
+function nextVerifyRound(events: readonly SpecrunEvent[], task: string): number {
+  let highest = -1;
+  for (const event of events) {
+    if (event.t === 'verify.finished' && event.task === task)
+      highest = Math.max(highest, event.round);
+  }
+  return highest + 1;
+}
+
 function toolDetail(input: unknown): string {
   const parsed = ToolInputSchema.safeParse(input);
   if (!parsed.success) return '';
@@ -607,7 +617,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         onPayload?: (payload: CompleteTaskPayload) => void;
       },
     ): Promise<SettleResult> => {
-      const { sessionId, verifyRound, fixRoundsLeft, redReason, onPayload } = input;
+      const { sessionId, fixRoundsLeft, redReason, onPayload } = input;
       const reportedPayload = input.payload;
       // SRD-41: before verify, so a task that changes the verify steps is checked by them.
       const change = await readWorktreeConfig(worktree, git, settled);
@@ -625,10 +635,20 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
           `${task.id} changed ${CONFIG_FILE}: ${describeDiff(change.diff).join('; ')}`,
         );
       }
-      const logFile = join(logDir, `${task.id}-verify-${verifyRound}.log`);
+      // RBD-22: rounds continue over every earlier verify of the task, so no log is overwritten.
+      const round = nextVerifyRound(store.read().events, task.id);
+      // SRD-42: the index holds the task's work while the steps run, so a step can tell
+      // its own changes (e.g. a regenerated file) from the agent's with `git diff`.
+      await git.addAll();
+      const tree = await git.writeTree();
+      const logFile = join(logDir, `${task.id}-verify-${round}-${tree.slice(0, 7)}.log`);
       let verify: VerifyResult;
       if (change.kind === 'invalid') {
-        verify = await invalidConfigResult(change.problems, logFile);
+        try {
+          verify = await invalidConfigResult(change.problems, logFile);
+        } finally {
+          await git.resetIndex();
+        }
       } else {
         // A new setup command (e.g. a first install) runs in the worktree before the checks.
         const setup =
@@ -642,12 +662,9 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         reporter.phase({
           kind: 'verify',
           task: task.id,
-          round: verifyRound,
+          round,
           steps: steps.map((step) => step.name),
         });
-        // SRD-42: the index holds the task's work while the steps run, so a step can tell
-        // its own changes (e.g. a regenerated file) from the agent's with `git diff`.
-        await git.addAll();
         try {
           verify = await runVerify({
             steps,
@@ -665,11 +682,12 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       append({
         t: 'verify.finished',
         task: task.id,
-        round: verifyRound,
+        round,
         ok: verify.ok,
         durationMs: verify.durationMs,
         steps: verify.steps,
         log: logFile,
+        tree,
       });
       if (verify.ok) {
         if (change.kind === 'changed') await commitConfig(task, change.diff);

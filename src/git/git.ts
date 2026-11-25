@@ -31,6 +31,8 @@ export interface Git {
   /** Whether `ref` is reachable from `of` (merged into it). */
   isAncestor(ref: string, of: string): Promise<boolean>;
   addAll(): Promise<void>;
+  /** Writes the index as a tree object and returns its full hash. */
+  writeTree(): Promise<string>;
   commit(message: CommitMessageParts): Promise<string>;
   /** Commits only `paths` (other staged or unstaged changes stay); null when they're unchanged. */
   commitPaths(message: CommitMessageParts, paths: readonly string[]): Promise<string | null>;
@@ -160,6 +162,10 @@ export function createGit(cwd: string, run: ProcessRunner): Git {
 
     async addAll() {
       await git(['add', '-A']);
+    },
+
+    async writeTree() {
+      return (await git(['write-tree'])).trim();
     },
 
     async commit({ subject, body, trailers }) {

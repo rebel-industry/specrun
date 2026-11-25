@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
@@ -92,8 +92,12 @@ describe('shelveSpec', () => {
   it('pushes the branch, archives the worktree log without merging and keeps the branch', async () => {
     workOnBranch(worktree);
     const tip = git(repo, 'rev-parse', 'specrun/demo');
+    const logFile = join(repo, '.specrun', 'logs', 'demo', 'D-1-verify-0-abc1234.log');
+    mkdirSync(dirname(logFile), { recursive: true });
+    writeFileSync(logFile, 'red\n');
     const { result, steps } = await shelve();
 
+    expect(existsSync(logFile)).toBe(true);
     expect(steps.map((s) => s.step)).toEqual(['push', 'archive']);
     expect(result).toMatchObject({
       branch: 'specrun/demo',

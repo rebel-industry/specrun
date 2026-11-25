@@ -1117,6 +1117,25 @@ describe('runSpec with parked work (RBD-3 … RBD-9)', () => {
     expect(git(worktree, 'status', '--porcelain')).toBe('');
   });
 
+  it('keeps the earlier verify log when a re-verify continues the round, named by the tree', async () => {
+    await blockOnVerify();
+    const [first] = ofType('verify.finished');
+    await start({
+      config: makeConfig({ verify: [{ name: 'check', command: 'test -f ok.txt' }] }),
+      segments: [],
+    });
+
+    const [, second] = ofType('verify.finished');
+    expect(first?.round).toBe(0);
+    expect(second?.round).toBe(1);
+    expect(first?.tree).toMatch(/^[0-9a-f]{40}$/);
+    expect(second?.tree).toMatch(/^[0-9a-f]{40}$/);
+    expect(first?.log).toMatch(new RegExp(`A-1-verify-0-${first?.tree?.slice(0, 7)}\\.log$`));
+    expect(second?.log).toMatch(new RegExp(`A-1-verify-1-${second?.tree?.slice(0, 7)}\\.log$`));
+    expect(existsSync(first?.log ?? '')).toBe(true);
+    expect(existsSync(second?.log ?? '')).toBe(true);
+  });
+
   it('blocks a re-verify that is still red again at once and parks the work again', async () => {
     await blockOnVerify();
     const { logs, reporter } = capture();
