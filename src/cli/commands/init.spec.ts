@@ -4,6 +4,8 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createScriptedPrompter } from '../../../test/fakes/fakePrompter.js';
 import { captureDeps, makeTempRepo, type CapturedDeps } from '../../../test/fixtures/specRepo.js';
+import { loadConfig } from '../../config/loadConfig.js';
+import { resolveProjects } from '../../config/projects.js';
 import { PLACEHOLDER_CHECK } from '../configWizard.js';
 import { createProgram } from '../program.js';
 
@@ -116,6 +118,7 @@ describe('specrun init in a terminal', () => {
       '',
       '',
       '',
+      '',
       '20',
       '',
       '',
@@ -126,6 +129,7 @@ describe('specrun init in a terminal', () => {
       'Use a worktree [Y/n] ',
       'Copy ignored files into new worktrees (.env)? [Y/n] ',
       'Setup command for a new worktree (- for none) [npm ci]: ',
+      'Is this a monorepo with several apps? [y/N] ',
       expect.stringContaining('Choice [b]: '),
       'Feature map on? [y/N] ',
       'Glossary on? [y/N] ',
@@ -186,6 +190,7 @@ describe('specrun init in a terminal', () => {
     const { prompts, deps } = await initInteractive([
       '',
       'n',
+      '',
       ...['e', '1', '', 'echo broken >&2; exit 2', '', 'b'],
       '',
       '',
@@ -230,7 +235,7 @@ describe('specrun init re-run menu', () => {
     writeFileSync(join(dir, 'specrun.config.json'), original);
     const { prompts } = await initInteractive(['3', '40', '', '']);
     expect(prompts[0]).toContain('  3) Limits        30 % / 5 %');
-    expect(prompts[0]).toMatch(/Choice \[5\]: $/);
+    expect(prompts[0]).toMatch(/Choice \[6\]: $/);
     expect(config()).toEqual({
       ...(JSON.parse(original) as object),
       limits: { sessionMinLeft: 40, weeklyMinLeft: 5, other: 1 },
@@ -351,7 +356,7 @@ describe('specrun init docs switches', () => {
     await expect(createProgram(deps).parseAsync(['node', 'specrun', 'init'])).rejects.toThrow();
     expect(exists('specrun/features/README.md')).toBe(false);
 
-    const second = await initInteractive(['4', 'y', '', 'n', '5']);
+    const second = await initInteractive(['4', 'y', '', 'n', '6']);
     const out = second.deps.out.join('');
     expect(out).toContain('→ will create specrun/features/README.md');
     expect(out).toContain('✔ created specrun/features/README.md');
@@ -364,9 +369,9 @@ describe('specrun init docs switches', () => {
 
   it('deletes an empty scaffold and its index without asking', async () => {
     writeConfig();
-    await initInteractive(['4', 'y', '', 'n', '5']);
+    await initInteractive(['4', 'y', '', 'n', '6']);
     expect(exists('specrun/INDEX.md')).toBe(true);
-    const { prompts, deps } = await initInteractive(['4', 'n', 'n', '5']);
+    const { prompts, deps } = await initInteractive(['4', 'n', 'n', '6']);
     expect(prompts.some((p) => p.startsWith('Delete them?'))).toBe(false);
     expect(exists('specrun/features')).toBe(false);
     expect(exists('specrun/INDEX.md')).toBe(false);
@@ -375,9 +380,9 @@ describe('specrun init docs switches', () => {
 
   it('asks before deleting a map with docs and keeps it on No', async () => {
     writeConfig();
-    await initInteractive(['4', 'y', '', 'n', '5']);
+    await initInteractive(['4', 'y', '', 'n', '6']);
     putFile('specrun/features/cart/checkout.md', '---\nid: cart/checkout\n---\n');
-    const { prompts, deps } = await initInteractive(['4', 'n', 'n', 'n', '5']);
+    const { prompts, deps } = await initInteractive(['4', 'n', 'n', 'n', '6']);
     expect(prompts).toContain('Delete them? [y/N] ');
     expect(deps.out.join('')).toContain('specrun/features: README + 1 feature doc');
     expect(exists('specrun/features/cart/checkout.md')).toBe(true);
@@ -386,15 +391,149 @@ describe('specrun init docs switches', () => {
 
   it('writes a changed path to the config', async () => {
     writeConfig();
-    await initInteractive(['4', 'y', 'docs/features', 'n', '5']);
+    await initInteractive(['4', 'y', 'docs/features', 'n', '6']);
     expect(config()['featuresDir']).toBe('docs/features');
     expect(exists('docs/features/README.md')).toBe(true);
   });
 
   it('creates a glossary with its hint', async () => {
     writeConfig();
-    const { deps } = await initInteractive(['4', 'n', 'y', '', '5']);
+    const { deps } = await initInteractive(['4', 'n', 'y', '', '6']);
     expect(read('specrun/GLOSSARY.md')).toContain('## Flagged ambiguities');
     expect(deps.out.join('')).toContain('next: add terms with /specrun:glossary in Claude Code');
+  });
+});
+
+describe('specrun init projects section', () => {
+  const base = {
+    specsDir: 'plans',
+    worktree: false,
+    setup: null,
+    verify: [{ name: 'check', command: 'npm run check' }],
+    limits: { sessionMinLeft: 30, weeklyMinLeft: 5 },
+  };
+  const writeConfig = (extra: Record<string, unknown> = {}): void =>
+    writeFileSync(join(dir, 'specrun.config.json'), JSON.stringify({ ...base, ...extra }));
+  const putFile = (file: string, text = ''): void => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+
+  it('adds a project with a planned map and steps tagged with the project', async () => {
+    writeConfig();
+    putFile('game/combat-engine/CombatEngine.sln');
+    const { prompts, deps } = await initInteractive([
+      ...['5', '1', '1'],
+      ...['Bad_Name', 'engine', 'Combat rules engine (C#)'],
+      ...['', '', '', '', '', '', 'n'],
+      ...['3', '6'],
+    ]);
+    const out = deps.out.join('');
+    expect(prompts).toContain('Name [combat-engine]: ');
+    expect(out).toContain('A name is kebab-case');
+    expect(out).toContain('→ will create game/combat-engine/specrun/features/README.md');
+    expect(prompts).toContain('Command [cd game/combat-engine && dotnet test CombatEngine.sln]: ');
+    expect(config()).toMatchObject({
+      projects: [
+        { name: 'engine', root: 'game/combat-engine', summary: 'Combat rules engine (C#)' },
+      ],
+      verify: [
+        { name: 'check', command: 'npm run check' },
+        {
+          name: 'engine-test',
+          command: 'cd game/combat-engine && dotnet test CombatEngine.sln',
+          projects: ['engine'],
+        },
+      ],
+    });
+    expect(config()['projects']).not.toContainEqual(
+      expect.objectContaining({ featuresDir: expect.anything() }),
+    );
+    expect(read('game/combat-engine/specrun/features/README.md')).toContain('feature map');
+    expect(out).toContain('✔ created game/combat-engine/specrun/INDEX.md');
+  });
+
+  it('re-asks a duplicate name', async () => {
+    writeConfig({ projects: [{ name: 'web', root: 'web' }] });
+    putFile('api/package.json', '{}');
+    putFile('web/package.json', '{}');
+    const { deps } = await initInteractive([
+      ...['5', '2', '1', 'web', 'api', '-', 'n', 'n', '4', '6'],
+    ]);
+    expect(deps.out.join('')).toContain('already used by another project');
+    expect(config()['projects']).toEqual([
+      { name: 'web', root: 'web' },
+      { name: 'api', root: 'api' },
+    ]);
+  });
+
+  it('renames a project in its steps and warns about specs naming it', async () => {
+    writeConfig({
+      projects: [{ name: 'web', root: 'web' }],
+      verify: [
+        { name: 'check', command: 'npm run check' },
+        { name: 'web-test', command: 'npm test', projects: ['web'] },
+      ],
+    });
+    putFile('web/package.json', '{}');
+    putFile('plans/ui/tasks.yaml', 'projects: [web]\ntasks: []\n');
+    putFile('plans/broken/tasks.yaml', ': : :');
+    const { deps } = await initInteractive([
+      ...['5', '1', 'e', '', 'site', '', 'n', 'n', '3', '6'],
+    ]);
+    expect(deps.out.join('')).toContain(
+      'specs still naming web: ui — they fail to load until edited',
+    );
+    expect(config()).toMatchObject({
+      projects: [{ name: 'site', root: 'web' }],
+      verify: [
+        { name: 'check', command: 'npm run check' },
+        { name: 'web-test', projects: ['site'] },
+      ],
+    });
+  });
+
+  it('removes a project, drops it from steps and asks before removing an orphaned step', async () => {
+    writeConfig({
+      projects: [
+        { name: 'web', root: 'web' },
+        { name: 'api', root: 'api' },
+      ],
+      verify: [
+        { name: 'check', command: 'npm run check' },
+        { name: 'web-test', command: 'npm test', projects: ['web'] },
+        { name: 'both', command: 'npm run both', projects: ['web', 'api'] },
+      ],
+    });
+    const { prompts } = await initInteractive([...['5', '1', 'r', '', '3', '6']]);
+    expect(prompts).toContain('Remove step "web-test" too? [Y/n] ');
+    expect(config()['verify']).toEqual([
+      { name: 'check', command: 'npm run check' },
+      { name: 'both', command: 'npm run both', projects: ['api'] },
+    ]);
+  });
+
+  it('opens the section behind the monorepo question on first run and writes a loadable config', async () => {
+    putFile('tools/bro/package.json', JSON.stringify({ scripts: { check: 'x' } }));
+    putFile('tools/bro/pnpm-lock.yaml');
+    const { prompts } = await initInteractive([
+      ...['specs', 'n', 'y'],
+      // Add: first candidate, default name, no summary, map on, default folder, one step, no more.
+      ...['1', '1', '', '', '', '', '', '', '', '', 'n'],
+      // Back, verify editor Back, glossary off, limits, no check run.
+      ...['3', 'b', 'n', '', '', 'n'],
+    ]);
+    expect(prompts).toContain('Is this a monorepo with several apps? [y/N] ');
+    expect(prompts).toContain('Command [cd tools/bro && pnpm run check]: ');
+    const loaded = loadConfig(dir);
+    expect(resolveProjects(loaded).map((p) => p.name)).toEqual(['bro']);
+    expect(loaded.verify.find((step) => step.name === 'bro-check')?.projects).toEqual(['bro']);
+    expect(existsSync(join(dir, 'tools/bro/specrun/features/README.md'))).toBe(true);
+  });
+
+  it('returns to single-map mode when the last project is removed', async () => {
+    writeConfig({ projects: [{ name: 'web', root: 'web' }] });
+    await initInteractive(['5', '1', 'r', '2', '6']);
+    expect(config()).not.toHaveProperty('projects');
   });
 });

@@ -12,7 +12,7 @@ export const PLACEHOLDER_CHECK = 'echo "configure the check command" && exit 1';
 const CHECK_TAIL_LINES = 15;
 
 /** Lockfile → package manager and its reproducible install, first match wins. */
-const LOCKFILES: readonly { file: string; pm: string; setup: string }[] = [
+export const LOCKFILES: readonly { file: string; pm: string; setup: string }[] = [
   { file: 'pnpm-lock.yaml', pm: 'pnpm', setup: 'pnpm install --frozen-lockfile' },
   { file: 'yarn.lock', pm: 'yarn', setup: 'yarn install --immutable' },
   { file: 'bun.lock', pm: 'bun', setup: 'bun install --frozen-lockfile' },
@@ -189,6 +189,8 @@ export function mergeConfig(
   if (answers.worktreeFiles.length === 0) delete merged['worktreeFiles'];
   if (answers.verifyFinal !== undefined) merged['verifyFinal'] = answers.verifyFinal;
   if (answers.projects !== undefined) merged['projects'] = answers.projects;
+  // The last project removed in the wizard returns the repo to single-map mode.
+  if (answers.projects?.length === 0) delete merged['projects'];
   if (answers.featuresDir !== undefined) merged['featuresDir'] = answers.featuresDir;
   if (answers.glossary !== undefined) merged['glossary'] = answers.glossary;
   return merged;

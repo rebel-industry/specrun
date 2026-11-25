@@ -161,7 +161,7 @@ function findCycle(byId: ReadonlyMap<string, SpecTask>): string[] | null {
 }
 
 /** Spec names: folders under `specsDir` that contain a `tasks.yaml`, sorted. */
-export function listSpecs(repoRoot: string, config: Config): string[] {
+export function listSpecs(repoRoot: string, config: Pick<Config, 'specsDir'>): string[] {
   const root = join(repoRoot, config.specsDir);
   if (!existsSync(root)) return [];
   return readdirSync(root, { withFileTypes: true })

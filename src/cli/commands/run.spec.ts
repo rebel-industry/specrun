@@ -438,6 +438,7 @@ describe('specrun run', () => {
         '',
         '',
         '',
+        '',
         'n',
       ]);
       const cliDeps = { ...captureDeps(dir), interactive: true, prompter: () => scripted.prompter };

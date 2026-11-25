@@ -9,6 +9,7 @@ import {
 import type { Prompter } from '../prompter.js';
 import { askDocs, docsSummary } from './docs.js';
 import { askLimits, limitsSummary } from './limits.js';
+import { askProjects, projectsSummary } from './projects.js';
 import { editVerifySteps, verifySummary } from './verify.js';
 import { askWorkspace, workspaceSummary } from './workspace.js';
 
@@ -49,6 +50,9 @@ async function tryCheck(input: WizardInput, answers: WizardAnswers): Promise<voi
 export async function walkFirstRun(input: WizardInput): Promise<WizardAnswers> {
   const answers = defaultAnswers(input.defaults, input.existing);
   await askWorkspace(input, answers);
+  if (await input.prompter.confirm('Is this a monorepo with several apps?', false)) {
+    await askProjects(input, answers);
+  }
   await askVerify(input, answers);
   await askDocs(input, answers);
   await askLimits(input.prompter, answers);
@@ -56,7 +60,7 @@ export async function walkFirstRun(input: WizardInput): Promise<WizardAnswers> {
   return answers;
 }
 
-const DONE = '5';
+const DONE = '6';
 
 /** Re-run: repeats the section menu until Done; nothing is written by it. */
 export async function runMenu(input: WizardInput): Promise<WizardAnswers> {
@@ -68,6 +72,7 @@ export async function runMenu(input: WizardInput): Promise<WizardAnswers> {
       { key: '2', label: `Verify steps  ${verifySummary(answers)}` },
       { key: '3', label: `Limits        ${limitsSummary(answers)}` },
       { key: '4', label: `Docs          ${docsSummary(input.repoRoot, answers)}` },
+      { key: '5', label: `Projects      ${projectsSummary(answers)}` },
       { key: DONE, label: 'Done — write and exit' },
     ];
     const choice = await input.prompter.choose('Choice', options, DONE);
@@ -75,6 +80,7 @@ export async function runMenu(input: WizardInput): Promise<WizardAnswers> {
     else if (choice === '2') await askVerify(input, answers);
     else if (choice === '3') await askLimits(input.prompter, answers);
     else if (choice === '4') await askDocs(input, answers);
+    else if (choice === '5') await askProjects(input, answers);
     else return answers;
   }
 }
