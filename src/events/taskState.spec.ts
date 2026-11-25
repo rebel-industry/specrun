@@ -346,6 +346,54 @@ describe('deriveState block, parked work and resume point', () => {
     expect(state).toMatchObject({ status: 'interrupted', resumeAt: 'session' });
   });
 
+  it('resumes the latest session after a lone task.restored (RBD-17)', () => {
+    const state = stateOf(
+      log(
+        started('A-1', null, 0),
+        finished('A-1', 's1', 0),
+        started('A-1', 's1', 1, 'nudge'),
+        finished('A-1', 's1', 1, undefined, 'blocked'),
+        blockedBy('A-1', 'agent', { parkedRef: 'refs/parked/A-1' }),
+        restored('A-1', 'session'),
+      ),
+    );
+    expect(state).toMatchObject({
+      status: 'interrupted',
+      resumeAt: 'session',
+      resumeSessionId: 's1',
+      nextSegment: 2,
+    });
+  });
+
+  it('resumes the id from session.identified when the session never finished (RBD-18)', () => {
+    const state = stateOf(
+      log(started('A-1', null, 0), {
+        t: 'session.identified',
+        task: 'A-1',
+        sessionId: 's1',
+        segment: 0,
+      }),
+    );
+    expect(state).toMatchObject({
+      status: 'interrupted',
+      resumeSessionId: 's1',
+      nextSegment: 1,
+      lastSessionId: 's1',
+    });
+  });
+
+  it('counts a session with session.identified and session.finished once', () => {
+    const identified: NewEvent = {
+      t: 'session.identified',
+      task: 'A-1',
+      sessionId: 's1',
+      segment: 0,
+    };
+    const state = stateOf(log(started('A-1', null, 0), identified, finished('A-1', 's1', 0)));
+    expect(state.totals.sessions).toBe(1);
+    expect(stateOf(log(started('A-1', null, 0), identified)).totals.sessions).toBe(0);
+  });
+
   it('resumes at session after a verify-fix session started', () => {
     const state = stateOf(
       log(

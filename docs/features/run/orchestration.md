@@ -40,7 +40,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - A user can run a single task of a spec instead of the whole list.
 - Each task gets its own agent session, which sees the runner protocol, the spec's task rules, the task brief and the notes that its finished dependencies left.
 - An agent ends its task by reporting it complete (summary, commit message, notes, deviations) or blocked (reason); the runner takes it from there.
-- A user can run again after any interruption and the run continues where it stopped; an interrupted session is resumed with its context.
+- A user can run again after any interruption and the run continues where it stopped; an interrupted session is resumed with its context, even after a hard crash mid-session or an interrupt right after parked work was restored (then any conflicting files are named first). A fresh session starts only when the task never had a session id.
 - A user can retry blocked tasks; tasks that need a blocked one wait instead of failing.
 - A plain run re-verifies a task that was blocked by a red check, on its restored work, and does the same for a task interrupted after it was reported complete.
 - A run with the retry option restores the parked work of any other blocked task and continues its session on it.

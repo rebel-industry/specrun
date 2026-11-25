@@ -136,6 +136,18 @@ export const SessionStartedSchema = z.object({
   account: AccountName,
 });
 
+/**
+ * RBD-18: a new session's id, as soon as the SDK reports it — so a hard crash before
+ * `session.finished` can still resume the session. Resumed segments know their id and skip it.
+ */
+export const SessionIdentifiedSchema = z.object({
+  ...EVENT_BASE,
+  t: z.literal('session.identified'),
+  task: z.string(),
+  sessionId: z.string().min(1),
+  segment: Segment,
+});
+
 export const SESSION_OUTCOMES = [
   'completed',
   'blocked',
@@ -320,6 +332,7 @@ export const EventSchema = z.discriminatedUnion('t', [
   LimitWaitSchema,
   AccountSwitchedSchema,
   SessionStartedSchema,
+  SessionIdentifiedSchema,
   SessionFinishedSchema,
   TaskCompletedSchema,
   VerifyFinishedSchema,

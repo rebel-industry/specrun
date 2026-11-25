@@ -240,6 +240,20 @@ function nextSegmentOf(state: SpecState, task: string, sessionId: string): numbe
   return segments.reduce((next, s) => Math.max(next, s.segment + 1), 0);
 }
 
+/**
+ * RBD-17: files a restore left in conflict when no session has started on the task since — the
+ * resumed session has to resolve them first. Empty otherwise.
+ */
+function pendingConflicts(events: readonly SpecrunEvent[], task: string): string[] {
+  for (let i = events.length - 1; i >= 0; i -= 1) {
+    const event = events[i];
+    if (event === undefined || !('task' in event) || event.task !== task) continue;
+    if (event.t === 'task.restored') return event.conflicts;
+    if (event.t === 'session.started') return [];
+  }
+  return [];
+}
+
 /** The state as it will be once the commit is recorded, so the committed PROGRESS.md shows it done. */
 function previewDone(state: SpecState, task: string, payload: CompleteTaskPayload): SpecState {
   const current = state.tasks.get(task);
@@ -760,6 +774,14 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
             resumeSessionId: sessionId,
             previous,
             transcriptFile,
+            // RBD-18: logged at once, so a hard crash mid-session can still resume it.
+            onSessionId: (id) =>
+              append({
+                t: 'session.identified',
+                task: task.id,
+                sessionId: id,
+                segment: thisSegment,
+              }),
             signal,
             env: account.env,
           },
@@ -1043,12 +1065,14 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         return retryTask(task, state, current, current.block);
       }
       const crashed = current.status === 'interrupted';
+      // RBD-17: after a lone restore the reducer already points at the task's latest session.
       const sessionId = crashed ? current.resumeSessionId : null;
+      const conflicts = crashed ? pendingConflicts(store.read().events, task.id) : [];
       return runSessions(task, {
         sessionId,
         segment: sessionId === null ? 0 : current.nextSegment,
         previous: sessionId === null ? null : cumulativeOf(state, task.id, sessionId),
-        next: { reason: 'crash-resume', prompt: crashResumePrompt() },
+        next: { reason: 'crash-resume', prompt: crashResumePrompt(conflicts) },
         attempt: crashed ? Math.max(1, current.attempts) : current.attempts + 1,
         ...NO_ROUNDS,
       });

@@ -79,6 +79,8 @@ interface Accumulator {
   started: SessionStarted | null;
   sessionIds: Set<string>;
   anonymousSessions: number;
+  /** Highest segment logged per session id, so a resume after a restore picks the next one. */
+  latestSegments: Map<string, number>;
 }
 
 function emptyState(): TaskState {
@@ -112,6 +114,7 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
       started: null,
       sessionIds: new Set(),
       anonymousSessions: 0,
+      latestSegments: new Map(),
     });
   }
   const sessions: SessionStats[] = [];
@@ -122,6 +125,10 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
     if (entry === undefined) continue;
     const { state } = entry;
     if ('sessionId' in event && event.sessionId !== null) state.lastSessionId = event.sessionId;
+    if (isSessionEvent(event) && event.sessionId !== null) {
+      const latest = entry.latestSegments.get(event.sessionId) ?? 0;
+      entry.latestSegments.set(event.sessionId, Math.max(latest, event.segment));
+    }
 
     switch (event.t) {
       case 'session.started':
@@ -129,6 +136,12 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
         entry.open = { sessionId: event.sessionId, segment: event.segment };
         entry.resumeAt = 'session';
         state.attempts = Math.max(state.attempts, event.attempt);
+        break;
+      case 'session.identified':
+        // RBD-18: the id of the open session, logged before it finishes. Counted only on finish.
+        if (entry.open !== null && entry.open.segment === event.segment) {
+          entry.open.sessionId ??= event.sessionId;
+        }
         break;
       case 'session.finished': {
         const started = entry.started?.segment === event.segment ? entry.started : null;
@@ -157,7 +170,7 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
         state.totals.costUsd += event.costUsd;
         state.totals.durationMs += event.durationMs;
         state.totals.peakContext = Math.max(state.totals.peakContext, event.peakContext);
-        // A new session learns its id only when the first segment finishes.
+        // Logs without `session.identified` learn a new session's id only when it finishes.
         if (entry.open !== null && entry.open.segment === event.segment) {
           entry.open.sessionId ??= event.sessionId;
         }
@@ -169,8 +182,9 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
         entry.resumeAt = 'verify';
         break;
       case 'task.restored':
-        // The restored work reopens the task even before a session starts on it (RBD-1).
-        entry.open ??= { sessionId: null, segment: 0 };
+        // The restored work reopens the task even before a session starts on it (RBD-1), and an
+        // interrupt right after it continues the task's latest session (RBD-17).
+        entry.open ??= openAfterRestore(entry);
         entry.resumeAt = event.mode;
         break;
       case 'task.committed':
@@ -217,6 +231,23 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
     tasks.set(id, state);
   }
   return { tasks, sessions };
+}
+
+function isSessionEvent(
+  event: SpecrunEvent,
+): event is EventOf<'session.started' | 'session.identified' | 'session.finished'> {
+  return (
+    event.t === 'session.started' ||
+    event.t === 'session.identified' ||
+    event.t === 'session.finished'
+  );
+}
+
+/** The latest session as the open one, so its next segment resumes it; none without an id. */
+function openAfterRestore(entry: Accumulator): NonNullable<Accumulator['open']> {
+  const sessionId = entry.state.lastSessionId;
+  if (sessionId === null) return { sessionId: null, segment: 0 };
+  return { sessionId, segment: entry.latestSegments.get(sessionId) ?? 0 };
 }
 
 function setStatus(entry: Accumulator, status: TaskStatus, block: TaskBlock | null): void {

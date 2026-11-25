@@ -211,6 +211,25 @@ describe('runSpec', () => {
     ]);
   });
 
+  it('logs a new session id with session.identified before session.finished (RBD-18)', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    await start({ segments: [{ outcome: 'limit', toolCall: null }, {}] });
+    const types = events()
+      .map((e) => e.t)
+      .filter((t) => t.startsWith('session.'));
+    // The resumed segment already knows its id and logs none.
+    expect(types).toEqual([
+      'session.started',
+      'session.identified',
+      'session.finished',
+      'session.started',
+      'session.finished',
+    ]);
+    expect(ofType('session.identified')).toMatchObject([
+      { task: 'A-1', sessionId: 'session-1', segment: 0 },
+    ]);
+  });
+
   it('only logs when the transcript is broken', async () => {
     setupRepo([{ id: 'A-1' }]);
     const logs: string[] = [];
@@ -1244,6 +1263,41 @@ describe('runSpec with parked work (RBD-3 … RBD-9)', () => {
     expect(prompt).toContain('Resolve the conflict markers');
     // The session resolves the conflict first; verify only runs after it.
     expect(ofType('verify.finished').filter((e) => e.task === 'A-1')).toHaveLength(2);
+    expect(filesIn(commitOf('A-1'))).toContain('shared.txt');
+  });
+
+  it('resumes the logged session with the conflicts after an interrupt right after a restore', async () => {
+    await blockWithConflict();
+    const crashed = await start({
+      options: { retryBlocked: true },
+      segments: [],
+      reporter: {
+        ...nullReporter,
+        event: (event) => {
+          if (event.t === 'task.restored') throw new Error('lorem crash');
+        },
+      },
+    });
+    expect(crashed.result.reason).toBe('failed');
+    expect(ofType('task.restored')).toMatchObject([{ conflicts: ['shared.txt'] }]);
+
+    const { result, session } = await start({
+      segments: [{ edits: { 'shared.txt': 'lorem ipsum\n', 'fail.txt': '' } }],
+      config: makeConfig({ verify: [{ name: 'check', command: 'true' }] }),
+    });
+
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    const input = session.inputs[0];
+    expect(input?.resumeSessionId).toBe('session-1');
+    expect(input?.prompt).toContain('was interrupted');
+    expect(input?.prompt).toContain('shared.txt');
+    expect(input?.prompt).toContain('Resolve the conflict markers');
+    expect(ofType('session.started').at(-1)).toMatchObject({
+      reason: 'crash-resume',
+      sessionId: 'session-1',
+      segment: 1,
+      attempt: 1,
+    });
     expect(filesIn(commitOf('A-1'))).toContain('shared.txt');
   });
 

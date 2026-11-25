@@ -38,6 +38,7 @@ table and per-session analytics from it. Design: [SRD-2, SRD-5](../../v1/README.
 - A user can rebuild the analytics of earlier runs from the transcripts.
 - A user can see which files an agent read first, to judge whether a brief's reading list was enough.
 - A user can see in the log when parked work was restored for a retry; the status still derives from the log, and older logs keep their statuses.
+- A user can see in the log a new session's id as soon as it is known, before the session ends, so a crash mid-session still knows which session to resume; it doesn't count as an extra session.
 - A user can read the status and analytics as machine-readable output.
 
 ## Expectations

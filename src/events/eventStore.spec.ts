@@ -208,6 +208,20 @@ describe('event store', () => {
     expect(store.read()).toEqual({ events: [event], unknown: 0 });
   });
 
+  it('round-trips session.identified', () => {
+    const store = createEventStore({ file, runId: 'r', clock });
+    const identified: NewEvent = {
+      t: 'session.identified',
+      task: 'SR-1',
+      sessionId: '7f3c2a9e-1b4d-4e8a-9c21-5d6f0b8e4a13',
+      segment: 0,
+    };
+    const event = store.append(identified);
+
+    expect(event).toEqual({ ...identified, v: 1, at: AT.toISOString(), runId: 'r' });
+    expect(store.read()).toEqual({ events: [event], unknown: 0 });
+  });
+
   it('still reads a session.started without an account', () => {
     const flat = join(dir, 'events.jsonl');
     const line = {

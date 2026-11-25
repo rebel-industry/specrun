@@ -102,6 +102,23 @@ describe('createSdkSession options', () => {
     expect(fake.calls[0]?.options.resume).toBe('session-0');
   });
 
+  it('reports a new session id once, as soon as the first message carries it', async () => {
+    const seen: string[] = [];
+    await runScript([initMessage(), completeCall(), resultSuccess()], {
+      onSessionId: (id) => void seen.push(id),
+    });
+    expect(seen).toEqual([SESSION_ID]);
+  });
+
+  it('does not report the id of a resumed session', async () => {
+    const seen: string[] = [];
+    await runScript([initMessage(), resultSuccess()], {
+      resumeSessionId: SESSION_ID,
+      onSessionId: (id) => void seen.push(id),
+    });
+    expect(seen).toEqual([]);
+  });
+
   it('links the abort signal to the SDK abort controller', async () => {
     const abort = new AbortController();
     const { fake } = await runScript([initMessage(), resultSuccess()], { signal: abort.signal });

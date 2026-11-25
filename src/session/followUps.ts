@@ -37,13 +37,24 @@ export function errorRetryPrompt(error: string): string {
   ].join('\n');
 }
 
-export function crashResumePrompt(): string {
-  return [
-    'The runner was interrupted while this session was running and has restarted.',
+/**
+ * `conflicts` (RBD-17): files where parked work restored right before the interrupt clashed with
+ * HEAD; their conflict markers are still in the tree.
+ */
+export function crashResumePrompt(conflicts: readonly string[] = []): string {
+  const lines = ['The runner was interrupted while this session was running and has restarted.'];
+  if (conflicts.length > 0) {
+    lines.push(
+      `Your parked work was restored into the working tree (unstaged) and conflicted with the ` +
+        `current HEAD in: ${conflicts.join(', ')}. Resolve the conflict markers in these files first.`,
+    );
+  }
+  lines.push(
     'The working tree is as you left it. Check its state (read-only git commands such as ' +
       '`git status` and `git diff` are fine), then continue the task. ' +
       END_WITH_A_TOOL,
-  ].join('\n');
+  );
+  return lines.join('\n');
 }
 
 /**
