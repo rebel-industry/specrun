@@ -35,4 +35,29 @@ describe('specrun index', () => {
     expect(await run()).toBe('specrun/INDEX.md: 1 features, 0 decisions (updated)\n');
     expect(await run()).toBe('specrun/INDEX.md: 1 features, 0 decisions (unchanged)\n');
   });
+
+  it('prints one line per written index in project mode', async () => {
+    writeFileSync(
+      join(dir, 'specrun.config.json'),
+      JSON.stringify({
+        verify: [{ name: 'ok', command: 'true' }],
+        projects: [
+          { name: 'bro', root: 'tools/bro' },
+          { name: 'engine', root: 'engine' },
+        ],
+      }),
+    );
+    mkdirSync(join(dir, 'tools/bro/specrun/features'), { recursive: true });
+    writeFileSync(
+      join(dir, 'tools/bro/specrun/features/README.md'),
+      '# Features\n\n## Features\n\n| ID | Title | Summary |\n| --- | --- | --- |\n| editor/classes | Class editor | Edit unit classes |\n',
+    );
+    expect(await run()).toBe(
+      [
+        'tools/bro/specrun/INDEX.md: 1 features, 0 decisions (updated)',
+        'specrun/INDEX.md: 2 projects, 0 decisions (updated)',
+        '',
+      ].join('\n'),
+    );
+  });
 });

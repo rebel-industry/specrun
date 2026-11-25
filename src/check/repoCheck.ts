@@ -1,10 +1,15 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, posix } from 'node:path';
 import { checkAdrs } from '../adr/checkAdrs.js';
 import { loadAdrs, type AdrSet } from '../adr/loadAdrs.js';
 import { archiveRoot } from '../archive/history.js';
 import type { Config } from '../config/configSchema.js';
-import { isProjectMode, normalizeRepoPath, resolveProjects } from '../config/projects.js';
+import {
+  isProjectMode,
+  normalizeRepoPath,
+  resolveProjects,
+  type ResolvedProject,
+} from '../config/projects.js';
 import {
   checkFeatureMap,
   checkUnmappedTaskFeatures,
@@ -17,7 +22,7 @@ import {
   type FeatureMap,
 } from '../features/loadFeatureMap.js';
 import type { Problem } from '../features/markdown.js';
-import { generateIndex, type GeneratedIndex } from '../index/syncIndex.js';
+import { generateIndex, generateIndexes, type GeneratedIndex } from '../index/syncIndex.js';
 import { listSpecs, loadSpec } from '../spec/loadSpec.js';
 import { activeSpecFiles } from '../cli/cliDeps.js';
 
@@ -100,7 +105,11 @@ function adrIdsOf(adrSet: AdrSet | null): string[] {
 }
 
 function adrProblems(adrSet: AdrSet, config: Config, knownSpecs: string[]): Problem[] {
-  return checkAdrs(adrSet, { knownSpecs, specsDir: config.specsDir });
+  return checkAdrs(adrSet, {
+    knownSpecs,
+    specsDir: config.specsDir,
+    projects: config.projects.map((project) => project.name),
+  });
 }
 
 function runSingleMapCheck(repoRoot: string, config: Config): RepoCheckResult | null {
@@ -124,7 +133,8 @@ function runSingleMapCheck(repoRoot: string, config: Config): RepoCheckResult | 
     );
   }
   if (adrSet !== null) problems.push(...adrProblems(adrSet, config, knownSpecs));
-  problems.push(...indexProblems(repoRoot, config, generateIndex(repoRoot, config)));
+  const generated = generateIndex(repoRoot, config);
+  if (generated !== null) problems.push(...indexProblems(repoRoot, generated));
 
   return { problems, features: map?.docs.length ?? 0, adrs: adrSet?.adrs.length ?? 0 };
 }
@@ -149,10 +159,12 @@ function runProjectCheck(repoRoot: string, config: Config): RepoCheckResult | nu
     maps.map(({ project, map }) => [project.name, featureIds(map)] as const),
   );
 
-  const groups: CheckGroup[] = maps.map(({ project, map }) => ({
-    kind: 'project',
-    label: project.name,
-    parts: [
+  const indexes = generateIndexes(repoRoot, config);
+  const indexAt = (path: string): GeneratedIndex | null =>
+    indexes.find((index) => index.path === path) ?? null;
+
+  const groups: CheckGroup[] = maps.map(({ project, map }): CheckGroup => {
+    const features: CheckPart =
       map === null
         ? { name: 'features', status: 'skipped', note: 'no feature map (skipped)' }
         : {
@@ -171,9 +183,25 @@ function runProjectCheck(repoRoot: string, config: Config): RepoCheckResult | nu
                 projectIds,
               },
             }),
-          },
-    ],
-  }));
+          };
+    // MRD-8: a project with no map and no tagged ADRs gets no index, so there is none to check.
+    const index = indexAt(project.indexFile);
+    const parts: CheckPart[] =
+      index === null
+        ? [features]
+        : [
+            features,
+            {
+              name: 'index',
+              status: 'checked',
+              problems: [
+                ...indexProblems(repoRoot, index),
+                ...claudeImportProblems(repoRoot, project),
+              ],
+            },
+          ];
+    return { kind: 'project', label: project.name, parts };
+  });
 
   const repoProblems: Problem[] = [];
   if (hasRootMap) {
@@ -220,15 +248,14 @@ function runProjectCheck(repoRoot: string, config: Config): RepoCheckResult | nu
         : { name: null, status: 'checked', problems: adrProblems(adrSet, config, knownSpecs) },
     ],
   });
-  // MR-5 replaces this with per-project indexes; until then the single index check stays.
-  const generated = generateIndex(repoRoot, config);
+  const generated = indexAt(config.indexFile);
   groups.push({
     kind: 'index',
     label: 'root index',
     parts: [
       generated === null
         ? { name: null, status: 'skipped', note: 'nothing to index (skipped)' }
-        : { name: null, status: 'checked', problems: indexProblems(repoRoot, config, generated) },
+        : { name: null, status: 'checked', problems: indexProblems(repoRoot, generated) },
     ],
   });
 
@@ -246,18 +273,13 @@ function featureIds(map: FeatureMap | null): ReadonlySet<string> {
   return new Set((map?.docs ?? []).map((doc) => doc.idFromPath));
 }
 
-/** The configured `indexFile` is missing (warning) or differs from the generated text (error). */
-function indexProblems(
-  repoRoot: string,
-  config: Config,
-  generated: GeneratedIndex | null,
-): Problem[] {
-  if (generated === null) return [];
-  const file = join(repoRoot, config.indexFile);
+/** A generated index file is missing (warning) or differs from the generated text (error). */
+function indexProblems(repoRoot: string, generated: GeneratedIndex): Problem[] {
+  const file = join(repoRoot, generated.path);
   if (!existsSync(file)) {
     return [
       {
-        path: config.indexFile,
+        path: generated.path,
         message: 'index file is missing — run specrun index',
         level: 'warning',
       },
@@ -265,8 +287,35 @@ function indexProblems(
   }
   if (readFileSync(file, 'utf8') !== generated.text) {
     return [
-      { path: config.indexFile, message: 'index is stale — run specrun index', level: 'error' },
+      { path: generated.path, message: 'index is stale — run specrun index', level: 'error' },
     ];
   }
   return [];
+}
+
+function escapeRegExp(text: string): string {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+/** MRD-10: the project's `CLAUDE.md` imports its index, so sessions working there see it. */
+function claudeImportProblems(
+  repoRoot: string,
+  project: Pick<ResolvedProject, 'root' | 'indexFile'>,
+): Problem[] {
+  const claudeFile = posix.join(project.root, 'CLAUDE.md');
+  const importLine = `@${posix.relative(project.root, project.indexFile)}`;
+  const absolute = join(repoRoot, claudeFile);
+  const imports =
+    existsSync(absolute) &&
+    new RegExp(`(^|\\s)${escapeRegExp(importLine)}(\\s|$)`, 'm').test(
+      readFileSync(absolute, 'utf8'),
+    );
+  if (imports) return [];
+  return [
+    {
+      path: claudeFile,
+      message: `does not import the project index — add "${importLine}"`,
+      level: 'warning',
+    },
+  ];
 }

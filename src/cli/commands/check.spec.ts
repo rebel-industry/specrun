@@ -136,16 +136,22 @@ describe('specrun check in project mode', () => {
     );
   }
 
+  /** MRD-10: each project's CLAUDE.md imports its index. */
+  function writeClaudeImports(...roots: string[]): void {
+    for (const root of roots) writeFile(`${root}/CLAUDE.md`, '# Project\n\n@specrun/INDEX.md\n');
+  }
+
   it('groups the output by project, then ADRs and the root index', async () => {
     writeProjectConfig();
     writeProjectMap('tools/bro/specrun/features', 'editor/classes', []);
     writeProjectMap('tools/simulator/specrun/features', 'export/api', ['engine:combat/resolve']);
+    writeClaudeImports('tools/bro', 'tools/simulator');
     writeAdr();
     writeIndex(dir, loadConfig(dir));
     expect(await check()).toBe(
       [
-        'bro       features ok',
-        'simulator features: 1 error',
+        'bro       features ok · index ok',
+        'simulator features: 1 error · index ok',
         '  tools/simulator/specrun/features/export/api.md',
         '    depends_on: unknown feature "engine:combat/resolve"',
         'engine    no feature map (skipped)',
@@ -162,10 +168,11 @@ describe('specrun check in project mode', () => {
     writeProjectConfig();
     writeProjectMap('tools/bro/specrun/features', 'editor/classes', []);
     writeFile('specrun/features/README.md', '# Features\n');
+    writeClaudeImports('tools/bro');
     writeIndex(dir, loadConfig(dir));
     expect(await check()).toBe(
       [
-        'bro       features ok',
+        'bro       features ok · index ok',
         'simulator no feature map (skipped)',
         'engine    no feature map (skipped)',
         'repo      1 warning',

@@ -1,5 +1,5 @@
 import type { Problem } from '../features/markdown.js';
-import type { AdrFrontmatter } from './adrSchema.js';
+import { adrProjects, type AdrFrontmatter } from './adrSchema.js';
 import type { AdrDoc, AdrSet } from './loadAdrs.js';
 
 export interface CheckAdrsInput {
@@ -7,6 +7,8 @@ export interface CheckAdrsInput {
   knownSpecs: string[];
   /** The configured specs folder, as named in the `specs` warning. */
   specsDir: string;
+  /** MRD-9: the configured project names; absent or empty in single-map mode. */
+  projects?: readonly string[];
 }
 
 type ValidAdr = AdrDoc & { frontmatter: AdrFrontmatter };
@@ -18,6 +20,7 @@ type ValidAdr = AdrDoc & { frontmatter: AdrFrontmatter };
  */
 export function checkAdrs(set: AdrSet, input: CheckAdrsInput): Problem[] {
   const { knownSpecs, specsDir } = input;
+  const projects = input.projects ?? [];
   const problems: Problem[] = [...set.problems];
   const error = (path: string, message: string): void =>
     void problems.push({ path, message, level: 'error' });
@@ -49,6 +52,14 @@ export function checkAdrs(set: AdrSet, input: CheckAdrsInput): Problem[] {
     for (const spec of fm.specs) {
       if (!knownSpecs.includes(spec)) {
         warning(path, `specs: "${spec}" not found under ${specsDir}/ or its archive`);
+      }
+    }
+    const tagged = adrProjects(fm);
+    if (tagged.length > 0 && projects.length === 0) {
+      error(path, 'projects: no projects are configured');
+    } else {
+      for (const name of tagged) {
+        if (!projects.includes(name)) error(path, `projects: unknown project "${name}"`);
       }
     }
   }

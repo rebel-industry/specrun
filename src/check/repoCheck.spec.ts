@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeTempRepo } from '../../test/fixtures/specRepo.js';
 import { ConfigSchema } from '../config/configSchema.js';
-import { writeIndex } from '../index/syncIndex.js';
+import { indexPaths, writeIndex } from '../index/syncIndex.js';
 import { runRepoCheck } from './repoCheck.js';
 
 const config = ConfigSchema.parse({ verify: [{ name: 'ok', command: 'true' }] });
@@ -208,10 +208,12 @@ describe('runRepoCheck in project mode', () => {
     write(`${base}/tasks/CE-1.md`, '# CE-1\n');
   }
 
+  /** Feature problems only: the index and CLAUDE.md import checks have their own cases. */
   function problemsOf(): string[] {
     const result = runRepoCheck(dir, projectConfig);
+    const indexes = indexPaths(projectConfig);
     return (result?.problems ?? [])
-      .filter((p) => p.path !== projectConfig.indexFile)
+      .filter((p) => !indexes.includes(p.path) && !p.path.endsWith('CLAUDE.md'))
       .map((p) => `${p.level}|${p.path}|${p.message}`);
   }
 
@@ -226,11 +228,11 @@ describe('runRepoCheck in project mode', () => {
     expect(problemsOf()).toEqual([]);
     expect(result?.features).toBe(2);
     expect(result?.groups?.map((g) => [g.label, g.parts.map((p) => p.status)])).toEqual([
-      ['bro', ['checked']],
-      ['simulator', ['checked']],
+      ['bro', ['checked', 'checked']],
+      ['simulator', ['checked', 'checked']],
       ['engine', ['skipped']],
       ['ADRs', ['skipped']],
-      ['root index', ['skipped']],
+      ['root index', ['checked']],
     ]);
   });
 
@@ -256,7 +258,7 @@ describe('runRepoCheck in project mode', () => {
     expect(problemsOf()).toEqual([
       `error|${tasks}|task CE-1: unknown feature "bro:editor/missing"`,
     ]);
-    expect(runRepoCheck(dir, projectConfig)?.groups?.[0]?.parts).toEqual([
+    expect(runRepoCheck(dir, projectConfig)?.groups?.[0]?.parts.slice(0, 1)).toEqual([
       {
         name: 'features',
         status: 'checked',
@@ -299,6 +301,109 @@ describe('runRepoCheck in project mode', () => {
       `warning|${projectConfig.featuresDir}/README.md|root feature map is ignored because projects are configured — move it into a project`,
     ]);
     expect(result?.features).toBe(1);
+  });
+  function writeTaggedAdr(id: string, projects: string[]): void {
+    write(
+      `${projectConfig.adrDir}/${id}.md`,
+      [
+        '---',
+        `id: ${id}`,
+        'title: Class export writes one JSON file per class',
+        'status: accepted',
+        'date: 2026-11-01',
+        'keywords: [class export, json, file layout]',
+        `projects: [${projects.join(', ')}]`,
+        '---',
+        '## Context',
+        '## Options considered',
+        '## Decision',
+        '## Consequences',
+        '',
+      ].join('\n'),
+    );
+  }
+
+  function indexProblemsOf(): string[] {
+    return (runRepoCheck(dir, projectConfig)?.problems ?? [])
+      .filter((p) => indexPaths(projectConfig).includes(p.path) || p.path.endsWith('CLAUDE.md'))
+      .map((p) => `${p.level}|${p.path}|${p.message}`);
+  }
+
+  it('reports a stale project index as an error in the project group', () => {
+    writeProjectMap(broMap, 'editor/classes');
+    write('tools/bro/CLAUDE.md', '# Bro\n\n@specrun/INDEX.md\n');
+    writeIndex(dir, projectConfig);
+    writeTaggedAdr('class-export-json', ['bro']);
+    expect(indexProblemsOf()).toEqual([
+      'error|tools/bro/specrun/INDEX.md|index is stale — run specrun index',
+    ]);
+    const bro = runRepoCheck(dir, projectConfig)?.groups?.[0];
+    expect(bro?.parts[1]).toEqual({
+      name: 'index',
+      status: 'checked',
+      problems: [
+        {
+          path: 'tools/bro/specrun/INDEX.md',
+          message: 'index is stale — run specrun index',
+          level: 'error',
+        },
+      ],
+    });
+  });
+
+  it('warns about a missing project index and a missing CLAUDE.md import', () => {
+    writeProjectMap(broMap, 'editor/classes');
+    expect(indexProblemsOf()).toEqual([
+      'warning|tools/bro/specrun/INDEX.md|index file is missing — run specrun index',
+      'warning|tools/bro/CLAUDE.md|does not import the project index — add "@specrun/INDEX.md"',
+      `warning|${projectConfig.indexFile}|index file is missing — run specrun index`,
+    ]);
+  });
+
+  it('names the import relative to the project root for a custom indexFile', () => {
+    const custom = ConfigSchema.parse({
+      verify: [{ name: 'ok', command: 'true' }],
+      projects: [{ name: 'bro', root: 'tools/bro', indexFile: 'tools/bro/docs/INDEX.md' }],
+    });
+    writeProjectMap(broMap, 'editor/classes');
+    write('tools/bro/CLAUDE.md', '# Bro\n\n@specrun/INDEX.md\n');
+    writeIndex(dir, custom);
+    expect(runRepoCheck(dir, custom)?.problems).toEqual([
+      {
+        path: 'tools/bro/CLAUDE.md',
+        message: 'does not import the project index — add "@docs/INDEX.md"',
+        level: 'warning',
+      },
+    ]);
+  });
+
+  it('accepts a CLAUDE.md that imports the project index', () => {
+    writeProjectMap(broMap, 'editor/classes');
+    write('tools/bro/CLAUDE.md', '# Bro\n\nProject notes @specrun/INDEX.md\n');
+    writeIndex(dir, projectConfig);
+    expect(indexProblemsOf()).toEqual([]);
+  });
+
+  it('indexes a project with only tagged ADRs and checks ADR project names', () => {
+    writeTaggedAdr('class-export-json', ['engine']);
+    writeTaggedAdr('replay-format', ['tools']);
+    write('engine/CLAUDE.md', '@specrun/INDEX.md\n');
+    writeIndex(dir, projectConfig);
+    const result = runRepoCheck(dir, projectConfig);
+    expect(result?.problems).toEqual([
+      {
+        path: `${projectConfig.adrDir}/replay-format.md`,
+        message: 'projects: unknown project "tools"',
+        level: 'error',
+      },
+    ]);
+    expect(result?.groups?.map((g) => [g.label, g.parts.map((p) => p.name)])).toEqual([
+      ['bro', ['features']],
+      ['simulator', ['features']],
+      ['engine', ['features', 'index']],
+      ['ADRs', [null]],
+      ['root index', [null]],
+    ]);
   });
 });
 
