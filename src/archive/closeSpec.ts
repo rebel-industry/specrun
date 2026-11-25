@@ -3,6 +3,7 @@ import { join } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { EVENTS_FILE, readEvents } from '../events/eventStore.js';
 import { deriveState } from '../events/taskState.js';
+import { refuseProposedAdrs, proposedAdrsOf } from '../adr/proposedAdrs.js';
 import { createGit } from '../git/git.js';
 import { runsShared, SHARED_BRANCH } from '../git/workspace.js';
 import { PROTECTED_BRANCHES, worktreePath } from '../git/worktree.js';
@@ -69,6 +70,8 @@ export interface CloseResult extends MergeResult {
   archive: ArchiveResult;
   /** The spec branch, when close deleted it (archive only removes it with a worktree). */
   deletedBranch: string | null;
+  /** Ids of ADRs of the spec that were still proposed; only non-empty with `force` (IXD-14). */
+  proposedAdrs: string[];
 }
 
 /** `--into`, else the main checkout's branch, else (checkout on the spec branch) main / master. */
@@ -131,6 +134,10 @@ export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise
       ]);
     }
   }
+  const proposedAdrs = refuseProposedAdrs(
+    [{ spec: name, ids: proposedAdrsOf(base, config, [name]) }],
+    options.force,
+  );
   if (base === worktree && !(await createGit(worktree, deps.run).isClean())) {
     throw new SpecrunError('git-failed', `Worktree ${worktree} has uncommitted changes`, [
       'commit or discard them first — only committed work is merged',
@@ -152,7 +159,7 @@ export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise
     await git.deleteBranch(branch, true);
     deletedBranch = branch;
   }
-  return { ...merged, archive, deletedBranch };
+  return { ...merged, archive, deletedBranch, proposedAdrs };
 }
 
 /**

@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { writeAdr } from '../../test/fixtures/adr.js';
+import { writeAdr, writeAdrOfSpecs } from '../../test/fixtures/adr.js';
 import { makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema, type Config } from '../config/configSchema.js';
@@ -163,6 +163,37 @@ describe('closeSpec', () => {
     writeFileSync(join(repo, 'shared.txt'), 'edited\n');
     await expect(close()).rejects.toThrow('has changes');
     expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+  });
+
+  it('refuses a proposed ADR of the spec before merging, unless forced', async () => {
+    finishTasks(worktree);
+    writeAdrOfSpecs(worktree, indexConfig, 'quest-state-machine', 'proposed', ['demo']);
+    writeAdrOfSpecs(worktree, indexConfig, 'loot-tables', 'accepted', ['demo']);
+    writeAdrOfSpecs(worktree, indexConfig, 'zone-map', 'proposed', ['other']);
+    git(worktree, 'add', '-A');
+    git(worktree, 'commit', '-q', '-m', 'docs: adrs');
+    const head = git(repo, 'rev-parse', 'HEAD');
+
+    await expect(close()).rejects.toMatchObject({
+      summary: 'Cannot close demo: 1 ADR still proposed (quest-state-machine).',
+      details: ['Run `specrun review demo` first, or close with --force.'],
+    });
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+    expect(archived()).toBe(false);
+
+    const { result } = await close({ force: true });
+    expect(result.proposedAdrs).toEqual(['quest-state-machine']);
+    expect(archived()).toBe(true);
+  });
+
+  it('is not blocked by accepted or other-spec ADRs', async () => {
+    finishTasks(worktree);
+    writeAdrOfSpecs(worktree, indexConfig, 'loot-tables', 'accepted', ['demo']);
+    writeAdrOfSpecs(worktree, indexConfig, 'zone-map', 'proposed', ['other']);
+    git(worktree, 'add', '-A');
+    git(worktree, 'commit', '-q', '-m', 'docs: adrs');
+    const { result } = await close();
+    expect(result.proposedAdrs).toEqual([]);
   });
 
   it('aborts a conflicting merge and leaves the checkout as it was', async () => {

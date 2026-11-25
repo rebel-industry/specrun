@@ -28,3 +28,32 @@ export function writeAdr(
     ].join('\n'),
   );
 }
+
+/** Writes an ADR with the given status that belongs to `specs`. */
+export function writeAdrOfSpecs(
+  repoRoot: string,
+  config: Pick<Config, 'adrDir'>,
+  id: string,
+  status: 'proposed' | 'accepted' | 'rejected',
+  specs: string[],
+): void {
+  mkdirSync(join(repoRoot, config.adrDir), { recursive: true });
+  writeFileSync(
+    join(repoRoot, config.adrDir, `${id}.md`),
+    [
+      '---',
+      `id: ${id}`,
+      `title: Use ${id.replaceAll('-', ' ')}`,
+      `status: ${status}`,
+      'date: 2026-11-01',
+      `keywords: [${[...id.split('-'), 'format'].slice(0, 8).join(', ')}]`,
+      `specs: [${specs.join(', ')}]`,
+      '---',
+      '## Context',
+      '## Options considered',
+      '## Decision',
+      '## Consequences',
+      '',
+    ].join('\n'),
+  );
+}

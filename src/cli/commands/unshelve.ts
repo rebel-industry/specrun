@@ -11,7 +11,12 @@ import { isProcessAlive } from '../../runner/lock.js';
 import type { CliDeps } from '../cliDeps.js';
 import { conflictResolvers } from '../conflictSession.js';
 import { archiveLines } from './archive.js';
-import { merged, progressLine as closeProgressLine, type CloseOverrides } from './close.js';
+import {
+  merged,
+  progressLine as closeProgressLine,
+  warningLines,
+  type CloseOverrides,
+} from './close.js';
 
 function progressLine(step: UnshelveStep): string {
   switch (step.step) {
@@ -54,7 +59,11 @@ export function unshelveLines(name: string, result: UnshelveResult): string[] {
     lines.push(`Finish it with specrun run ${name}, then specrun close ${name}.`);
     return lines;
   }
-  lines.push(`Closed ${name}: ${merged(closed)}`, ...archiveLines(name, closed.archive));
+  lines.push(
+    ...warningLines(closed.proposedAdrs),
+    `Closed ${name}: ${merged(closed)}`,
+    ...archiveLines(name, closed.archive),
+  );
   if (closed.deletedBranch !== null) lines.push(`  deleted branch ${closed.deletedBranch}`);
   if (result.remote !== null) {
     lines.push(
@@ -71,7 +80,7 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
     .description('Bring a shelved spec back, merge it and archive it as merged')
     .argument('<spec>', 'spec folder name')
     .option('--into <branch>', 'revive and merge on this branch instead of the checked-out one')
-    .option('--force', 'merge although tasks are unfinished (passed on to archive)')
+    .option('--force', 'merge although tasks are unfinished or ADRs proposed')
     .option('--no-merge', 'only bring the spec back, to finish it with specrun run')
     .action(async (name: string, flags: { into?: string; force?: boolean; merge: boolean }) => {
       const repoRoot = findRepoRoot(deps.cwd);

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeAdrOfSpecs } from '../../test/fixtures/adr.js';
 import { eventLine, makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema } from '../config/configSchema.js';
@@ -84,6 +85,24 @@ describe('closeAll', () => {
       details: ['demo: D-2 (todo)', expect.stringContaining('--force')],
     });
     expect(existsSync(join(repo, 'feature.txt'))).toBe(false);
+  });
+
+  it('refuses a proposed ADR of a member spec before merging, unless forced', async () => {
+    ranShared(doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1));
+    writeAdrOfSpecs(shared, deps.config, 'quest-state-machine', 'proposed', ['demo']);
+    writeAdrOfSpecs(shared, deps.config, 'loot-tables', 'accepted', ['demo']);
+    git(shared, 'add', '-A');
+    git(shared, 'commit', '-q', '-m', 'docs: adrs');
+
+    await expect(closeAll({ force: false }, { ...deps, repoRoot: repo })).rejects.toMatchObject({
+      summary: 'Cannot close demo: 1 ADR still proposed (quest-state-machine).',
+      details: ['Run `specrun review demo` first, or close with --force.'],
+    });
+    expect(existsSync(join(repo, 'feature.txt'))).toBe(false);
+
+    const result = await closeAll({ force: true }, { ...deps, repoRoot: repo });
+    expect(result.proposedAdrs).toEqual(['quest-state-machine']);
+    expect(existsSync(join(repo, 'feature.txt'))).toBe(true);
   });
 
   it('refuses when no spec ran on the shared branch', async () => {

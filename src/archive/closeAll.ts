@@ -3,6 +3,7 @@ import { join, relative } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { EVENTS_FILE, readEvents } from '../events/eventStore.js';
 import { deriveState } from '../events/taskState.js';
+import { proposedAdrsOf, refuseProposedAdrs, uniqueIds } from '../adr/proposedAdrs.js';
 import { createGit } from '../git/git.js';
 import { ranShared, SHARED_BRANCH, SHARED_ID, sharedWorktreePath } from '../git/workspace.js';
 import { lockFile, readLockPid } from '../runner/lock.js';
@@ -22,6 +23,8 @@ export interface CloseAllResult extends MergeResult {
   archived: { spec: string; archive: ArchiveResult }[];
   /** Relative to the repo root; null with `"worktree": false`. */
   removedWorktree: string | null;
+  /** Ids of ADRs of the members still proposed; only non-empty with `force` (IXD-14). */
+  proposedAdrs: string[];
 }
 
 /**
@@ -73,6 +76,8 @@ export async function closeAll(options: CloseAllOptions, deps: CloseDeps): Promi
       ]);
     }
   }
+  const found = members.map((spec) => ({ spec, ids: proposedAdrsOf(root, config, [spec]) }));
+  const proposedAdrs = options.force ? uniqueIds(found) : refuseProposedAdrs(found, false);
   if (root === worktree && !(await createGit(worktree, deps.run).isClean())) {
     throw new SpecrunError('git-failed', `Worktree ${worktree} has uncommitted changes`, [
       'commit or discard them first — only committed work is merged',
@@ -97,5 +102,5 @@ export async function closeAll(options: CloseAllOptions, deps: CloseDeps): Promi
     removedWorktree = relative(repoRoot, worktree);
   }
   if (await git.branchExists(SHARED_BRANCH)) await git.deleteBranch(SHARED_BRANCH);
-  return { ...merged, archived, removedWorktree };
+  return { ...merged, archived, removedWorktree, proposedAdrs };
 }

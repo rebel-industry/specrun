@@ -1,7 +1,10 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, rmSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { dirname, join, relative } from 'node:path';
 import { parse } from 'yaml';
+import { proposedAdrsOf, refuseProposedAdrs } from '../adr/proposedAdrs.js';
+import type { Config } from '../config/configSchema.js';
 import { formatIssues } from '../config/loadConfig.js';
 import { SpecrunError } from '../errors.js';
 import { completeEvent, EVENTS_FILE, parseEvents } from '../events/eventStore.js';
@@ -63,7 +66,14 @@ export interface UnshelveResult {
   /** Reviewed deviations of history.json, recorded in the branch's log again. */
   carriedReviewed: number;
   /** Null with `--no-merge`. */
-  closed: (MergeResult & { archive: ArchiveResult; deletedBranch: string | null }) | null;
+  closed:
+    | (MergeResult & {
+        archive: ArchiveResult;
+        deletedBranch: string | null;
+        /** Still-proposed ADRs of the spec; only non-empty with `force` (IXD-14). */
+        proposedAdrs: string[];
+      })
+    | null;
 }
 
 /** The local branch as fresh as the remote's; refuses when they have diverged. */
@@ -109,6 +119,33 @@ async function syncBranch(
 }
 
 /** Tasks not done according to the branch's own copy of the spec and its log. */
+/**
+ * The spec is restored from `branch`, so its ADRs are read from there: the ADR folder is copied
+ * to a temporary directory, which `proposedAdrsOf` reads like a checkout.
+ */
+async function proposedAdrsOnBranch(
+  git: Git,
+  config: Config,
+  branch: string,
+  name: string,
+): Promise<string[]> {
+  const adrDir = config.adrDir.replace(/\\/g, '/').replace(/\/+$/, '');
+  const files = (await git.listFiles(branch)).filter((file) => file.startsWith(`${adrDir}/`));
+  if (files.length === 0) return [];
+  const temp = mkdtempSync(join(tmpdir(), 'specrun-adrs-'));
+  try {
+    for (const file of files) {
+      const content = await git.showFile(branch, file);
+      if (content === null) continue;
+      mkdirSync(dirname(join(temp, file)), { recursive: true });
+      writeFileSync(join(temp, file), content);
+    }
+    return proposedAdrsOf(temp, config, [name]);
+  } finally {
+    rmSync(temp, { recursive: true, force: true });
+  }
+}
+
 async function unfinishedOnBranch(
   git: Git,
   branch: string,
@@ -212,6 +249,12 @@ export async function unshelveSpec(
       ]);
     }
   }
+  const proposedAdrs = options.merge
+    ? refuseProposedAdrs(
+        [{ spec: name, ids: await proposedAdrsOnBranch(git, config, branch, name) }],
+        options.force,
+      )
+    : [];
   const current = await git.currentBranch();
   const into = await targetBranch(options.into, current, branch, (b) => git.branchExists(b));
   if (!(await git.branchExists(into))) {
@@ -274,5 +317,5 @@ export async function unshelveSpec(
     await git.deleteBranch(branch, true);
     deletedBranch = branch;
   }
-  return { ...result, closed: { ...merged, archive, deletedBranch } };
+  return { ...result, closed: { ...merged, archive, deletedBranch, proposedAdrs } };
 }
