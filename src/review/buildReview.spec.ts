@@ -21,6 +21,7 @@ const context: ReviewContext = {
       decisions: ['| TRD-3 | Rules | Never change firestore.rules |'],
       lastRow: { decision: 40, question: 70 },
       next: { task: 'TR-26', decision: 'TRD-41', question: 'Q9' },
+      proposedAdrs: [],
       tasks: [
         {
           id: 'TR-6',
@@ -62,6 +63,7 @@ const context: ReviewContext = {
       decisions: [],
       lastRow: { decision: null, question: null },
       next: { task: null, decision: null, question: null },
+      proposedAdrs: [],
       tasks: [
         {
           id: 'OLD-1',

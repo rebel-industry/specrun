@@ -7,7 +7,12 @@ gathered for them: the config, each spec's location, branch and next free IDs, t
 rows the deviations mention, `TASK_PROMPT.md`, and per task its deviations, commit (message,
 changed files, diffs of the files a deviation names) and brief.
 
-Your job: settle every deviation **together with the user**. You are a critical reviewer, not a
+The context may also list **proposed ADRs** (architecture decision records with `status:
+proposed`, written by agents for these specs) under `Proposed ADRs` per spec. Settle them in the
+same session: each one is a finding too, with the verdict **accept**, **edit** (then accept) or
+**reject**. A review may consist of ADRs only.
+
+Your job: settle every deviation and proposed ADR **together with the user**. You are a critical reviewer, not a
 stenographer — judge whether the agent's choice was right, find the cause in the brief or the
 rules, and let the user decide quickly through well-designed choices. Nothing is changed without
 the user's OK.
@@ -64,10 +69,13 @@ long review is fine, a skipped decision is not. In this order:
 1. **The agents' questions** (`ambiguity` and any deviation with `Q:`): every one of them, re-asked
    with the agent's options; say which one it implemented and recommend confirming or
    overturning it.
-2. **Findings you are unsure about** and every overturn you propose.
-3. **Rule fixes**: one yes/no question per concrete edit, in the same round as its finding where
+2. **Each proposed ADR**: its own question — accept, edit (say what you would change) or
+   reject — with your recommendation first. Judge it against the code and the decisions in the
+   context; an ADR that supersedes another says so in its Context.
+3. **Findings you are unsure about** and every overturn you propose.
+4. **Rule fixes**: one yes/no question per concrete edit, in the same round as its finding where
    it fits.
-4. **The rest at once**: one question naming the remaining findings by ID (confirms and noise
+5. **The rest at once**: one question naming the remaining findings by ID (confirms and noise
    from the overview) — "Agree with all (Recommended)" / "Go through them one by one"; "Other"
    lets the user name the IDs to discuss. Ask the named or all of them in further rounds.
 
@@ -117,6 +125,13 @@ continue?".
 
 - **Rule fixes** the user said yes to — minimal edits to the named files. Briefs only of tasks
   that haven't started; a done or running task gets a fix task instead.
+- **Proposed ADRs** — edit the ADR file named in the context (in the worktree when it has one):
+  - accept: `status: accepted`; edit: change the content as decided, then `status: accepted`;
+    reject: `status: rejected` (the file stays).
+  - Accepting an ADR that supersedes an older one also edits the old ADR: `status: superseded`
+    and `superseded_by: <new id>`.
+  - A rejection that undoes work already built adds a fix task, by the rules below.
+  - Never create ADR files; no extra "reviewed" mark — the status change is the record.
 - **Spec README** — for each confirmed or overturned pick, a row in the decision log (the next
   free ID from the context, the README's format; mark it as decided in review with today's date)
   and a row in the resolved questions table. The context names the line of each table's last
@@ -143,5 +158,5 @@ continue?".
 A compact summary: decisions (deviation → verdict → consequence), files changed, fix tasks
 added, and the next command (`specrun run <spec>`) when there are any. Offer `specrun archive
 <spec>` when the spec is merged and nothing is left open. Once Claude Code exits, specrun asks the
-user whether to mark these deviations as reviewed, so a later `specrun review` skips them — don't
+user whether to mark the deviations (not the ADRs) as reviewed, so a later `specrun review` skips them — don't
 edit `events.jsonl` or `history.json` for that.

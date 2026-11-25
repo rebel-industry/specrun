@@ -54,18 +54,6 @@ export async function runReview(
     flags.kind,
     includeReviewed,
   );
-  if (entries.length === 0) {
-    const skipped = includeReviewed
-      ? 0
-      : selectDeviations(repoRoot, config, names, flags.kind, true).entries.length;
-    deps.stdout(
-      skipped === 0
-        ? 'No deviations reported — nothing to review.\n'
-        : `All ${skipped} deviation(s) were reviewed before — --include-reviewed shows them again.\n`,
-    );
-    return null;
-  }
-
   const context = await gatherReviewContext({
     repoRoot,
     config,
@@ -74,6 +62,18 @@ export async function runReview(
     entries,
     run: overrides.run ?? runCommand,
   });
+  const adrCount = context.specs.reduce((sum, spec) => sum + spec.proposedAdrs.length, 0);
+  if (entries.length === 0 && adrCount === 0) {
+    const skipped = includeReviewed
+      ? 0
+      : selectDeviations(repoRoot, config, names, flags.kind, true).entries.length;
+    deps.stdout(
+      skipped === 0
+        ? 'No deviations or proposed ADRs — nothing to review.\n'
+        : `All ${skipped} deviation(s) were reviewed before — --include-reviewed shows them again.\n`,
+    );
+    return null;
+  }
   const command = [
     'specrun review',
     ...names,
@@ -99,8 +99,12 @@ export async function runReview(
   mkdirSync(dir, { recursive: true });
   const file = join(dir, `${names.length === 0 ? 'all' : names.join('+')}.md`);
   writeFileSync(file, review.systemPrompt);
+  const parts = [
+    entries.length > 0 ? `${entries.length} deviation(s)` : null,
+    adrCount > 0 ? `${adrCount} proposed ADR(s)` : null,
+  ].filter((part) => part !== null);
   deps.stdout(
-    `Reviewing ${entries.length} deviation(s) with Claude — context in ${relative(repoRoot, file)}\n`,
+    `Reviewing ${parts.join(' and ')} with Claude — context in ${relative(repoRoot, file)}\n`,
   );
   const result = await (overrides.launch ?? runInteractive)(
     'claude',

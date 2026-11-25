@@ -9,6 +9,7 @@ import {
   writeDemoSpec,
 } from '../../../test/fixtures/specRepo.js';
 import { createScriptedPrompter } from '../../../test/fakes/fakePrompter.js';
+import { writeAdrOfSpecs } from '../../../test/fixtures/adr.js';
 import { writeArchivedHistory } from '../../../test/fixtures/archive.js';
 import { doneTask } from '../../../test/fixtures/taskEvents.js';
 import { readArchivedHistories } from '../../archive/history.js';
@@ -138,7 +139,41 @@ describe('specrun review', () => {
     await expect(review([], { interactive: false })).rejects.toThrow('needs a terminal');
     const empty = await review(['--kind', 'constraint']);
     expect(empty.launches).toEqual([]);
-    expect(empty.out).toBe('No deviations reported — nothing to review.\n');
+    expect(empty.out).toBe('No deviations or proposed ADRs — nothing to review.\n');
+  });
+
+  describe('proposed ADRs', () => {
+    const adrConfig = ConfigSchema.parse({ verify: [{ name: 'test', command: 'true' }] });
+
+    it('starts on proposed ADRs alone and leaves the zero deviation part out', async () => {
+      writeAdrOfSpecs(dir, adrConfig, 'use-event-log', 'proposed', ['demo']);
+      writeAdrOfSpecs(dir, adrConfig, 'use-old-log', 'accepted', ['demo']);
+      writeAdrOfSpecs(dir, adrConfig, 'use-other-log', 'proposed', ['other']);
+      const { launches, out } = await review(['demo', '--kind', 'constraint']);
+
+      expect(out).toContain(
+        'Reviewing 1 proposed ADR(s) with Claude — context in .specrun/review/demo.md',
+      );
+      const prompt = readFileSync(String(launches[0]?.args[1]), 'utf8');
+      expect(prompt).toContain('Proposed ADRs');
+      expect(prompt).toContain('specrun/adr/use-event-log.md');
+      expect(prompt).not.toContain('use-old-log');
+      expect(prompt).not.toContain('use-other-log');
+      expect(String(launches[0]?.args[2])).toContain('1 proposed ADR(s)');
+    });
+
+    it('counts both parts and asks to mark only deviations', async () => {
+      writeAdrOfSpecs(dir, adrConfig, 'use-event-log', 'proposed', ['demo']);
+      const { out, prompts } = await review(['demo', '--kind', 'scope'], { answers: ['n'] });
+      expect(out).toContain('Reviewing 1 deviation(s) and 1 proposed ADR(s) with Claude');
+      expect(prompts.join('')).toContain('Mark the 1 deviation(s) as reviewed?');
+    });
+
+    it('does not ask about reviewing with no deviations', async () => {
+      writeAdrOfSpecs(dir, adrConfig, 'use-event-log', 'proposed', ['demo']);
+      const { prompts } = await review(['demo', '--kind', 'constraint']);
+      expect(prompts).toEqual([]);
+    });
   });
 
   it('marks the reviewed deviations on yes, so the next review skips them', async () => {

@@ -1,7 +1,8 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeAdrOfSpecs } from '../../test/fixtures/adr.js';
 import { eventLine, makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { loadRunHistory } from '../cli/specInputs.js';
@@ -118,6 +119,39 @@ describe('gatherReviewContext', () => {
     // Only the file a deviation names gets its diff.
     expect(task?.commit?.diffs.map((d) => d.path)).toEqual(['src/rules.txt']);
     expect(task?.commit?.diffs[0]?.diff).toContain('+allow all');
+  });
+});
+
+describe('gatherReviewContext proposed ADRs', () => {
+  async function gather(names: string[]): ReturnType<typeof gatherReviewContext> {
+    const config = loadConfig(dir);
+    const { inputs, archived } = loadRunHistory(dir, config, names);
+    return gatherReviewContext({ repoRoot: dir, config, inputs, archived, entries: [], run });
+  }
+
+  it('lists only proposed ADRs of the spec, read from the worktree when one exists', async () => {
+    const config = loadConfig(dir);
+    writeAdrOfSpecs(dir, config, 'use-checkout-adr', 'proposed', ['demo']);
+    writeAdrOfSpecs(dir, config, 'use-accepted-adr', 'accepted', ['demo']);
+    writeAdrOfSpecs(dir, config, 'use-other-adr', 'proposed', ['other']);
+    const worktree = join(dir, '.specrun', 'worktrees', 'demo');
+    cpSync(join(dir, 'specrun', 'specs'), join(worktree, 'specrun', 'specs'), { recursive: true });
+    writeAdrOfSpecs(worktree, config, 'use-worktree-adr', 'proposed', ['demo']);
+
+    const { specs } = await gather(['demo']);
+
+    expect(specs).toHaveLength(1);
+    expect(specs[0]?.tasks).toEqual([]);
+    expect(specs[0]?.proposedAdrs.map((a) => [a.path, a.title])).toEqual([
+      ['.specrun/worktrees/demo/specrun/adr/use-worktree-adr.md', 'Use use worktree adr'],
+    ]);
+    expect(specs[0]?.proposedAdrs[0]?.content).toContain('status: proposed');
+  });
+
+  it('reads the main checkout without a worktree', async () => {
+    writeAdrOfSpecs(dir, loadConfig(dir), 'use-checkout-adr', 'proposed', ['demo']);
+    const { specs } = await gather([]);
+    expect(specs[0]?.proposedAdrs.map((a) => a.path)).toEqual(['specrun/adr/use-checkout-adr.md']);
   });
 });
 
