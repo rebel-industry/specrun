@@ -21,18 +21,19 @@ export function runCheck(deps: CliDeps): void {
   const warnings = result.problems.filter((p) => p.level === 'warning');
   if (result.groups !== undefined) {
     deps.stdout(renderGroups(result.groups));
-    deps.stdout(`${count(errors.length, 'error')}, ${count(warnings.length, 'warning')}\n`);
   } else {
     for (const p of [...errors, ...warnings]) deps.stdout(`${prefix(p)}${p.path}: ${p.message}\n`);
-    if (errors.length === 0 && warnings.length === 0) {
-      deps.stdout(
-        `OK — ${String(result.features)} features, ${String(result.adrs)} ADRs, index up to date\n`,
-      );
-    } else {
-      deps.stdout(`${String(errors.length)} errors, ${String(warnings.length)} warnings\n`);
-    }
   }
+  deps.stdout(closingLine(result.features, result.adrs, errors.length, warnings.length));
   if (errors.length > 0) process.exitCode = 1;
+}
+
+/** MRD-30: both modes close identically. */
+function closingLine(features: number, adrs: number, errors: number, warnings: number): string {
+  if (errors === 0 && warnings === 0) {
+    return `OK — ${String(features)} features, ${String(adrs)} ADRs, index up to date\n`;
+  }
+  return `${String(errors)} errors, ${String(warnings)} warnings\n`;
 }
 
 function prefix(problem: Problem): string {

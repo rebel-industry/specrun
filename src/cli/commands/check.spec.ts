@@ -157,7 +157,7 @@ describe('specrun check in project mode', () => {
         'engine    no feature map (skipped)',
         'ADRs      ok',
         'root index ok',
-        '1 error, 0 warnings',
+        '1 errors, 0 warnings',
         '',
       ].join('\n'),
     );
@@ -180,11 +180,21 @@ describe('specrun check in project mode', () => {
         '    warning: root feature map is ignored because projects are configured — move it into a project',
         'ADRs      no specrun/adr/ (skipped)',
         'root index ok',
-        '0 errors, 1 warning',
+        '0 errors, 1 warnings',
         '',
       ].join('\n'),
     );
     expect(process.exitCode).toBeUndefined();
+  });
+
+  it('closes a clean project-mode repo with the OK line', async () => {
+    writeProjectConfig();
+    writeProjectMap('tools/bro/specrun/features', 'editor/classes', []);
+    writeClaudeImports('tools/bro');
+    writeIndex(dir, loadConfig(dir));
+    expect((await check()).split('\n').slice(-2)[0]).toBe(
+      'OK — 1 features, 0 ADRs, index up to date',
+    );
   });
 
   it('prints the project-mode nothing-there line', async () => {
