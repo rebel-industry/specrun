@@ -94,6 +94,16 @@ function taskSection(task: ReviewTask): string {
   ].join('\n\n');
 }
 
+function adrSection(spec: ReviewSpecContext): string | null {
+  if (spec.proposedAdrs.length === 0) return null;
+  const adrs = spec.proposedAdrs.map((adr) =>
+    adr.content === null
+      ? `#### ${adr.title}\n\nADR ${adr.path}: not included (over the size budget) — read it.`
+      : `#### ${adr.title}\n\n${tagged('adr', `path="${adr.path}"`, adr.content)}`,
+  );
+  return `### Proposed ADRs\n\n${adrs.join('\n\n')}`;
+}
+
 function specSection(spec: ReviewSpecContext): string {
   return [
     `## Spec ${spec.name} — ${spec.title}`,
@@ -103,6 +113,7 @@ function specSection(spec: ReviewSpecContext): string {
       : `Decision log rows the deviations mention:\n\n${spec.decisions.join('\n')}`,
     spec.taskPrompt === null ? null : tagged('task-prompt', '', spec.taskPrompt),
     ...spec.tasks.map(taskSection),
+    adrSection(spec),
   ]
     .filter((part) => part !== null)
     .join('\n\n');
@@ -122,11 +133,16 @@ export function renderContext(context: ReviewContext): string {
 }
 
 export function buildReview(input: ReviewInput): ReviewPrompt {
+  const adrCount = input.context.specs.reduce((sum, s) => sum + s.proposedAdrs.length, 0);
+  const adrNote =
+    adrCount === 0
+      ? ''
+      : ` The ${adrCount} proposed ADR(s) in the context (path, title, content) are part of it: judge each as accept, edit or reject.`;
   const instructions = input.instructions ?? readFileSync(REVIEW_PROMPT_PATH, 'utf8');
   return {
     systemPrompt: `${instructions.trimEnd()}\n\n---\n\n${renderContext(input.context)}\n`,
     message: [
-      `Let's review these deviations together (\`${input.command}\`). The review context has the briefs, commits and decisions behind them.`,
+      `Let's review these deviations together (\`${input.command}\`). The review context has the briefs, commits and decisions behind them.${adrNote}`,
       input.listing.trimEnd(),
     ].join('\n\n'),
   };

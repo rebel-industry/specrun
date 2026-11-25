@@ -13,8 +13,15 @@ tests:
   - src/review/reviewContext.spec.ts
   - src/cli/commands/review.spec.ts
 specs:
-  - v1
   - 004-multi-account
+  - 006-epics
+keywords:
+  - review
+  - deviations
+  - verdict
+  - overturn
+  - proposed ADR
+  - specrun review
 ---
 
 # Deviation review
@@ -34,10 +41,12 @@ needed already gathered, so decisions are quick and end up in the right place.
 - The review opens with an overview of every deviation and its proposed verdict, then asks until each one is decided.
 - Every option of a question shows a preview of what it changes, what it costs and what it rules out.
 - Lessons tied to one feature go into that feature's doc when the repo has a feature map.
+- A user can settle proposed ADRs of a spec in the same session: accept, reject, or supersede, each with its own question.
 - Reviewed deviations are marked and left out of later reviews unless asked for.
 
 ## Expectations
 
+- A spec with proposed ADRs is reviewed even when it has no deviations.
 - Nothing is changed without the user's OK.
 - No deviation is settled without the user: the clear cases get one question of their own.
 - An answer is final; a later question never undoes a decision made earlier.
@@ -45,4 +54,5 @@ needed already gathered, so decisions are quick and end up in the right place.
 
 ## Pitfalls
 
+- An ADR too large for the context budget is listed by path only; the session reads it itself.
 - Already reviewed deviations only reappear with the include-reviewed option.

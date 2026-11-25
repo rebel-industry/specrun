@@ -21,9 +21,16 @@ tests:
   - src/cli/commands/plan.spec.ts
   - src/plugin/templates.spec.ts
 specs:
-  - v1
   - 001-plan-command
   - 004-multi-account
+  - 006-epics
+keywords:
+  - plan
+  - specrun plan
+  - write-spec
+  - refine
+  - spec folder
+  - planning session
 ---
 
 # Planning and writing specs
@@ -42,6 +49,7 @@ consistent and the cost of planning is visible. Decisions: PLD-1 to PLD-11 in
 - Planning runs fixed phases: context, refine with a checklist and questions, a gate before writing, writing, validation.
 - The refine skill turns a vague request into decisions by asking the user focused questions.
 - The write-spec skill writes the README, task list, briefs and task rules into the prepared folder.
+- Planning reads the index and relevant ADRs, and the written spec proposes ADRs for decisions that outlive it.
 - The finished spec is validated with the status command before the session ends.
 - The session proposes a commit message describing the spec, used when the spec is committed.
 - Each planning session's turns and tokens are logged in the spec and show up in stats.
@@ -58,6 +66,8 @@ consistent and the cost of planning is visible. Decisions: PLD-1 to PLD-11 in
 - Only tokens are recorded for planning, no prices.
 
 ## Pitfalls
+
+- A docs task in a spec names the ADRs it touches under `adrs:` and ends with `specrun check`.
 
 - An uncommitted spec folder can collide with a later merge — after an invalid spec or a failed
   commit, commit it by hand before running.

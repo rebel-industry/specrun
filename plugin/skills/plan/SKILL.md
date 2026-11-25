@@ -22,7 +22,8 @@ restate their rules.
 Read the specrun context from the system prompt. `CLAUDE.md` is already loaded. Read only the
 code and docs the request touches. If the folder has files, they are the state to continue from.
 If the context names a **Feature map**, read its README first, then only the docs of the
-features the request touches (format: **feature-map** skill). "No feature map" → skip this.
+features the request touches (format: **feature-map** skill). Read the index (`indexFile`) and
+the ADRs the request touches (**adr** skill). "No feature map" → skip this.
 Without a `<request>`, ask the user what to plan.
 
 ## 2. Refine
@@ -49,7 +50,8 @@ Ask one `AskUserQuestion`: **"Write the spec now?"** with the options **Write th
 ## 4. Write
 
 Follow the **write-spec** skill into the folder from the context, exactly as given: write the
-spec into that folder, don't compute a new number or rename it.
+spec into that folder, don't compute a new number or rename it. Write the proposed ADRs
+(**adr** skill) together with the spec.
 
 ## 5. Validate
 

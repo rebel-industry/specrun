@@ -17,13 +17,17 @@ export interface CheckFeatureMapInput {
   specTaskFeatures: SpecTaskFeatures[];
   /** Names of active and archived specs (for the `specs` warning). */
   knownSpecs: string[];
+  /** Ids of the repo's ADRs (for `adrs:`); empty when the repo has no ADRs. */
+  adrIds: string[];
 }
 
 const MIN_CAPABILITIES = 3;
+const MIN_KEYWORDS = 3;
+const MAX_KEYWORDS = 8;
 
 /** FMD-6: errors and warnings of a loaded feature map; pure, the caller reads the repo's specs. */
 export function checkFeatureMap(map: FeatureMap, input: CheckFeatureMapInput): Problem[] {
-  const { repoRoot, config, specTaskFeatures, knownSpecs } = input;
+  const { repoRoot, config, specTaskFeatures, knownSpecs, adrIds } = input;
   const featuresDir = config.featuresDir.replace(/\\/g, '/').replace(/\/+$/, '');
   const problems: Problem[] = [...map.problems];
   const error = (path: string, message: string): void =>
@@ -89,6 +93,18 @@ export function checkFeatureMap(map: FeatureMap, input: CheckFeatureMapInput): P
         if (!knownSpecs.includes(spec)) {
           warning(doc.path, `specs: "${spec}" not found under ${config.specsDir}/ or its archive`);
         }
+      }
+      for (const adr of fm.adrs) {
+        if (!adrIds.includes(adr)) error(doc.path, `adrs: unknown ADR "${adr}"`);
+      }
+      // Keywords are never an error, so maps written before IXD-7 keep passing.
+      if (fm.keywords === undefined || fm.keywords.length === 0) {
+        warning(doc.path, `no keywords (expected ${String(MIN_KEYWORDS)}–${String(MAX_KEYWORDS)})`);
+      } else if (fm.keywords.length < MIN_KEYWORDS || fm.keywords.length > MAX_KEYWORDS) {
+        warning(
+          doc.path,
+          `${String(fm.keywords.length)} keywords, expected ${String(MIN_KEYWORDS)}–${String(MAX_KEYWORDS)}`,
+        );
       }
     }
     for (const section of REQUIRED_SECTIONS) {

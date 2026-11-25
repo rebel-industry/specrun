@@ -14,8 +14,14 @@ tests:
   - src/cli/commands/status.spec.ts
   - src/cli/commands/set.spec.ts
 specs:
-  - v1
   - 005-retry-blocked
+keywords:
+  - tasks.yaml
+  - spec format
+  - task brief
+  - status
+  - phases
+  - needs
 ---
 
 # Spec format and status

@@ -25,7 +25,7 @@ Output: the approved feature list (ids, titles, areas) and diagram.
 ## 3. Drafts
 
 Start one subagent per area, in parallel. Each writes its area's feature docs per SKILL.md with
-`status: draft`, reading the code and existing docs. A detailed existing doc is linked from the
+`status: draft` and 3–8 `keywords`, reading the code and existing docs. A detailed existing doc is linked from the
 feature doc, not copied. Docs describe what exists now — no plans.
 
 Output: one doc per approved feature, `status: draft`.
@@ -33,10 +33,10 @@ Output: one doc per approved feature, `status: draft`.
 ## 4. Assemble
 
 Write `<featuresDir>/README.md` (intro, the diagram, the `## Features` index) from the approved
-list and the drafts' `depends_on`. Run `specrun features check` and fix every error until it is
+list and the drafts' `depends_on`. Run `specrun check` and fix every error until it is
 green.
 
-Output: a README and a green `specrun features check`.
+Output: a README and a green `specrun check`.
 
 ## 5. Final message
 
@@ -44,7 +44,7 @@ Report:
 
 - the drafts to verify, by id;
 - proposals the user decides on — **don't apply them without an OK**: trim the CLAUDE.md sections
-  the map now covers; add `specrun features check` to `verify` in `specrun.config.json`.
+  the map now covers; add `specrun check` to `verify` in `specrun.config.json`.
 
 Only a human flips `draft` to `verified`. Tell the user to verify docs gradually, e.g. when a spec
 touches them.

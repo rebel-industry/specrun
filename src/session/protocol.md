@@ -20,6 +20,7 @@ implementation notes of its dependencies follow this protocol; the dependencies 
   `diff`, `log`, `show`) are fine. The runner verifies and commits your work.
 - Run every command in the foreground. Never `run_in_background`, `&` or `nohup`: background
   jobs die with the session.
+- A decision beyond your task may be a `proposed` ADR (adr skill), named in `notes`; no deviation.
 - Never disable or skip tests to get green, and don't add dependencies the brief doesn't name.
 - Run the checks the brief or the repository names while you iterate; the runner runs the full
   verification after you finish.

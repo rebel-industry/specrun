@@ -12,6 +12,7 @@ import {
   worktreePath,
   type WorktreeStep,
 } from '../git/worktree.js';
+import { resolveIndexConflict } from '../index/resolveIndexConflict.js';
 import type { ProcessRunner } from '../process/run.js';
 import { listSpecs, loadSpec, SPEC_FILE, specDir, type LoadedSpec } from '../spec/loadSpec.js';
 import { runVerify, verifySteps } from '../verify/verify.js';
@@ -139,20 +140,20 @@ async function mergeBase(
       byHand,
     ]);
   }
-  if (!merged.ok) {
-    deps.reporter.log(
-      'warn',
-      `conflicts in ${merged.conflicts.join(', ')} — a session resolves them`,
-    );
+  const left = merged.ok
+    ? []
+    : await resolveIndexConflict(workspace, deps.config, git, merged.conflicts);
+  if (left.length > 0) {
+    deps.reporter.log('warn', `conflicts in ${left.join(', ')} — a session resolves them`);
     const resolved = await resolveMerge(
-      { cwd: workspace, base, branch: SHARED_BRANCH, conflicts: merged.conflicts },
+      { cwd: workspace, base, branch: SHARED_BRANCH, conflicts: left },
       { ...deps, account: deps.accounts[0], git },
     );
     if (!resolved.ok) {
       throw new SpecrunError(
         'git-failed',
         `The conflicts merging ${base} into ${SHARED_BRANCH} were not resolved (aborted)`,
-        [`conflicted: ${merged.conflicts.join(', ')}`, resolved.reason, byHand],
+        [`conflicted: ${left.join(', ')}`, resolved.reason, byHand],
       );
     }
   }

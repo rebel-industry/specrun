@@ -349,6 +349,32 @@ describe('runSpec', () => {
     expect(git(worktree, 'status', '--porcelain')).toBe('');
   });
 
+  it('writes the index before verify and commits it with the task (IXD-11)', async () => {
+    mkdirSync(join(repo, makeConfig().featuresDir), { recursive: true });
+    writeFileSync(
+      join(repo, makeConfig().featuresDir, 'README.md'),
+      '# Features\n\n## Features\n\n| ID | Title | Summary |\n| --- | --- | --- |\n| billing/invoices | Invoices | Bills customers |\n',
+    );
+    setupRepo([{ id: 'A-1' }]);
+    const config = makeConfig();
+    const { result } = await start({
+      config: makeConfig({ verify: [{ name: 'index', command: `test -f ${config.indexFile}` }] }),
+      segments: [{ edits: { 'note.txt': 'x' } }],
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(ofType('verify.finished').map((e) => e.ok)).toEqual([true]);
+    expect(filesIn(commitOf('A-1'))).toContain(config.indexFile);
+  });
+
+  it('creates no index file without a feature map or adrDir', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    const { result } = await start({ segments: [{ edits: { 'note.txt': 'x' } }] });
+
+    expect(result.exitCode).toBe(0);
+    expect(existsSync(join(worktree, makeConfig().indexFile))).toBe(false);
+  });
+
   it('blocks and parks a task that stays red, skips its dependents and runs the rest', async () => {
     setupRepo([{ id: 'A-1' }, { id: 'A-2', needs: ['A-1'] }, { id: 'A-3' }]);
     const { result, session } = await start({

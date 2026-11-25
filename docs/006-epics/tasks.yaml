@@ -81,3 +81,9 @@ tasks:
         specs/authoring,
         run/orchestration,
       ]
+  - id: IX-11
+    phase: 2
+    title: Fix the misplaced doc comment in unshelveSpec
+    needs: [IX-7]
+    size: XS
+    features: [specs/lifecycle]

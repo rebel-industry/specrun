@@ -20,7 +20,15 @@ tests:
   - src/archive/shelveSpec.spec.ts
   - src/archive/unshelveSpec.spec.ts
 specs:
-  - v1
+  - 006-epics
+keywords:
+  - close
+  - archive
+  - shelve
+  - unshelve
+  - merge
+  - merge conflict
+  - proposed ADR
 ---
 
 # Spec lifecycle: archive, close, shelve
@@ -41,6 +49,8 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 
 ## Expectations
 
+- Close and unshelve refuse a spec that still has proposed ADRs (unless forced, which warns); see [knowledge/adrs](../knowledge/adrs.md).
+- A merge conflict only in the generated index is resolved by regenerating it, without a session.
 - Close refuses unfinished tasks (unless forced), a live run, or a dirty checkout or worktree before touching anything.
 - A fast-forward is used when possible; otherwise a merge commit is followed by the configured check, and a red check stops before archiving.
 - On a terminal, a merge conflict while closing or unshelving starts a Claude Code session that resolves and commits it; then the check runs and the spec is archived. Exiting the session with the merge unresolved, or a conflict without a terminal, aborts the merge.
@@ -50,4 +60,5 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 
 ## Pitfalls
 
+- Without a resolver, a failed merge reports the conflicted files and is aborted; git's own output is not shown.
 - A spec that ran in the shared all-specs worktree cannot be closed on its own.

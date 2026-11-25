@@ -5,6 +5,10 @@ with the Claude Agent SDK, unattended: dependencies first, waiting out plan usag
 verifying and committing on green, recording run analytics and deviations for feedback.
 The design is the spec in [docs/v1/README.md](docs/v1/README.md) (decision log `SRD-*`).
 
+## Index
+
+@docs/INDEX.md
+
 ## Layout
 
 ```
@@ -13,6 +17,9 @@ src/
   config/     specrun.config.json schema + loader
   spec/       tasks.yaml schema + loader (validation: ids, needs, cycles, briefs)
   features/   feature map: schema, loader, check (specrun features)
+  adr/        ADRs: schema, loader, cross-ADR checks, proposed-ADR refusal
+  index/      generated index of features and ADRs (specrun index), merge conflict regeneration
+  check/      `specrun check`: feature map, ADRs and index in one pass
   events/     event schema, append-only JSONL store, state reducer
   progress/   generated PROGRESS.md
   git/        worktree, commit, parking of blocked work
@@ -28,7 +35,7 @@ src/
   review/     `specrun review`: gathered context + instructions for the Claude Code session
   ui/         Ink dashboard
   accounts/   Claude accounts: global config, tokens, child env
-plugin/       Claude Code plugin: skills refine, write-spec, plan, feature-map, glossary, feedback (loaded as specrun:*)
+plugin/       Claude Code plugin: skills refine, write-spec, plan, feature-map, glossary, adr, feedback (loaded as specrun:*)
 spikes/       throwaway experiments — don't import from src/
 ```
 

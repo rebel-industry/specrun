@@ -22,6 +22,13 @@ tests:
   - src/cli/commands/accounts.spec.ts
 specs:
   - 004-multi-account
+keywords:
+  - accounts
+  - token
+  - fallback
+  - priority
+  - global config
+  - CLAUDE_CODE_OAUTH_TOKEN
 ---
 
 # Multiple Claude accounts

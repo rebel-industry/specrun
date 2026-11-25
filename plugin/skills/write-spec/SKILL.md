@@ -34,6 +34,8 @@ user agreed to.
 - If design questions are still open, resolve them first with the `refine` skill
   (`AskUserQuestion`). Only trivial conventional defaults may go in without asking — list them
   in the final message so the user can object.
+- A decision reaching beyond this spec is also written as a `proposed` ADR in `adrDir` (**adr**
+  skill); the spec's decision log refers to it by id.
 - Never present your own proposals as agreed. If the user explicitly wants the spec before
   answering, mark such rows "proposed, to confirm" and say so in the final message.
 
@@ -134,7 +136,7 @@ every `<placeholder>`; delete optional comment blocks you don't use. Don't autho
 `model` may be omitted for `default`; the header comment says why the strong tasks were picked
 (see **Model** above). No task status — specrun keeps it in `events.jsonl`.
 With a feature map, each task also gets `features: [<area>/<name>]` — the features it touches
-(ids as in the map index). Never invent ids; `specrun features check` validates them.
+(ids as in the map index). Never invent ids; `specrun check` validates them.
 
 **README.md** — for the humans and as the source of truth:
 
@@ -171,6 +173,9 @@ With a feature map, each task also gets `features: [<area>/<name>]` — the feat
     endpoints already injected into the same API (a duplicate injection is silently ignored).
 - **Done when:** tests that must exist and what they assert; behaviour that must stay unchanged
   and the existing tests guarding it.
+  - A claim about a command's current output in this repo ("prints only warnings X", "no
+    warnings") is checked by running the command while writing the spec; pre-existing problems
+    are listed in the brief or fixed by a task.
   - A must-find-nothing grep searches for code identifiers only (symbol, key, path names), never
     natural-language words that also occur in content or game text.
   - Each required test must be writable with the existing spec harness. If it needs a new render

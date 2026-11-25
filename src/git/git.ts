@@ -78,6 +78,10 @@ export interface Git {
   mergeInProgress(): Promise<boolean>;
   /** `git merge --abort`; no error when no merge is in progress. */
   abortMerge(): Promise<void>;
+  /** `git add -- <paths>`: stages only these paths. */
+  addPaths(paths: readonly string[]): Promise<void>;
+  /** Commits the merge in progress with the message git prepared (`git commit --no-edit`). */
+  concludeMerge(): Promise<string>;
   /**
    * `git cherry-pick -x` onto the checked-out branch; on failure aborts it (a conflict would leave
    * the checkout half-applied) and returns git's message.
@@ -345,6 +349,15 @@ export function createGit(cwd: string, run: ProcessRunner): Git {
 
     async abortMerge() {
       if (await api.mergeInProgress()) await run('git', ['merge', '--abort'], { cwd });
+    },
+
+    async addPaths(paths) {
+      await git(['add', '--', ...paths]);
+    },
+
+    async concludeMerge() {
+      await git(['commit', '-q', '--no-edit']);
+      return api.head();
     },
 
     async cherryPick(sha) {

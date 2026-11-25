@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { createFakeClock } from '../../test/fakes/fakeClock.js';
 import { createFakeSession, type FakeSegment } from '../../test/fakes/fakeSession.js';
+import { writeAdr } from '../../test/fixtures/adr.js';
 import { ConfigSchema } from '../config/configSchema.js';
+import { generateIndex, writeIndex } from '../index/syncIndex.js';
 import type { EventOf } from '../events/eventSchema.js';
 import { readEvents } from '../events/eventStore.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
@@ -243,6 +245,37 @@ describe('runAll', () => {
       );
       expect(git(shared, 'status', '--porcelain')).toBe('');
     });
+  });
+
+  it('regenerates an index-only conflict with the base without a session (IXD-12)', async () => {
+    const commitAdr = (cwd: string, id: string, title: string): void => {
+      writeAdr(cwd, config(), id, title);
+      writeIndex(cwd, config());
+      git(cwd, 'add', '-A');
+      git(cwd, 'commit', '-q', '-m', `docs: ${title}`);
+    };
+    commitAdr(repo, 'json-api', 'The API speaks JSON');
+    addSpec('alpha', 'A');
+    await runAll({ base: 'main', retryBlocked: false }, deps([{}]));
+    commitAdr(shared, 'yaml-export', 'Export is a YAML folder');
+    commitAdr(repo, 'release-notes', 'Release notes come from commits');
+    addSpec('beta', 'B');
+
+    const session = createFakeSession([{}], { gitEnv: env });
+    const result = await runAll({ base: 'main', retryBlocked: false }, deps([], { session }));
+
+    expect(session.inputs).toHaveLength(1);
+    expect(session.inputs[0]?.prompt).not.toContain('conflicts in');
+    expect(result.merged).toBe(2);
+    expect(result.specs.map((s) => [s.spec, s.outcome.kind])).toEqual([
+      ['alpha', 'skipped'],
+      ['beta', 'ran'],
+    ]);
+    expect(readFileSync(join(shared, config().indexFile), 'utf8')).toBe(
+      generateIndex(shared, config())?.text,
+    );
+    expect(readFileSync(join(shared, config().indexFile), 'utf8')).toContain('release-notes');
+    expect(git(shared, 'merge-base', '--is-ancestor', 'main', 'HEAD')).toBe('');
   });
 
   it('refuses before anything runs when a spec has its own worktree or branch', async () => {

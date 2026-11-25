@@ -1,5 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
+import { loadAdrs } from '../adr/loadAdrs.js';
 import { archiveRoot, type History } from '../archive/history.js';
 import type { Config } from '../config/configSchema.js';
 import { CONFIG_FILE } from '../config/loadConfig.js';
@@ -53,6 +54,14 @@ export interface NextIds {
   question: string | null;
 }
 
+export interface ProposedAdr {
+  /** Relative to the repo root, inside the worktree when the spec has one. */
+  path: string;
+  title: string;
+  /** null when over the size budget — read the file. */
+  content: string | null;
+}
+
 export interface ReviewSpecContext {
   name: string;
   title: string;
@@ -65,6 +74,8 @@ export interface ReviewSpecContext {
   lastRow: { decision: number | null; question: number | null };
   next: NextIds;
   tasks: ReviewTask[];
+  /** ADRs with `status: proposed` whose `specs` list this spec (IXD-6). */
+  proposedAdrs: ProposedAdr[];
 }
 
 export interface ReviewContext {
@@ -216,6 +227,29 @@ function takeBrief(text: string | null, budget: Budget): string | null {
   return text;
 }
 
+/** Read from `root`: the spec's worktree or the repo root; paths are reported relative to the repo. */
+function proposedAdrsOf(
+  root: string,
+  repoRoot: string,
+  config: Config,
+  spec: string,
+  budget: Budget,
+): ProposedAdr[] {
+  const set = loadAdrs(root, config);
+  if (set === null) return [];
+  const result: ProposedAdr[] = [];
+  for (const adr of set.adrs) {
+    const meta = adr.frontmatter;
+    if (meta === null || meta.status !== 'proposed' || !meta.specs.includes(spec)) continue;
+    result.push({
+      path: relative(repoRoot, join(root, adr.path)) || adr.path,
+      title: meta.title,
+      content: takeBrief(readText(join(root, adr.path)), budget),
+    });
+  }
+  return result;
+}
+
 function byTask(entries: readonly DeviationEntry[], spec: string): Map<string, DeviationEntry[]> {
   const tasks = new Map<string, DeviationEntry[]>();
   for (const e of entries) {
@@ -239,8 +273,9 @@ export async function gatherReviewContext(input: GatherInput): Promise<ReviewCon
 
   for (const { name, spec, state } of input.inputs) {
     const tasks = byTask(entries, name);
-    if (tasks.size === 0) continue;
     const files = activeSpecFiles(repoRoot, config, name);
+    const proposedAdrs = proposedAdrsOf(files.worktree ?? repoRoot, repoRoot, config, name, budget);
+    if (tasks.size === 0 && proposedAdrs.length === 0) continue;
     const dir = specDir(files.base, config, name);
     const branch = spec.branch ?? `specrun/${name}`;
     const readme = readText(join(dir, 'README.md'));
@@ -285,12 +320,14 @@ export async function gatherReviewContext(input: GatherInput): Promise<ReviewCon
       lastRow: facts.lastRow,
       next: { task: nextTaskId(spec.tasks.map((t) => t.id)), ...facts.next },
       tasks: reviewTasks,
+      proposedAdrs,
     });
   }
 
   for (const history of input.archived) {
     const tasks = byTask(entries, history.spec);
-    if (tasks.size === 0) continue;
+    const proposedAdrs = proposedAdrsOf(repoRoot, repoRoot, config, history.spec, budget);
+    if (tasks.size === 0 && proposedAdrs.length === 0) continue;
     const dir = join(archiveRoot(repoRoot, config), history.spec);
     const original = join(config.specsDir, history.spec);
     const atCommit = async (path: string): Promise<string | null> => {
@@ -337,6 +374,7 @@ export async function gatherReviewContext(input: GatherInput): Promise<ReviewCon
       // Archived specs get no fix tasks (the review proposes a follow-up spec).
       next: { task: null, ...facts.next },
       tasks: reviewTasks,
+      proposedAdrs,
     });
   }
 

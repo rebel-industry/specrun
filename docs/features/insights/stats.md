@@ -15,8 +15,14 @@ tests:
   - src/archive/history.spec.ts
   - src/cli/commands/deviations.spec.ts
 specs:
-  - v1
   - 004-multi-account
+keywords:
+  - stats
+  - cost
+  - deviations
+  - feedback
+  - history
+  - calibration
 ---
 
 # Stats, deviations and feedback

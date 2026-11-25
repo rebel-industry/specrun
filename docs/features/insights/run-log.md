@@ -18,8 +18,14 @@ tests:
   - src/analytics/readFirst.spec.ts
   - src/cli/commands/analyze.spec.ts
 specs:
-  - v1
   - 005-retry-blocked
+keywords:
+  - run log
+  - events.jsonl
+  - PROGRESS.md
+  - analytics
+  - task status
+  - transcript
 ---
 
 # Run log and analytics

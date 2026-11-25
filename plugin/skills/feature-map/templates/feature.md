@@ -8,6 +8,8 @@ code:
 tests:
   - <path/to/test>
 specs: []
+keywords: []
+adrs: []
 ---
 
 # <Feature title>

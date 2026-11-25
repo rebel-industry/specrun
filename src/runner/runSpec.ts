@@ -57,6 +57,7 @@ import {
   noCallNudgePrompt,
   verifyFailedPrompt,
 } from '../session/followUps.js';
+import { writeIndex } from '../index/syncIndex.js';
 import { loadSpec, specDir } from '../spec/loadSpec.js';
 import type { SpecTask } from '../spec/specSchema.js';
 import { runVerify, verifySteps, type VerifyResult } from '../verify/verify.js';
@@ -496,6 +497,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       reporter.phase({ kind: 'commit', task: task.id });
       budgetCheck(task);
       writeProgress(previewDone(currentState(), task.id, payload));
+      writeIndex(worktree, config);
       await git.addAll();
       const before = await git.head();
       const commit = await git.commit(
@@ -655,6 +657,8 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       const round = nextVerifyRound(store.read().events, task.id);
       // SRD-42: the index holds the task's work while the steps run, so a step can tell
       // its own changes (e.g. a regenerated file) from the agent's with `git diff`.
+      // IXD-11: the index is written first, so a check step never sees a stale one.
+      writeIndex(worktree, config);
       await git.addAll();
       const tree = await git.writeTree();
       const logFile = join(logDir, `${task.id}-verify-${round}-${tree.slice(0, 7)}.log`);

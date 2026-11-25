@@ -14,9 +14,16 @@ tests:
   - src/cli/commands/init.spec.ts
   - src/config/globalConfig.spec.ts
 specs:
-  - v1
   - 004-multi-account
   - 005-retry-blocked
+  - 006-epics
+keywords:
+  - specrun.config.json
+  - init
+  - config
+  - verify steps
+  - adrDir
+  - indexFile
 ---
 
 # Configuration and init
@@ -34,6 +41,7 @@ Lets a user set up a repository for specrun and tune how runs behave from one fi
 - A user can define the check steps, a setup command, files to copy into worktrees and whether to use worktrees.
 - A user can tune usage thresholds, models per task class, turn limit, fix rounds, retries after transient errors, size ranges, spec folder and commit trailers.
 - A user can keep a global configuration in the home folder, shared by all repos, that defines Claude accounts; a repo can tune usage thresholds per account. See [run/accounts](../run/accounts.md).
+- A user can set where ADRs live (`adrDir`) and where the generated index is written (`indexFile`); both are repo-relative and have defaults.
 - An invalid configuration fails with a message naming the key.
 
 ## Expectations

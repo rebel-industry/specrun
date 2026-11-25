@@ -3,9 +3,11 @@ import { join } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { EVENTS_FILE, readEvents } from '../events/eventStore.js';
 import { deriveState } from '../events/taskState.js';
+import { refuseProposedAdrs, proposedAdrsOf } from '../adr/proposedAdrs.js';
 import { createGit } from '../git/git.js';
 import { runsShared, SHARED_BRANCH } from '../git/workspace.js';
 import { PROTECTED_BRANCHES, worktreePath } from '../git/worktree.js';
+import { resolveIndexConflict } from '../index/resolveIndexConflict.js';
 import { lockFile, readLockPid } from '../runner/lock.js';
 import { loadSpec } from '../spec/loadSpec.js';
 import {
@@ -68,6 +70,8 @@ export interface CloseResult extends MergeResult {
   archive: ArchiveResult;
   /** The spec branch, when close deleted it (archive only removes it with a worktree). */
   deletedBranch: string | null;
+  /** Ids of ADRs of the spec that were still proposed; only non-empty with `force` (IXD-14). */
+  proposedAdrs: string[];
 }
 
 /** `--into`, else the main checkout's branch, else (checkout on the spec branch) main / master. */
@@ -130,6 +134,10 @@ export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise
       ]);
     }
   }
+  const proposedAdrs = refuseProposedAdrs(
+    [{ spec: name, ids: proposedAdrsOf(base, config, [name]) }],
+    options.force,
+  );
   if (base === worktree && !(await createGit(worktree, deps.run).isClean())) {
     throw new SpecrunError('git-failed', `Worktree ${worktree} has uncommitted changes`, [
       'commit or discard them first — only committed work is merged',
@@ -151,7 +159,7 @@ export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise
     await git.deleteBranch(branch, true);
     deletedBranch = branch;
   }
-  return { ...merged, archive, deletedBranch };
+  return { ...merged, archive, deletedBranch, proposedAdrs };
 }
 
 /**
@@ -184,19 +192,30 @@ export async function mergeInto(
   if (commits > 0) {
     const fastForward = await git.isAncestor('HEAD', branch);
     deps.onProgress?.({ step: 'merge', branch, into, commits, fastForward });
-    const onConflict = deps.resolveConflicts === undefined ? 'abort' : 'keep';
-    const merged = await git.merge(branch, fastForward ? 'ff-only' : 'merge', onConflict);
+    // Kept even without a resolver: a conflict in the generated index alone needs none (IXD-12).
+    const merged = await git.merge(branch, fastForward ? 'ff-only' : 'merge', 'keep');
+    const byHand = `merge it by hand (git merge ${branch}), then run ${again} again`;
     if (!merged.ok && !merged.kept) {
       throw new SpecrunError('git-failed', `Merging ${branch} into ${into} failed (aborted)`, [
         ...merged.error.split('\n').slice(-10),
-        `merge it by hand (git merge ${branch}), then run ${again} again`,
+        byHand,
       ]);
     }
-    if (!merged.ok && deps.resolveConflicts !== undefined) {
-      const conflict = { branch, into, conflicts: merged.conflicts, cwd: repoRoot, again };
-      deps.onProgress?.({ step: 'resolve', branch, into, conflicts: conflict.conflicts });
-      await resolveMerge(conflict, deps.resolveConflicts, deps);
-      resolved = conflict.conflicts;
+    if (!merged.ok) {
+      const left = await resolveIndexConflict(repoRoot, config, git, merged.conflicts);
+      if (left.length > 0 && deps.resolveConflicts === undefined) {
+        await git.abortMerge();
+        throw new SpecrunError('git-failed', `Merging ${branch} into ${into} failed (aborted)`, [
+          `conflicted: ${left.join(', ')}`,
+          byHand,
+        ]);
+      }
+      if (left.length > 0 && deps.resolveConflicts !== undefined) {
+        const conflict = { branch, into, conflicts: left, cwd: repoRoot, again };
+        deps.onProgress?.({ step: 'resolve', branch, into, conflicts: left });
+        await resolveMerge(conflict, deps.resolveConflicts, deps);
+        resolved = left;
+      }
     }
     merge = fastForward ? 'fast-forward' : 'merge-commit';
 

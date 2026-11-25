@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { ADR_ID_PATTERN } from '../adr/adrSchema.js';
 
 const KEBAB = '[a-z0-9]+(?:-[a-z0-9]+)*';
 
@@ -26,6 +27,11 @@ export const FeatureFrontmatterSchema = z.strictObject({
   code: z.array(RepoPathSchema).min(1),
   tests: z.array(RepoPathSchema).default([]),
   specs: z.array(z.string().min(1)).default([]),
+  // Optional so existing maps stay valid; the check warns instead (IXD-7, IXD-8).
+  keywords: z.array(z.string().min(1)).optional(),
+  adrs: z
+    .array(z.string().regex(ADR_ID_PATTERN, { message: 'ADR id must be a kebab-case slug' }))
+    .default([]),
 });
 export type FeatureFrontmatter = z.infer<typeof FeatureFrontmatterSchema>;
 

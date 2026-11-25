@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeAdrOfSpecs } from '../../test/fixtures/adr.js';
 import { eventLine, makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema } from '../config/configSchema.js';
@@ -69,8 +70,14 @@ afterEach(() => {
 });
 
 /** Work on the spec branch, then shelved; main moves on meanwhile. */
-async function shelved(events = doneTask('D-1', 5, 0.1, completed) + doneTask('D-2', 5, 0.1)) {
+async function shelved(
+  events = doneTask('D-1', 5, 0.1, completed) + doneTask('D-2', 5, 0.1),
+  adrStatus?: 'proposed' | 'accepted',
+) {
   writeFileSync(join(worktree, 'specrun', 'specs', 'demo', 'events.jsonl'), events);
+  if (adrStatus !== undefined) {
+    writeAdrOfSpecs(worktree, config, 'quest-state-machine', adrStatus, ['demo']);
+  }
   writeFileSync(join(worktree, 'feature.txt'), 'feature\n');
   git(worktree, 'add', '-A');
   git(worktree, 'commit', '-q', '-m', 'feat: demo (D-1)');
@@ -104,6 +111,27 @@ const archiveReadme = (): string =>
   readFileSync(join(repo, 'specrun', 'specs', 'archive', 'demo', 'README.md'), 'utf8');
 
 describe('unshelveSpec', () => {
+  it('refuses a proposed ADR before touching anything, unless forced', async () => {
+    await shelved(undefined, 'proposed');
+    const head = git(repo, 'rev-parse', 'HEAD');
+
+    await expect(unshelve()).rejects.toMatchObject({
+      summary: 'Cannot close demo: 1 ADR still proposed (quest-state-machine).',
+      details: ['Run `specrun review demo` first, or close with --force.'],
+    });
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+    expect(existsSync(join(repo, 'specrun', 'specs', 'demo'))).toBe(false);
+
+    const { result } = await unshelve({ force: true });
+    expect(result.closed?.proposedAdrs).toEqual(['quest-state-machine']);
+  });
+
+  it('is not blocked by an accepted ADR', async () => {
+    await shelved(undefined, 'accepted');
+    const { result } = await unshelve();
+    expect(result.closed?.proposedAdrs).toEqual([]);
+  });
+
   it('revives, merges and archives the spec as merged, deleting the local branch', async () => {
     await shelved();
     const { result, steps } = await unshelve();
