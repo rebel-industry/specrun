@@ -185,7 +185,10 @@ export function createSdkSession(deps: SdkSessionDeps = {}): AgentSession {
 
     function record(message: SDKMessage): void {
       if (!sink.transcript && 'session_id' in message && typeof message.session_id === 'string') {
-        state.sessionId ??= message.session_id;
+        if (state.sessionId === null) {
+          state.sessionId = message.session_id;
+          input.onSessionId?.(state.sessionId);
+        }
         sink.transcript = createTranscriptWriter(input.transcriptFile(state.sessionId));
         for (const earlier of pending.splice(0)) sink.transcript.write(earlier);
       }

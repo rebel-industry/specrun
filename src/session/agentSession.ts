@@ -41,6 +41,8 @@ export type SegmentInput = {
   previous: CumulativeTotals | null;
   /** Transcript path for this segment; called once the session id is known. */
   transcriptFile: (sessionId: string) => string;
+  /** RBD-18: called once when a new session's id is first seen; never for a resumed one. */
+  onSessionId?: (sessionId: string) => void;
   signal: AbortSignal;
   /** Complete child env for the SDK process (never merged here); null inherits `process.env`. */
   env: Readonly<Record<string, string | undefined>> | null;

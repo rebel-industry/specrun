@@ -14,6 +14,7 @@ export type SpecrunErrorCode =
   | 'claude-missing'
   | 'terminal-required'
   | 'locked'
+  | 'parked-work'
   | 'account-unknown'
   | 'account-token';
 

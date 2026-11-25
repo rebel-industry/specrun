@@ -107,12 +107,12 @@ describe('renderProgress', () => {
 
       # Demo spec — Progress
 
-      | Phase | Task | Title     | Size | Model   | Status                | Sessions | Turns | Peak ctx | Cost  | Commit  | Summary                   |
-      | ----- | ---- | --------- | ---- | ------- | --------------------- | -------- | ----- | -------- | ----- | ------- | ------------------------- |
-      | 1     | D-1  | Schemas   | S    | default | done                  | 1        | 15    | 58k      | $0.38 | 0123456 | Schemas \\| loaders        |
-      | 1     | D-2  | Event log | M    | strong  | blocked (over budget) | 1        | 40    | 58k      | $2.50 | —       | verify red after 2 rounds |
-      | 2     | D-3  | Runner    | L    | strong  | todo                  | —        | —     | —        | —     | —       |                           |
-      | 2     | D-4  | Dashboard | M    | default | interrupted           | —        | —     | —        | —     | —       |                           |
+      | Phase | Task | Title     | Size | Model   | Status                         | Sessions | Turns | Peak ctx | Cost  | Commit  | Summary                   |
+      | ----- | ---- | --------- | ---- | ------- | ------------------------------ | -------- | ----- | -------- | ----- | ------- | ------------------------- |
+      | 1     | D-1  | Schemas   | S    | default | done                           | 1        | 15    | 58k      | $0.38 | 0123456 | Schemas \\| loaders        |
+      | 1     | D-2  | Event log | M    | strong  | blocked (verify) (over budget) | 1        | 40    | 58k      | $2.50 | —       | verify red after 2 rounds |
+      | 2     | D-3  | Runner    | L    | strong  | todo                           | —        | —     | —        | —     | —       |                           |
+      | 2     | D-4  | Dashboard | M    | default | interrupted                    | —        | —     | —        | —     | —       |                           |
 
       ## Deviations
 
@@ -126,6 +126,41 @@ describe('renderProgress', () => {
       - Sessions: 2 · Turns: 55 · Cost: $2.88 · Time: 18m
       "
     `);
+  });
+
+  it('labels block source, parked work and over-budget', () => {
+    const blockedLabel = (event: NewEvent, ...extra: NewEvent[]): string =>
+      renderProgress(spec, deriveState(spec, log(...session('D-1', 's1', 1, 0.1), event, ...extra)))
+        .split('\n')
+        .find((line) => line.includes('| D-1 '))!;
+    const verifyParked = blockedLabel({
+      t: 'task.blocked',
+      task: 'D-1',
+      reason: 'red',
+      source: 'verify',
+      parkedRef: 'refs/specrun/parked/D-1',
+    });
+    expect(verifyParked).toContain('blocked (verify) · parked ');
+    const agent = blockedLabel({
+      t: 'task.blocked',
+      task: 'D-1',
+      reason: 'stuck',
+      source: 'agent',
+    });
+    expect(agent).toContain('blocked (agent) ');
+    expect(agent).not.toContain('parked');
+    const over = blockedLabel(
+      { t: 'task.blocked', task: 'D-1', reason: 'stuck', source: 'agent' },
+      {
+        t: 'budget.exceeded',
+        task: 'D-1',
+        size: 'S',
+        turns: 40,
+        costUsd: 2.5,
+        limit: { turns: 30, usd: 2 },
+      },
+    );
+    expect(over).toContain('blocked (agent) (over budget)');
   });
 
   it('is already Prettier-formatted, so committing it keeps format:check green', async () => {

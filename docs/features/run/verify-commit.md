@@ -19,6 +19,7 @@ tests:
   - src/config/configDiff.spec.ts
 specs:
   - v1
+  - 005-retry-blocked
 ---
 
 # Verify, fix and commit
@@ -35,6 +36,8 @@ so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24, S
 - A green check produces one commit on the spec branch, with the agent's message and summary.
 - Every commit carries the task and session as trailers, plus any extra trailers the user configured.
 - A task that stays red, or that the agent blocks, is blocked and its changes are parked under a git ref the user can inspect.
+- Parked work is restored into the workspace when its task is retried; if it conflicts with the current branch, a plain run blocks the task again and a retry keeps the conflicts for the agent to resolve.
+- Verify logs are kept per round and never overwritten: the round continues over earlier verifies of the task, and the log name carries the short git tree hash of the checked changes.
 - After parking, the next task starts from a clean tree.
 - A task that changes the project's specrun config is checked with the new config right away; on green the change gets its own commit, which is also applied to the branch the user has checked out, so the next run uses it too.
 - If the config change can't be applied to the user's checkout safely, the run says so and leaves the user's files alone.
@@ -43,11 +46,15 @@ so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24, S
 
 - Nothing is committed unless every verify step passed.
 - The agent never runs git; commits, parking and cleaning are the runner's.
-- Parked work includes untracked files but not ignored ones, and is never lost by a later run.
+- Parked work includes untracked files but not ignored ones, and is never lost by a later run; it is removed only after the task is committed.
 - The commit subject names the task, even if the agent's message left it out.
 - The failure summary the agent gets is short enough to act on, not the full output.
 - An invalid config written by the agent is handed back to it like a failed check, never adopted.
 - A config change that removes a check step shows up for review as a deviation.
+
+## Pitfalls
+
+- Restoring parked work needs a clean tree, and during a run the run log (events and PROGRESS.md) is always modified; commit the run log first.
 
 ## Out of scope
 

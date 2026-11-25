@@ -15,6 +15,7 @@ tests:
   - src/cli/commands/set.spec.ts
 specs:
   - v1
+  - 005-retry-blocked
 ---
 
 # Spec format and status
@@ -33,6 +34,8 @@ correct where it stands. Design: [SRD-5, SRD-20](../../v1/README.md).
 - A user can see all specs at a glance, or one spec's task table, branch, worktree and lock.
 - A user can get the same status as JSON for scripts.
 - A user can override a task's status by hand, with a required reason that is recorded.
+- A user can see why a task is blocked, whether parked work exists and what the next run will do with it.
+- A manual override that would drop parked work is refused unless the user explicitly chooses to discard it, which starts the task over.
 
 ## Expectations
 

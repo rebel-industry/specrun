@@ -31,6 +31,8 @@ export interface Git {
   /** Whether `ref` is reachable from `of` (merged into it). */
   isAncestor(ref: string, of: string): Promise<boolean>;
   addAll(): Promise<void>;
+  /** Writes the index as a tree object and returns its full hash. */
+  writeTree(): Promise<string>;
   commit(message: CommitMessageParts): Promise<string>;
   /** Commits only `paths` (other staged or unstaged changes stay); null when they're unchanged. */
   commitPaths(message: CommitMessageParts, paths: readonly string[]): Promise<string | null>;
@@ -45,6 +47,18 @@ export interface Git {
   changedFiles(from: string, paths?: readonly string[]): Promise<string[]>;
   parkChanges(ref: string, message: string): Promise<string | null>;
   updateRef(ref: string, sha: string): Promise<void>;
+  /**
+   * Applies the change of the parked commit `ref` (its parent → `ref`) onto the current HEAD with a
+   * 3-way merge, unstaged; HEAD doesn't move. Needs a clean tree. On conflicts `abort` restores a
+   * clean tree (`ok: false`), `keep` leaves the markers in place (`ok: true`).
+   */
+  restoreParked(
+    ref: string,
+    onConflict: 'abort' | 'keep',
+  ): Promise<{ ok: boolean; conflicts: string[] }>;
+  /** Deletes `ref`; no error when it doesn't exist. */
+  deleteRef(ref: string): Promise<void>;
+  refExists(ref: string): Promise<boolean>;
   worktreeList(): Promise<WorktreeEntry[]>;
   /** Fails when the worktree has changes; retries a folder that something keeps writing into. */
   removeWorktree(path: string): Promise<void>;
@@ -150,6 +164,10 @@ export function createGit(cwd: string, run: ProcessRunner): Git {
       await git(['add', '-A']);
     },
 
+    async writeTree() {
+      return (await git(['write-tree'])).trim();
+    },
+
     async commit({ subject, body, trailers }) {
       const sections = [subject, body, trailers.join('\n')].filter((s) => s !== '');
       await git(['commit', '-q', '--allow-empty', '-F', '-'], `${sections.join('\n\n')}\n`);
@@ -217,6 +235,41 @@ export function createGit(cwd: string, run: ProcessRunner): Git {
 
     async updateRef(ref, sha) {
       await git(['update-ref', ref, sha]);
+    },
+
+    async restoreParked(ref, onConflict) {
+      if (!(await api.isClean())) {
+        throw new SpecrunError(
+          'git-failed',
+          `Cannot restore ${ref}: the working tree is not clean`,
+        );
+      }
+      const result = await run('git', ['cherry-pick', '--no-commit', ref], { cwd });
+      const conflicts = lines(await git(['diff', '--name-only', '--diff-filter=U'])).sort();
+      if (result.code !== 0 && conflicts.length === 0) {
+        await run('git', ['cherry-pick', '--quit'], { cwd });
+        await api.resetHardClean();
+        throw new SpecrunError('git-failed', `git cherry-pick --no-commit ${ref} failed`, [
+          (result.stdout + result.stderr).trim() || `exit code ${result.code}`,
+        ]);
+      }
+      // Drop the cherry-pick state so later commits work.
+      await run('git', ['cherry-pick', '--quit'], { cwd });
+      if (conflicts.length > 0 && onConflict === 'abort') {
+        await api.resetHardClean();
+        return { ok: false, conflicts };
+      }
+      await api.resetIndex();
+      return { ok: true, conflicts };
+    },
+
+    async deleteRef(ref) {
+      await git(['update-ref', '-d', ref]);
+    },
+
+    async refExists(ref) {
+      const result = await run('git', ['show-ref', '--verify', '--quiet', ref], { cwd });
+      return result.code === 0;
     },
 
     async worktreeList() {

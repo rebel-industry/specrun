@@ -16,7 +16,7 @@ function stats(row: TaskRowView): string {
     case 'todo':
       return row.needs.length > 0 ? `needs ${row.needs.join(', ')}` : '';
     case 'blocked':
-      return 'blocked';
+      return row.blockSource === null ? 'blocked' : `blocked (${row.blockSource})`;
     default: {
       const parts = [row.model ?? '', `${row.turns} t`];
       if (row.context !== null) parts.push(`ctx ${formatTokens(row.context)}`);

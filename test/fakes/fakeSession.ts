@@ -138,6 +138,12 @@ export function createFakeSession(
           cumulative: add(input.previous, { ...DEFAULT_STATS, turns: 0, costUsd: 0 }),
         };
       }
+      const sessionId =
+        step.sessionId !== undefined
+          ? step.sessionId
+          : (input.resumeSessionId ?? `session-${(sessions += 1)}`);
+      // Like the SDK: a new session's id is reported before the agent does any work.
+      if (input.resumeSessionId === null && sessionId !== null) input.onSessionId?.(sessionId);
       step.inspect?.(input.cwd);
       for (const [path, content] of Object.entries(step.edits ?? {})) {
         const file = join(input.cwd, path);
@@ -154,10 +160,6 @@ export function createFakeSession(
         observer.onTurn?.({ input: 10, cacheRead: 0, cacheWrite: 0, output: 5, context: 10 });
       }
       if (step.usage !== undefined) observer.onUsage?.(step.usage);
-      const sessionId =
-        step.sessionId !== undefined
-          ? step.sessionId
-          : (input.resumeSessionId ?? `session-${(sessions += 1)}`);
       const stats = { ...DEFAULT_STATS, ...step.stats };
       if (sessionId !== null)
         await writeTranscript(input.transcriptFile(sessionId), sessionId, step);

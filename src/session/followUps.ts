@@ -1,5 +1,7 @@
 // Fixed texts the runner sends when it resumes a task session (SRD-6, SRD-9).
 
+import type { TaskBlock } from '../events/taskState.js';
+
 const END_WITH_A_TOOL =
   'End the session by calling complete_task, or block_task if you cannot finish.';
 
@@ -25,13 +27,65 @@ export function limitResumePrompt(): string {
   ].join('\n');
 }
 
-export function crashResumePrompt(): string {
+export function errorRetryPrompt(error: string): string {
+  const shown = error.length > 200 ? `${error.slice(0, 200)}…` : error;
   return [
-    'The runner was interrupted while this session was running and has restarted.',
+    `The session failed with a transient error: "${shown}"`,
+    'The working tree is as you left it. Continue the task where you stopped. A command that ' +
+      'was running may not have finished — run it again. ' +
+      END_WITH_A_TOOL,
+  ].join('\n');
+}
+
+/**
+ * `conflicts` (RBD-17): files where parked work restored right before the interrupt clashed with
+ * HEAD; their conflict markers are still in the tree.
+ */
+export function crashResumePrompt(conflicts: readonly string[] = []): string {
+  const lines = ['The runner was interrupted while this session was running and has restarted.'];
+  if (conflicts.length > 0) {
+    lines.push(
+      `Your parked work was restored into the working tree (unstaged) and conflicted with the ` +
+        `current HEAD in: ${conflicts.join(', ')}. Resolve the conflict markers in these files first.`,
+    );
+  }
+  lines.push(
     'The working tree is as you left it. Check its state (read-only git commands such as ' +
       '`git status` and `git diff` are fine), then continue the task. ' +
       END_WITH_A_TOOL,
-  ].join('\n');
+  );
+  return lines.join('\n');
+}
+
+/**
+ * RBD-5 / RBD-6: `--retry-blocked` continues a blocked task. `conflicts` are the files where the
+ * restored work clashed with HEAD; their conflict markers are still in the tree.
+ */
+export function blockRetryPrompt(
+  block: TaskBlock,
+  conflicts: readonly string[],
+  restored: boolean,
+): string {
+  const lines = [
+    `This task was blocked (source: ${block.source}): ${block.reason}`,
+    restored
+      ? 'It is being retried. The work that was parked when it was blocked has been restored ' +
+        'into the working tree (unstaged).'
+      : 'It is being retried. Nothing was parked when it was blocked: the working tree is as ' +
+        'the previous attempt left it at HEAD.',
+  ];
+  if (conflicts.length > 0) {
+    lines.push(
+      `Restoring the work conflicted with the current HEAD in: ${conflicts.join(', ')}. ` +
+        'Resolve the conflict markers in these files first.',
+    );
+  }
+  lines.push(
+    'Re-read the task brief: it may have changed since. Check the work against it, then ' +
+      'finish the task. ' +
+      END_WITH_A_TOOL,
+  );
+  return lines.join('\n');
 }
 
 export function noCallNudgePrompt(): string {

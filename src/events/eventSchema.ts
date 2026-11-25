@@ -83,11 +83,15 @@ export const UsageSnapshotEventSchema = z.object({
   account: AccountName,
 });
 
+/** `error-retry`: waiting out the pause before a task blocked by an SDK error is retried. */
+export const LIMIT_WAIT_REASONS = ['session-low', 'limit-hit', 'error-retry'] as const;
+export type LimitWaitReason = (typeof LIMIT_WAIT_REASONS)[number];
+
 export const LimitWaitSchema = z.object({
   ...EVENT_BASE,
   t: z.literal('limit.wait'),
   task: z.string().optional(),
-  reason: z.enum(['session-low', 'limit-hit']),
+  reason: z.enum(LIMIT_WAIT_REASONS),
   until: z.iso.datetime({ offset: true }),
   account: AccountName,
 });
@@ -115,6 +119,8 @@ export const SESSION_REASONS = [
   'limit-resume',
   'nudge',
   'crash-resume',
+  'block-retry',
+  'error-retry',
 ] as const;
 
 export const SessionStartedSchema = z.object({
@@ -128,6 +134,18 @@ export const SessionStartedSchema = z.object({
   reason: z.enum(SESSION_REASONS),
   prompt: z.object({ protocol: Count, spec: Count, brief: Count, deps: Count }),
   account: AccountName,
+});
+
+/**
+ * RBD-18: a new session's id, as soon as the SDK reports it — so a hard crash before
+ * `session.finished` can still resume the session. Resumed segments know their id and skip it.
+ */
+export const SessionIdentifiedSchema = z.object({
+  ...EVENT_BASE,
+  t: z.literal('session.identified'),
+  task: z.string(),
+  sessionId: z.string().min(1),
+  segment: Segment,
 });
 
 export const SESSION_OUTCOMES = [
@@ -177,6 +195,8 @@ export const VerifyFinishedSchema = z.object({
   durationMs: z.number().min(0),
   steps: z.array(z.object({ name: z.string(), ok: z.boolean(), durationMs: z.number().min(0) })),
   log: z.string(),
+  /** Full git tree hash of the staged work the steps checked. */
+  tree: z.string().optional(),
 });
 
 export const TaskCommittedSchema = z.object({
@@ -189,14 +209,27 @@ export const TaskCommittedSchema = z.object({
   deletions: Count,
 });
 
+export const BLOCK_SOURCES = ['agent', 'verify', 'max-turns', 'protocol', 'error'] as const;
+export type BlockSource = (typeof BLOCK_SOURCES)[number];
+
 export const TaskBlockedSchema = z.object({
   ...EVENT_BASE,
   t: z.literal('task.blocked'),
   task: z.string(),
   reason: z.string(),
-  source: z.enum(['agent', 'verify', 'max-turns', 'protocol', 'error']),
+  source: z.enum(BLOCK_SOURCES),
   kind: z.string().optional(),
   parkedRef: z.string().optional(),
+});
+
+/** RBD-7: the parked work of a blocked task is back in the worktree (not on an aborted restore). */
+export const TaskRestoredSchema = z.object({
+  ...EVENT_BASE,
+  t: z.literal('task.restored'),
+  task: z.string(),
+  parkedRef: z.string(),
+  mode: z.enum(['verify', 'session']),
+  conflicts: z.array(z.string()),
 });
 
 export const BudgetExceededSchema = z.object({
@@ -301,11 +334,13 @@ export const EventSchema = z.discriminatedUnion('t', [
   LimitWaitSchema,
   AccountSwitchedSchema,
   SessionStartedSchema,
+  SessionIdentifiedSchema,
   SessionFinishedSchema,
   TaskCompletedSchema,
   VerifyFinishedSchema,
   TaskCommittedSchema,
   TaskBlockedSchema,
+  TaskRestoredSchema,
   BudgetExceededSchema,
   ProtocolViolationSchema,
   ConfigCommittedSchema,

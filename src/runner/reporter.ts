@@ -1,4 +1,4 @@
-import type { SpecrunEvent } from '../events/eventSchema.js';
+import type { LimitWaitReason, SpecrunEvent } from '../events/eventSchema.js';
 import type { Spec } from '../spec/specSchema.js';
 import type { VerifyStepResult } from '../verify/verify.js';
 
@@ -23,7 +23,7 @@ export interface TurnUpdate {
 
 export interface WaitingUpdate {
   until: Date;
-  reason: 'session-low' | 'limit-hit';
+  reason: LimitWaitReason;
   /** The account waited for; absent for the implicit one. */
   account?: string;
 }

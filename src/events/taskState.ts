@@ -1,8 +1,22 @@
 import type { Spec, SpecTask } from '../spec/specSchema.js';
 import { topologicalOrder } from '../spec/taskOrder.js';
-import type { CompleteTaskPayload, EventOf, SpecrunEvent } from './eventSchema.js';
+import type { BlockSource, CompleteTaskPayload, EventOf, SpecrunEvent } from './eventSchema.js';
 
 export type TaskStatus = 'todo' | 'done' | 'blocked' | 'interrupted';
+
+export interface TaskBlock {
+  reason: string;
+  source: BlockSource | 'manual';
+  kind: string | null;
+}
+
+export interface TaskCompletion {
+  payload: CompleteTaskPayload;
+  sessionId: string | null;
+}
+
+/** What an interrupted task continues with: the agent session, or verifying its completion. */
+export type ResumeAt = 'session' | 'verify';
 
 export interface TaskTotals {
   /** Distinct sessions (a session spans several segments). */
@@ -25,7 +39,16 @@ export interface TaskState {
   /** Payload of the latest `task.completed` before the event that made the task `done`. */
   lastCompleted: CompleteTaskPayload | null;
   commit: string | null;
-  blockedReason: string | null;
+  /** Why the task is blocked; null unless `blocked`. */
+  block: TaskBlock | null;
+  /** Git ref holding the work parked when the task was blocked; kept by a manual block. */
+  parkedRef: string | null;
+  /** Latest `task.completed`; cleared by a commit or a manual `todo` / `done`. */
+  completed: TaskCompletion | null;
+  /** Latest non-null session id reported for the task. */
+  lastSessionId: string | null;
+  /** Meaningful when `interrupted`; `session` otherwise. */
+  resumeAt: ResumeAt;
   totals: TaskTotals;
   budgetExceeded: boolean;
 }
@@ -51,9 +74,13 @@ interface Accumulator {
   latestCommit: string | null;
   /** Latest `session.started` after the latest status event, with the id learned since. */
   open: { sessionId: string | null; segment: number } | null;
+  /** Decided by the latest session start / completion / restore after the latest status event. */
+  resumeAt: ResumeAt;
   started: SessionStarted | null;
   sessionIds: Set<string>;
   anonymousSessions: number;
+  /** Highest segment logged per session id, so a resume after a restore picks the next one. */
+  latestSegments: Map<string, number>;
 }
 
 function emptyState(): TaskState {
@@ -64,7 +91,11 @@ function emptyState(): TaskState {
     attempts: 0,
     lastCompleted: null,
     commit: null,
-    blockedReason: null,
+    block: null,
+    parkedRef: null,
+    completed: null,
+    lastSessionId: null,
+    resumeAt: 'session',
     totals: { sessions: 0, turns: 0, costUsd: 0, peakContext: 0, durationMs: 0 },
     budgetExceeded: false,
   };
@@ -79,9 +110,11 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
       latestCompleted: null,
       latestCommit: null,
       open: null,
+      resumeAt: 'session',
       started: null,
       sessionIds: new Set(),
       anonymousSessions: 0,
+      latestSegments: new Map(),
     });
   }
   const sessions: SessionStats[] = [];
@@ -91,12 +124,24 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
     const entry = acc.get(event.task);
     if (entry === undefined) continue;
     const { state } = entry;
+    if ('sessionId' in event && event.sessionId !== null) state.lastSessionId = event.sessionId;
+    if (isSessionEvent(event) && event.sessionId !== null) {
+      const latest = entry.latestSegments.get(event.sessionId) ?? 0;
+      entry.latestSegments.set(event.sessionId, Math.max(latest, event.segment));
+    }
 
     switch (event.t) {
       case 'session.started':
         entry.started = event;
         entry.open = { sessionId: event.sessionId, segment: event.segment };
+        entry.resumeAt = 'session';
         state.attempts = Math.max(state.attempts, event.attempt);
+        break;
+      case 'session.identified':
+        // RBD-18: the id of the open session, logged before it finishes. Counted only on finish.
+        if (entry.open !== null && entry.open.segment === event.segment) {
+          entry.open.sessionId ??= event.sessionId;
+        }
         break;
       case 'session.finished': {
         const started = entry.started?.segment === event.segment ? entry.started : null;
@@ -125,7 +170,7 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
         state.totals.costUsd += event.costUsd;
         state.totals.durationMs += event.durationMs;
         state.totals.peakContext = Math.max(state.totals.peakContext, event.peakContext);
-        // A new session learns its id only when the first segment finishes.
+        // Logs without `session.identified` learn a new session's id only when it finishes.
         if (entry.open !== null && entry.open.segment === event.segment) {
           entry.open.sessionId ??= event.sessionId;
         }
@@ -133,16 +178,35 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
       }
       case 'task.completed':
         entry.latestCompleted = event.payload;
+        state.completed = { payload: event.payload, sessionId: event.sessionId };
+        entry.resumeAt = 'verify';
+        break;
+      case 'task.restored':
+        // The restored work reopens the task even before a session starts on it (RBD-1), and an
+        // interrupt right after it continues the task's latest session (RBD-17).
+        entry.open ??= openAfterRestore(entry);
+        entry.resumeAt = event.mode;
         break;
       case 'task.committed':
         entry.latestCommit = event.commit;
         setStatus(entry, 'done', null);
+        clearWork(state);
         break;
       case 'task.blocked':
-        setStatus(entry, 'blocked', event.reason);
+        setStatus(entry, 'blocked', {
+          reason: event.reason,
+          source: event.source,
+          kind: event.kind ?? null,
+        });
+        state.parkedRef = event.parkedRef ?? null;
         break;
       case 'manual.status':
-        setStatus(entry, event.status, event.status === 'blocked' ? event.reason : null);
+        if (event.status === 'blocked') {
+          setStatus(entry, 'blocked', { reason: event.reason, source: 'manual', kind: null });
+        } else {
+          setStatus(entry, event.status, null);
+          clearWork(state);
+        }
         break;
       case 'budget.exceeded':
         state.budgetExceeded = true;
@@ -162,35 +226,88 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
       state.status = 'interrupted';
       state.resumeSessionId = open.sessionId;
       state.nextSegment = open.sessionId === null ? 0 : open.segment + 1;
+      state.resumeAt = entry.resumeAt;
     }
     tasks.set(id, state);
   }
   return { tasks, sessions };
 }
 
-function setStatus(entry: Accumulator, status: TaskStatus, blockedReason: string | null): void {
+function isSessionEvent(
+  event: SpecrunEvent,
+): event is EventOf<'session.started' | 'session.identified' | 'session.finished'> {
+  return (
+    event.t === 'session.started' ||
+    event.t === 'session.identified' ||
+    event.t === 'session.finished'
+  );
+}
+
+/** The latest session as the open one, so its next segment resumes it; none without an id. */
+function openAfterRestore(entry: Accumulator): NonNullable<Accumulator['open']> {
+  const sessionId = entry.state.lastSessionId;
+  if (sessionId === null) return { sessionId: null, segment: 0 };
+  return { sessionId, segment: entry.latestSegments.get(sessionId) ?? 0 };
+}
+
+function setStatus(entry: Accumulator, status: TaskStatus, block: TaskBlock | null): void {
   const { state } = entry;
   state.status = status;
-  state.blockedReason = blockedReason;
+  state.block = block;
   state.lastCompleted = status === 'done' ? entry.latestCompleted : null;
   state.commit = status === 'done' ? entry.latestCommit : null;
   entry.open = null;
+  entry.resumeAt = 'session';
+}
+
+/** A commit or a manual `todo` / `done` settles the task: nothing parked or pending is left. */
+function clearWork(state: TaskState): void {
+  state.parkedRef = null;
+  state.completed = null;
 }
 
 export interface RunnableOptions {
   retryBlocked: boolean;
 }
 
+export type NextAction = 'start' | 'resume' | 're-verify' | 'retry' | 'wait-retry';
+
+const RUNNABLE_ACTIONS: ReadonlySet<NextAction> = new Set([
+  'start',
+  'resume',
+  're-verify',
+  'retry',
+]);
+
+/** What the next run does with the task (RBD-2); null when it is done. */
+export function nextAction(task: TaskState, options: RunnableOptions): NextAction | null {
+  switch (task.status) {
+    case 'todo':
+      return 'start';
+    case 'interrupted':
+      return task.resumeAt === 'verify' ? 're-verify' : 'resume';
+    case 'blocked':
+      // Only verification failed and the completed work is parked: verifying it again is safe.
+      if (task.block?.source === 'verify' && task.parkedRef !== null && task.completed !== null) {
+        return 're-verify';
+      }
+      return options.retryBlocked ? 'retry' : 'wait-retry';
+    case 'done':
+      return null;
+  }
+}
+
 /** Tasks whose needs are all `done` and that still have work, in execution order. */
 export function runnableTasks(spec: Spec, state: SpecState, options: RunnableOptions): SpecTask[] {
   const statusOf = (id: string): TaskStatus | undefined => state.tasks.get(id)?.status;
   return topologicalOrder(spec).filter((task) => {
-    const status = statusOf(task.id);
-    const open =
-      status === 'todo' ||
-      status === 'interrupted' ||
-      (status === 'blocked' && options.retryBlocked);
-    return open && task.needs.every((need) => statusOf(need) === 'done');
+    const current = state.tasks.get(task.id);
+    const action = current === undefined ? null : nextAction(current, options);
+    return (
+      action !== null &&
+      RUNNABLE_ACTIONS.has(action) &&
+      task.needs.every((need) => statusOf(need) === 'done')
+    );
   });
 }
 

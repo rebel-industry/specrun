@@ -27,7 +27,7 @@ export function renderProgress(spec: Spec, state: SpecState): string {
       ran ? formatTokens(s.totals.peakContext) : NONE,
       ran ? formatUsd(s.totals.costUsd) : NONE,
       s?.commit == null ? NONE : s.commit.slice(0, 7),
-      s?.lastCompleted?.summary ?? (s?.status === 'blocked' ? (s.blockedReason ?? '') : ''),
+      s?.lastCompleted?.summary ?? (s?.status === 'blocked' ? (s.block?.reason ?? '') : ''),
     ];
   });
 
@@ -89,7 +89,11 @@ export function renderProgress(spec: Spec, state: SpecState): string {
 }
 
 function statusLabel(s: TaskState): string {
-  return s.budgetExceeded ? `${s.status} (over budget)` : s.status;
+  const parts: string[] = [s.status];
+  if (s.status === 'blocked' && s.block !== null) parts.push(`(${s.block.source})`);
+  if (s.status === 'blocked' && s.parkedRef !== null) parts.push('· parked');
+  if (s.budgetExceeded) parts.push('(over budget)');
+  return parts.join(' ');
 }
 
 /** Same rounding as the bootstrap runner's stats: `58k`. */

@@ -99,4 +99,30 @@ describe('specrun status', () => {
     writeDemoSpec(dir);
     await expect(status('nope')).rejects.toThrow(/not found/);
   });
+
+  it('shows block, parked and next action per task', async () => {
+    const specDir = writeDemoSpec(dir);
+    const parkedRef = 'refs/specrun/parked/demo/D-1';
+    writeFileSync(
+      join(specDir, 'events.jsonl'),
+      [
+        eventLine({ t: 'task.blocked', task: 'D-1', reason: 'lorem', source: 'agent', parkedRef }),
+        '',
+      ].join(''),
+    );
+    const output = await status('demo');
+    expect(output).toMatch(/ID\s+TITLE\s+SIZE\s+MODEL\s+STATUS\s+PARKED\s+NEXT\s+TURNS\s+COST/);
+    expect(output).toMatch(
+      /D-1\s+First\s+S\s+default\s+blocked \(agent\)\s+parked\s+--retry-blocked/,
+    );
+    const parsed = JSON.parse(await status('demo', '--json')) as {
+      tasks: { id: string; block: unknown; parkedRef: unknown; next: unknown }[];
+    };
+    expect(parsed.tasks[0]).toMatchObject({
+      block: { reason: 'lorem', source: 'agent' },
+      parkedRef,
+      next: 'wait-retry',
+    });
+    expect(parsed.tasks[1]).toMatchObject({ block: null, parkedRef: null, next: 'start' });
+  });
 });

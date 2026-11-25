@@ -9,7 +9,7 @@ import type { SpecTask } from '../spec/specSchema.js';
 /** Next to the compiled module in `dist/session/` (copied by the build) and in `src/session/`. */
 export const PROTOCOL_PATH = fileURLToPath(new URL('./protocol.md', import.meta.url));
 
-const PART_SEPARATOR = '\n\n---\n\n';
+export const PART_SEPARATOR = '\n\n---\n\n';
 const NO_NOTES = 'No notes recorded.';
 
 export function loadProtocol(path: string = PROTOCOL_PATH): string {

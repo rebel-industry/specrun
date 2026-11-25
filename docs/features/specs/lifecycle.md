@@ -46,6 +46,7 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 - A merge conflict aborts the merge.
 - Nothing is pushed except by shelve.
 - Archiving keeps run history so stats still cover the spec.
+- Archiving removes the spec's local verify logs (`.specrun/logs/<spec>/`); shelve keeps them because the spec comes back.
 
 ## Pitfalls
 

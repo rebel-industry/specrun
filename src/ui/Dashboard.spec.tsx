@@ -23,6 +23,7 @@ function view(over: Partial<DashboardView> = {}): DashboardView {
         turns: 19,
         context: null,
         costUsd: 0.7,
+        blockSource: null,
         needs: [],
       },
       {
@@ -33,6 +34,7 @@ function view(over: Partial<DashboardView> = {}): DashboardView {
         turns: 31,
         context: 54_000,
         costUsd: 0.29,
+        blockSource: null,
         needs: [],
       },
       {
@@ -43,6 +45,7 @@ function view(over: Partial<DashboardView> = {}): DashboardView {
         turns: 0,
         context: null,
         costUsd: 0,
+        blockSource: null,
         needs: ['TR-2'],
       },
     ],
@@ -63,6 +66,15 @@ function view(over: Partial<DashboardView> = {}): DashboardView {
 }
 
 describe('Dashboard', () => {
+  it('shows the block source on a blocked row', () => {
+    const base = view();
+    const blocked = { ...base.rows[0]!, status: 'blocked' as const, blockSource: 'agent' };
+    const { lastFrame } = render(
+      <Dashboard view={view({ rows: [blocked] })} control={IDLE} now={NOW} frame={0} width={100} />,
+    );
+    expect(lastFrame()).toContain('blocked (agent)');
+  });
+
   it('shows every account with the active one marked', () => {
     const usage = { sessionLeft: 41, sessionResetsAt: null, weeklyLeft: 63 };
     const { lastFrame } = render(
