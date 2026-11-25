@@ -1,5 +1,7 @@
 # ADRs, keywords and a generated index
 
+> Archived on 2026-11-25 by `specrun archive`. The full spec folder (briefs, prompts, run log) is in git at `a9b8745`: `git ls-tree -r --name-only a9b8745 -- docs/006-epics`.
+
 Agents find their way around a large repo cheaply: a generated `INDEX.md`, imported in the repo's
 `CLAUDE.md`, lists every feature and every architecture decision record (ADR) in one line with
 keywords. ADRs are one Markdown file each in `adrDir`, created as `proposed` by agents and settled

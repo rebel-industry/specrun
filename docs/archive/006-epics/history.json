@@ -1,0 +1,457 @@
+{
+  "version": 1,
+  "spec": "006-epics",
+  "title": "ADRs, keywords and a generated index",
+  "archivedAt": "2026-11-25T11:13:14.003Z",
+  "commit": "a9b8745b132fddcc5238b79886e15288d2f07103",
+  "outcome": {
+    "kind": "merged",
+    "shelved": null
+  },
+  "planning": {
+    "sessions": 1,
+    "turns": 28,
+    "inputTokens": 60,
+    "outputTokens": 46589,
+    "cacheRead": 2704373,
+    "cacheWrite": 122773,
+    "peakContext": 150382,
+    "subagentTokens": 0
+  },
+  "verify": {
+    "runs": 13,
+    "failed": 2,
+    "sumMs": 319563,
+    "p50Ms": 26483,
+    "p90Ms": 27262,
+    "maxMs": 28453,
+    "sessionMs": 1668394,
+    "steps": [
+      {
+        "name": "typecheck",
+        "runs": 12,
+        "failed": 0,
+        "sumMs": 6330,
+        "p50Ms": 534,
+        "p90Ms": 550,
+        "maxMs": 587
+      },
+      {
+        "name": "test",
+        "runs": 12,
+        "failed": 0,
+        "sumMs": 271037,
+        "p50Ms": 22444,
+        "p90Ms": 23045,
+        "maxMs": 24003
+      },
+      {
+        "name": "format",
+        "runs": 12,
+        "failed": 1,
+        "sumMs": 31454,
+        "p50Ms": 2587,
+        "p90Ms": 2734,
+        "maxMs": 2798
+      },
+      {
+        "name": "features",
+        "runs": 11,
+        "failed": 0,
+        "sumMs": 10742,
+        "p50Ms": 920,
+        "p90Ms": 1103,
+        "maxMs": 1235
+      },
+      {
+        "name": "config",
+        "runs": 1,
+        "failed": 1,
+        "sumMs": 0,
+        "p50Ms": 0,
+        "p90Ms": 0,
+        "maxMs": 0
+      }
+    ]
+  },
+  "samples": [
+    {
+      "spec": "006-epics",
+      "task": "IX-1",
+      "model": "strong",
+      "size": "M",
+      "turns": 21,
+      "costUsd": 0.8188844000000002,
+      "peakContext": 46045,
+      "sessions": 1,
+      "verifyRounds": 2,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-2",
+      "model": "strong",
+      "size": "M",
+      "turns": 12,
+      "costUsd": 0.5427502,
+      "peakContext": 39093,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-3",
+      "model": "default",
+      "size": "M",
+      "turns": 12,
+      "costUsd": 0.23662269999999996,
+      "peakContext": 31947,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-4",
+      "model": "default",
+      "size": "M",
+      "turns": 12,
+      "costUsd": 0.18902069999999996,
+      "peakContext": 27020,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-5",
+      "model": "default",
+      "size": "S",
+      "turns": 10,
+      "costUsd": 0.11817500000000002,
+      "peakContext": 21908,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-6",
+      "model": "strong",
+      "size": "M",
+      "turns": 58,
+      "costUsd": 1.3801757000000001,
+      "peakContext": 73341,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-7",
+      "model": "default",
+      "size": "S",
+      "turns": 20,
+      "costUsd": 0.3882,
+      "peakContext": 52452,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-8",
+      "model": "default",
+      "size": "M",
+      "turns": 16,
+      "costUsd": 0.3334889999999999,
+      "peakContext": 49067,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-9",
+      "model": "default",
+      "size": "M",
+      "turns": 12,
+      "costUsd": 0.20753470000000002,
+      "peakContext": 31120,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-10",
+      "model": "default",
+      "size": "M",
+      "turns": 14,
+      "costUsd": 0.5824155,
+      "peakContext": 52811,
+      "sessions": 1,
+      "verifyRounds": 2,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-11",
+      "model": "default",
+      "size": "XS",
+      "turns": 6,
+      "costUsd": 0.0501133,
+      "peakContext": 12788,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    }
+  ],
+  "deviations": [
+    {
+      "spec": "006-epics",
+      "task": "IX-1",
+      "kind": "scope",
+      "decision": null,
+      "what": "I added a generic parseFrontmatter<T>(path, markdown, schema, problems) to the new shared src/features/markdown.ts. Both the feature loader's parseDoc and the ADR loader use it, so the feature loader no longer has its own copy of the no-frontmatter / invalid-YAML / invalid-frontmatter logic.",
+      "why": "The brief allowed moving the helpers into a shared module. This keeps both loaders' error messages the same without duplicating code. Feature-map behaviour and messages are unchanged, and the existing tests pass.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-1",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The loader allows ## sections other than the four required ones. Out-of-order is judged only on how the required sections are ordered relative to each other.",
+      "why": "The brief lists the required sections in order but says nothing about extra ones.",
+      "question": {
+        "text": "Should an ADR with an extra ## section (e.g. 'Notes') be reported?",
+        "options": [
+          "Allow extra sections and check only the relative order of the required ones",
+          "Reject any section outside ADR_SECTIONS"
+        ],
+        "chosen": "Allow extra sections and check only the relative order of the required ones"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-1",
+      "kind": "scope",
+      "decision": null,
+      "what": "Ran Prettier on docs/requests/adr-and-index.md. The only change is whitespace in the column padding of its Decisions table.",
+      "why": "The file was already unformatted before this task and made the verify:format gate fail, which blocks the commit.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-2",
+      "kind": "scope",
+      "decision": null,
+      "what": "In src/cli/commands/features.spec.ts I added 'keywords: [turn order, active player, round]' to the writeMap() feature-doc fixture. No assertions changed.",
+      "why": "Without keywords the new warning would break the existing 'OK line' and '2 errors, 0 warnings' assertions. Changing the fixture keeps the regression cases' intent without touching what they assert.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-2",
+      "kind": "scope",
+      "decision": null,
+      "what": "In src/plugin/templates.spec.ts the template fill now replaces 'keywords: []' with three keywords, and the call passes adrIds: [].",
+      "why": "The brief puts 'keywords: []' in the template, so a filled-in template would warn about missing keywords. The new required adrIds field also broke typecheck there.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-2",
+      "kind": "scope",
+      "decision": null,
+      "what": "In checkFeatureMap.spec.ts, the existing row literals gained summary and the call gained adrIds: [], because the types now require both.",
+      "why": "FeatureIndexRow.summary and CheckFeatureMapInput.adrIds are required fields. No assertion changed apart from the fixture keywords the brief names.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-4",
+      "kind": "scope",
+      "decision": null,
+      "what": "Changed existing features.spec.ts expectations in three places: the OK line, the nothing-there text, and the warning count in the broken-map case (2 errors, 1 warnings).",
+      "why": "The index check now warns about a missing index. The OK test writes the index first with writeIndex. The broken-map case has no index, so it gets one extra warning.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-6",
+      "kind": "scope",
+      "decision": null,
+      "what": "Added test/fixtures/adr.ts (shared ADR writer) and src/index/resolveIndexConflict.spec.ts unit tests, beyond the tests the brief lists.",
+      "why": "closeSpec.spec.ts and runAll.spec.ts both need valid ADRs. The helper's edge case (nothing to index) deserved a direct test.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-6",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "When writeIndex returns null (no feature map and no ADRs in the merged tree), the conflicted index stays among the leftover conflicts.",
+      "why": "There is no generated text to write, and the brief forbids picking a side.",
+      "question": {
+        "text": "What should happen when the index conflicts but the merged tree has nothing to index?",
+        "options": [
+          "Leave the index among the leftover conflicts for the usual handling",
+          "Delete the index file and stage the removal"
+        ],
+        "chosen": "Leave the index among the leftover conflicts for the usual handling"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-6",
+      "kind": "test-trap",
+      "decision": null,
+      "what": "The first closeSpec index test passed without the merge ever conflicting.",
+      "why": "ADRs with 2 keywords fail the schema (min 3), so the index rendered '_None._' on both sides. Fixed with 3 keywords in the fixture. The tests now also record git calls and assert that `add -- <indexFile>` / `commit -q --no-edit` ran, so a merge that doesn't conflict can't pass by accident.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-7",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Message for close --all when several specs have proposed ADRs: 'Cannot close a, b: <n> ADRs still proposed (a: x; b: y).' A single spec uses the plain IXD-14 form. The hint lists all those specs.",
+      "why": "The brief says the message names each spec with its ADR ids but gives no exact format.",
+      "question": {
+        "text": "What exact message format should close --all use when several member specs have proposed ADRs?",
+        "options": [
+          "Join spec names and list 'spec: ids' pairs in the parentheses",
+          "One refusal per spec, thrown for the first spec only"
+        ],
+        "chosen": "Join spec names and list 'spec: ids' pairs in the parentheses"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-7",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "For unshelve, ADRs are read from the spec branch ref by copying the ADR folder to a temp dir and calling proposedAdrsOf on it.",
+      "why": "The spec is restored from the branch, so the checkout has neither the spec nor its ADRs yet. The brief requires proposedAdrsOf to take a root directory.",
+      "question": {
+        "text": "Where should an unshelve read the ADRs from, given that the checkout does not have the branch's files?",
+        "options": [
+          "Copy the branch's ADR folder to a temp dir and reuse proposedAdrsOf",
+          "Add a git-ref-based variant of the ADR loader"
+        ],
+        "chosen": "Copy the branch's ADR folder to a temp dir and reuse proposedAdrsOf"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-7",
+      "kind": "scope",
+      "decision": null,
+      "what": "The warning text reads 'ADRs' for n>1.",
+      "why": "The brief only gave the singular form of the warning.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-8",
+      "kind": "scope",
+      "decision": null,
+      "what": "Added `proposedAdrs: []` to the ReviewSpecContext fixtures in buildReview.spec.ts.",
+      "why": "The field is required, so the existing fixtures failed to typecheck.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-8",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "ProposedAdr.content is `string | null`; null means over budget, path only.",
+      "why": "The brief gives the shape `{path,title,content}` and says 'over budget → path only'. A nullable content matches how ReviewTask.brief is modelled.",
+      "question": {
+        "text": "How should an over-budget ADR be represented in ProposedAdr?",
+        "options": [
+          "content: string | null",
+          "a separate flag"
+        ],
+        "chosen": "content: string | null"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-9",
+      "kind": "scope",
+      "decision": null,
+      "what": "Changed the assertion in src/plugin/templates.spec.ts from 'specrun features check' to 'specrun check'.",
+      "why": "docs-task.md now names specrun check, as the brief requires.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-9",
+      "kind": "constraint",
+      "decision": null,
+      "what": "The protocol addition is one line instead of a short paragraph.",
+      "why": "buildPrompt.spec.ts caps protocol.md at 61 split lines, which leaves room for one added line.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-10",
+      "kind": "spec-bug",
+      "decision": null,
+      "what": "Removed `v1` from `specs:` in all feature docs that listed it; run/workspace now has `specs: []`.",
+      "why": "docs/v1 has no tasks.yaml, so the check counts it as an unknown spec and gave 12 warnings. The brief requires none.",
+      "question": {
+        "text": "docs/v1 has no tasks.yaml, so `specrun check` warns that it is not a known spec. How do I get the required no-warning result?",
+        "options": [
+          "Drop v1 from the specs lists",
+          "Change the check to accept any folder under specsDir",
+          "Add a tasks.yaml to docs/v1"
+        ],
+        "chosen": "Drop v1 from the specs lists"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "006-epics",
+      "task": "IX-10",
+      "kind": "constraint",
+      "decision": null,
+      "what": "The first verify failed because the running specrun's config schema rejected `adrDir` and `indexFile`; I blocked the task, and the work is unchanged on retry.",
+      "why": "The brief requires these keys. The worktree's schema accepts them.",
+      "question": null,
+      "reviewed": true
+    }
+  ]
+}
