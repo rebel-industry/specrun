@@ -1,0 +1,80 @@
+# Monorepo support — tasks read by specrun (authored; specrun never writes this file, task status
+# lives in events.jsonl). Task ids MR-n, in dependency order.
+# needs: tasks that must be done first (their notes go into the prompt); `all` = every other task.
+# model: strong for tasks that need the stronger model, default otherwise (may be omitted).
+# size: S · M · L — the expected turns and cost (config `sizes`).
+# Strong tasks: MR-1/MR-2 change the config and spec data model; MR-3 changes verify selection
+# for every caller; MR-4/MR-5 refactor the feature map, check and index shared by runner, merge
+# and CLI.
+
+title: 'Monorepo support: projects, per-project feature maps and indexes'
+tasks:
+  - id: MR-1
+    phase: 1
+    title: Projects in the config
+    needs: []
+    model: strong
+    size: M
+    features: [setup/config]
+  - id: MR-2
+    phase: 1
+    title: Projects of specs and tasks
+    needs: [MR-1]
+    model: strong
+    size: M
+    features: [specs/format]
+  - id: MR-3
+    phase: 1
+    title: Verify steps scoped to projects
+    needs: [MR-2]
+    model: strong
+    size: M
+    features: [run/verify-commit]
+  - id: MR-4
+    phase: 1
+    title: Feature map per project and qualified ids
+    needs: [MR-2]
+    model: strong
+    size: L
+    features: [knowledge/feature-map]
+  - id: MR-5
+    phase: 1
+    title: ADR projects and per-project indexes
+    needs: [MR-4]
+    model: strong
+    size: L
+    features: [knowledge/index, knowledge/adrs]
+  - id: MR-6
+    phase: 1
+    title: Projects in status, stats and deviations
+    needs: [MR-2]
+    size: M
+    features: [specs/format, insights/stats, specs/lifecycle]
+  - id: MR-7
+    phase: 1
+    title: Projects in the task prompt and plan context
+    needs: [MR-2]
+    size: S
+    features: [run/orchestration, specs/authoring]
+  - id: MR-8
+    phase: 1
+    title: Plugin skills for project mode
+    needs: [MR-3, MR-5, MR-6, MR-7]
+    size: M
+    features: [specs/authoring, knowledge/feature-map, knowledge/adrs]
+  - id: MR-9
+    phase: 1
+    title: Update the feature map and write the ADR
+    needs: all
+    size: S
+    features:
+      - setup/config
+      - specs/format
+      - run/verify-commit
+      - knowledge/feature-map
+      - knowledge/index
+      - knowledge/adrs
+      - insights/stats
+      - specs/lifecycle
+      - run/orchestration
+      - specs/authoring
