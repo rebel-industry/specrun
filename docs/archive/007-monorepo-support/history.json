@@ -1,0 +1,864 @@
+{
+  "version": 1,
+  "spec": "007-monorepo-support",
+  "title": "Monorepo support: projects, per-project feature maps and indexes",
+  "archivedAt": "2026-11-25T13:45:05.467Z",
+  "commit": "766642aae7297a89bcc1c7ba39e39488aab579a6",
+  "outcome": {
+    "kind": "merged",
+    "shelved": null
+  },
+  "planning": {
+    "sessions": 1,
+    "turns": 38,
+    "inputTokens": 78,
+    "outputTokens": 49312,
+    "cacheRead": 3547978,
+    "cacheWrite": 125038,
+    "peakContext": 152647,
+    "subagentTokens": 0
+  },
+  "verify": {
+    "runs": 17,
+    "failed": 0,
+    "sumMs": 512606,
+    "p50Ms": 30228,
+    "p90Ms": 30557,
+    "maxMs": 31312,
+    "sessionMs": 2734346,
+    "steps": [
+      {
+        "name": "typecheck",
+        "runs": 17,
+        "failed": 0,
+        "sumMs": 10709,
+        "p50Ms": 631,
+        "p90Ms": 684,
+        "maxMs": 714
+      },
+      {
+        "name": "test",
+        "runs": 17,
+        "failed": 0,
+        "sumMs": 433428,
+        "p50Ms": 25522,
+        "p90Ms": 25885,
+        "maxMs": 26453
+      },
+      {
+        "name": "format",
+        "runs": 17,
+        "failed": 0,
+        "sumMs": 51276,
+        "p50Ms": 3026,
+        "p90Ms": 3238,
+        "maxMs": 3271
+      },
+      {
+        "name": "features",
+        "runs": 17,
+        "failed": 0,
+        "sumMs": 17193,
+        "p50Ms": 1031,
+        "p90Ms": 1070,
+        "maxMs": 1307
+      }
+    ]
+  },
+  "samples": [
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-1",
+      "model": "strong",
+      "size": "M",
+      "turns": 18,
+      "costUsd": 0.5916511999999999,
+      "peakContext": 37763,
+      "sessions": 2,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-2",
+      "model": "strong",
+      "size": "M",
+      "turns": 19,
+      "costUsd": 0.6413032000000001,
+      "peakContext": 42231,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-3",
+      "model": "strong",
+      "size": "M",
+      "turns": 36,
+      "costUsd": 1.2082636000000002,
+      "peakContext": 68668,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 4,
+      "budgetExceeded": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-4",
+      "model": "strong",
+      "size": "L",
+      "turns": 21,
+      "costUsd": 1.3867950999999998,
+      "peakContext": 70312,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 5,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-5",
+      "model": "strong",
+      "size": "L",
+      "turns": 30,
+      "costUsd": 1.4868151,
+      "peakContext": 78479,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 7,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-6",
+      "model": "default",
+      "size": "M",
+      "turns": 19,
+      "costUsd": 0.37249220000000005,
+      "peakContext": 46799,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-7",
+      "model": "default",
+      "size": "S",
+      "turns": 11,
+      "costUsd": 0.17679480000000003,
+      "peakContext": 27766,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-8",
+      "model": "default",
+      "size": "M",
+      "turns": 16,
+      "costUsd": 0.30639649999999996,
+      "peakContext": 40211,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-9",
+      "model": "default",
+      "size": "M",
+      "turns": 11,
+      "costUsd": 0.24372430000000003,
+      "peakContext": 33725,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-10",
+      "model": "default",
+      "size": "M",
+      "turns": 17,
+      "costUsd": 0.4825698,
+      "peakContext": 61042,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-11",
+      "model": "default",
+      "size": "L",
+      "turns": 29,
+      "costUsd": 0.6681470000000002,
+      "peakContext": 70971,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 4,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-12",
+      "model": "default",
+      "size": "M",
+      "turns": 7,
+      "costUsd": 0.141568,
+      "peakContext": 26691,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-13",
+      "model": "default",
+      "size": "S",
+      "turns": 10,
+      "costUsd": 0.2707337,
+      "peakContext": 48177,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-14",
+      "model": "default",
+      "size": "S",
+      "turns": 23,
+      "costUsd": 0.25684500000000005,
+      "peakContext": 36839,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-15",
+      "model": "default",
+      "size": "S",
+      "turns": 8,
+      "costUsd": 0.1177194,
+      "peakContext": 20750,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-16",
+      "model": "default",
+      "size": "XS",
+      "turns": 8,
+      "costUsd": 0.08820599999999999,
+      "peakContext": 17969,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-17",
+      "model": "default",
+      "size": "XS",
+      "turns": 8,
+      "costUsd": 0.10410089999999998,
+      "peakContext": 19818,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    }
+  ],
+  "deviations": [
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-1",
+      "kind": "scope",
+      "decision": null,
+      "what": "Changed ExistingSchema in src/cli/configWizard.ts so verify steps are z.looseObject instead of z.object.",
+      "why": "`init --yes --force` rewrites `verify` from the parsed existing steps, and z.object stripped the new step `projects` key. Without this, init would silently drop step projects, which goes against MRD-16's 'keeps existing keys'.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-1",
+      "kind": "scope",
+      "decision": null,
+      "what": "Updated the existing 'fills every default for a minimal config' assertion in configSchema.spec.ts to include `projects: []`.",
+      "why": "The brief names this as the expected change: 'exactly the same object as before plus projects: []'.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-1",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "ResolvedProject.summary is `string | null` when the summary isn't set.",
+      "why": "The brief lists `summary` as a field of the resolved project but doesn't give its empty value. The repo uses null for unset values (setup, chimeSilentBetween).",
+      "question": {
+        "text": "What should ResolvedProject.summary be when the config omits it?",
+        "options": [
+          "null",
+          "undefined (optional field)",
+          "empty string"
+        ],
+        "chosen": "null"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-2",
+      "kind": "constraint",
+      "decision": null,
+      "what": "The transformed Spec/SpecTask leave `projects` out when it's empty instead of carrying `projects: []`. Both type fields are optional.",
+      "why": "An existing loadSpec.spec.ts test uses toEqual on the exact task objects, and the spec rules require existing tests to stay green unchanged. Hand-built Spec objects in many tests (taskOrder, buildPrompt, dashboardStore…) also have no `projects`, so the field has to be optional in the type anyway.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-2",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Picked the exact wording of the MRD-4 problem lines other than the quoted single-map message.",
+      "why": "The brief only quotes the single-map text. The others just have to name the configured projects.",
+      "question": {
+        "text": "What exact text should the unknown-project and outside-the-spec problems have?",
+        "options": [
+          "`<label>: unknown project \"x\" (configured: a, b)` and `<ID> projects|features: \"x\" is outside the spec's projects (a, b)`",
+          "A single generic `invalid project x` line"
+        ],
+        "chosen": "`<label>: unknown project \"x\" (configured: a, b)` and `<ID> projects|features: \"x\" is outside the spec's projects (a, b)`"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-2",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "taskProjects ignores qualified features whose project isn't configured when it derives projects. If none remain, it falls back to the spec's projects.",
+      "why": "Without this, a feature with an unknown prefix would give an empty project list, which means 'no projects'. That is neither a valid scope nor 'all'.",
+      "question": {
+        "text": "How should taskProjects treat a qualified feature with an unknown project prefix?",
+        "options": [
+          "Ignore it like an unqualified feature",
+          "Return it as-is in the list"
+        ],
+        "chosen": "Ignore it like an unqualified feature"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-3",
+      "kind": "spec-bug",
+      "decision": null,
+      "what": "Updated two existing test assertions: verify.spec.ts calls verifySteps with the new scope object instead of a boolean, and the conflict-object toEqual in closeSpec.spec.ts now expects `projects: null`.",
+      "why": "The brief asks for a new verifySteps shape and for a `projects` field on the conflict input. Both changes break these exact-shape assertions, but the brief doesn't list them as expected changes.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-3",
+      "kind": "scope",
+      "decision": null,
+      "what": "close --all (closeAll) also scopes its merge check, to the union of the projects of the specs on the shared branch. mergeInto now takes a target object, not positional arguments.",
+      "why": "closeAll goes through the same mergeInto, so it needed a projects argument anyway. MRD-7's union rule for run --all is the natural rule for the specs merged together. The object keeps mergeInto from growing to six positional parameters.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-3",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "run --all's base merge computes the union of its specs from the merged shared worktree. A spec that doesn't load (for example a conflicted tasks.yaml) counts as all projects.",
+      "why": "The base merge runs before the specs are loaded, and their tasks.yaml can change with the merge.",
+      "question": {
+        "text": "Where should run --all read the spec projects for the base-merge checks, given the specs are loaded only after that merge?",
+        "options": [
+          "Read them leniently from the merged workspace (an unloadable spec counts as all)",
+          "Load them from the main checkout before merging (strict)",
+          "Pass null (all) for the base merge"
+        ],
+        "chosen": "Read them leniently from the merged workspace (an unloadable spec counts as all)"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-3",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The unshelve merge check takes the spec's projects from the branch's own tasks.yaml via git show. It falls back to null when the file is missing or invalid (possible with --force).",
+      "why": "When unshelve merges, the main checkout's spec folder is the pre-shelve copy. The branch's copy is the one being merged.",
+      "question": {
+        "text": "Which copy of the spec gives the projects for the unshelve merge check?",
+        "options": [
+          "The branch's tasks.yaml, leniently",
+          "The main checkout's restored folder after the merge"
+        ],
+        "chosen": "The branch's tasks.yaml, leniently"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Repo-level problems in project mode go into an extra group labelled `repo`, shown only when it has problems, between the projects and ADRs. These are the MRD-2 root map warning, the MRD-5 untagged-spec warnings, and task features that are unqualified, have an unknown prefix, or point into a project without a map.",
+      "why": "The MRD-14 mockup has no place for problems that belong to no project.",
+      "question": {
+        "text": "In which group of the project-mode output should problems that belong to no project appear (root map warning, untagged specs, unqualified task features)?",
+        "options": [
+          "A separate `repo` group shown only when it has problems",
+          "Attach them to the `root index` group",
+          "Print them ungrouped after all groups"
+        ],
+        "chosen": "A separate `repo` group shown only when it has problems"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Project mode closes with a pluralized `1 error, 0 warnings` (as in the mockup), and also does so when there are no problems (`0 errors, 0 warnings`, no OK line). Single-map mode keeps `1 errors, 0 warnings` and the OK line.",
+      "why": "MRD-14 says the closing line stays, but its mockup shows the singular `1 error`.",
+      "question": {
+        "text": "Should the project-mode closing line use today's `<n> errors` wording or the mockup's singular `1 error`?",
+        "options": [
+          "Pluralize correctly as in the mockup",
+          "Keep today's `<n> errors, <n> warnings` wording"
+        ],
+        "chosen": "Pluralize correctly as in the mockup"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Message wording for errors MRD-3 doesn't quote. Unknown prefix: `unknown project \"x\" in \"x:a/b\"`. Qualified id in single-map mode: `feature \"p:a/b\" is qualified, but no projects are configured in specrun.config.json` (reusing NO_PROJECTS_CONFIGURED). A task feature into a project without a map: `unknown feature \"p:a/b\"`.",
+      "why": "MRD-3 only requires that the error names the unknown project.",
+      "question": {
+        "text": "What exact text should the unknown-prefix and single-map qualified-id errors have?",
+        "options": [
+          "`unknown project \"x\" in \"<ref>\"` and `feature \"<ref>\" is qualified, but no projects are configured in specrun.config.json`",
+          "A generic `invalid feature reference \"<ref>\"`"
+        ],
+        "chosen": "`unknown project \"x\" in \"<ref>\"` and `feature \"<ref>\" is qualified, but no projects are configured in specrun.config.json`"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-4",
+      "kind": "constraint",
+      "decision": null,
+      "what": "loadFeatureMap(repoRoot, config) and the existing checkFeatureMap input were kept as compatible wrappers or optional fields (loadFeatureMapAt and `scope` were added) rather than changing their signatures.",
+      "why": "The existing feature map tests, templates.spec.ts and syncIndex call them with config, and the spec rules say those tests must stay unchanged.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "In project mode runRepoCheck does not return null while a root `<featuresDir>/README.md` exists, even if no project map and no ADRs exist. ADRs and the root index show a skipped note when absent (`no <adrDir>/ (skipped)`, `nothing to index (skipped)`).",
+      "why": "Otherwise the MRD-2 warning would never be shown in exactly the situation it is meant for, and the mockup doesn't show the absent cases.",
+      "question": {
+        "text": "Should an ignored root feature map alone keep `specrun check` from printing 'nothing to check'?",
+        "options": [
+          "Yes, check and show the warning",
+          "No, only project maps and ADRs count"
+        ],
+        "chosen": "Yes, check and show the warning"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-5",
+      "kind": "constraint",
+      "decision": null,
+      "what": "`writeIndex` still returns the single root WrittenIndex | null; the new `writeIndexes` returns every written file (with scope), and `specrun index` uses that.",
+      "why": "The existing single-map syncIndex test asserts `writeIndex(...)` toEqual a single object, and the spec rules say those tests stay unchanged. `writeIndex` writes every index, so the runner's calls keep working.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-5",
+      "kind": "constraint",
+      "decision": null,
+      "what": "ADR `projects` is `.optional()` rather than `.default([])`.",
+      "why": "With a default, every parsed ADR would gain `projects: []`. That would break the unchanged loadAdrs toEqual test and the existing typed AdrFrontmatter fixtures. `adrProjects()` treats absent as [].",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-5",
+      "kind": "scope",
+      "decision": null,
+      "what": "Updated MR-4's project-mode tests in repoCheck.spec.ts and check.spec.ts. problemsOf now filters out index and CLAUDE.md problems. The group status expectations include the new index part and a checked root index. The CLI tests write project CLAUDE.md imports, so their output now reads `bro       features ok · index ok`, as in the MRD-14 mockup.",
+      "why": "MR-4's notes say MR-5 appends the index part and replaces the root index group. These assertions are project-mode only, so single-map tests are untouched.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-5",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The project index title is '# Index of `<name>`'; the root overview keeps '# Index'.",
+      "why": "MRD-8 specifies only the header comments, not the title.",
+      "question": {
+        "text": "What title should a project index have?",
+        "options": [
+          "'# Index of `<name>`'",
+          "'# Index' as today"
+        ],
+        "chosen": "'# Index of `<name>`'"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-5",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The overview line in `specrun index` reads `<path>: <n> projects, <d> decisions (...)`; project lines use today's features/decisions format.",
+      "why": "The overview has no features, so 0 features would mislead.",
+      "question": {
+        "text": "How should `specrun index` describe the root overview line?",
+        "options": [
+          "`<n> projects, <d> decisions`",
+          "`0 features, <d> decisions` as today"
+        ],
+        "chosen": "`<n> projects, <d> decisions`"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-5",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "When regenerating changes an index that didn't conflict, conflict resolution stages it too (along with the conflicted ones). Nothing besides generated indexes is ever staged.",
+      "why": "Otherwise the merge commit could leave a non-conflicting project index stale when the merge changed its map.",
+      "question": {
+        "text": "Should conflict resolution stage only the conflicted indexes, or every index regeneration changed?",
+        "options": [
+          "Conflicted indexes plus other changed generated indexes",
+          "Only the conflicted indexes"
+        ],
+        "chosen": "Conflicted indexes plus other changed generated indexes"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-5",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "In project mode the root overview is written when at least one project index exists or adrDir exists. Otherwise nothing is written and `specrun index` reports nothing to index.",
+      "why": "MRD-8 says the root is written in project mode but doesn't cover a repo with nothing to index.",
+      "question": {
+        "text": "Is the root overview written when no project has content and there are no ADRs?",
+        "options": [
+          "Only when a project index or ADRs exist",
+          "Always in project mode"
+        ],
+        "chosen": "Only when a project index or ADRs exist"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-6",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The MRD-5 warning for an untagged spec is written to stderr and only in text mode of single-spec status. It does not appear with --json.",
+      "why": "The brief doesn't say which stream carries it. stderr keeps stdout parseable.",
+      "question": {
+        "text": "Should the single-spec status warning go to stdout or stderr?",
+        "options": [
+          "stdout",
+          "stderr"
+        ],
+        "chosen": "stderr"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-6",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The unknown-project error is `Unknown project \"x\"` with a `configured: a, b` detail line. In single-map mode it reuses NO_PROJECTS_CONFIGURED, which reads `no projects are configured in specrun.config.json`.",
+      "why": "MRD-13 gives no exact wording. Reusing MR-2's constant keeps the messages consistent, and it contains the quoted text.",
+      "question": {
+        "text": "What exact wording should the --project errors use?",
+        "options": [
+          "a new short message",
+          "reuse the MR-2 constant for single-map mode and a listing message for unknown names"
+        ],
+        "chosen": "reuse the MR-2 constant for single-map mode and a listing message for unknown names"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-7",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Project lines in the plan context are indented as nested bullets under `- Projects:`; the summary and its dash are left out when there is no summary.",
+      "why": "The brief says 'followed by one line per project' without giving the indentation or the wording when the summary is missing.",
+      "question": {
+        "text": "How should project lines be indented under `- Projects:`, and what happens to the dash when a project has no summary?",
+        "options": [
+          "nested with two spaces, dash dropped without summary",
+          "flat bullets, dash always kept"
+        ],
+        "chosen": "nested with two spaces, dash dropped without summary"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-8",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Index regeneration after Done runs only when planned file changes exist; the first-run monorepo question is skipped until the Projects section exists.",
+      "why": "Regenerating always would change what `init` writes in single-map mode, against the regression-net rule. Nothing fills the plan yet.",
+      "question": {
+        "text": "Should init regenerate indexes on every Done or only after planned file changes?",
+        "options": [
+          "always",
+          "only when there are planned changes"
+        ],
+        "chosen": "only when there are planned changes"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-8",
+      "kind": "scope",
+      "decision": null,
+      "what": "Added the optional `choose` member to the Prompter literal in afterRun.spec.ts.",
+      "why": "The interface grew, so the typecheck failed.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-9",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Edit/Remove/Move ask 'Edit which step (number)' / 'Remove which step (number)' / 'Move which step (number)' as text prompts; Add on empty per-task list on Back prints a note then runs Add.",
+      "why": "The brief doesn't name the step-picking prompts.",
+      "question": {
+        "text": "How does the user pick the step for edit/remove/move?",
+        "options": [
+          "text prompt asking for the number",
+          "choose with all numbers as keys"
+        ],
+        "chosen": "text prompt asking for the number"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-9",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "verifySummary always shows ', <m> final' (e.g. '1 step, 0 final').",
+      "why": "The brief gives the format `<n> steps, <m> final` without a zero case.",
+      "question": {
+        "text": "Omit ', 0 final' when no final steps?",
+        "options": [
+          "always show it",
+          "omit when zero"
+        ],
+        "chosen": "always show it"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-10",
+      "kind": "scope",
+      "decision": null,
+      "what": "Updated existing first-run tests in init.spec.ts and run.spec.ts (two extra Docs answers/prompts) and the re-run menu assertion Choice [4] → [5].",
+      "why": "The Docs step joined the first-run walkthrough and the menu, so scripted prompts and the Done key changed.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-10",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Docs prompts are `Feature map on? [y/N]` then (only when on) `Feature map folder`; same for the glossary. First-run default is the on-disk state (off).",
+      "why": "MRD-20 doesn't give the prompt wording.",
+      "question": {
+        "text": "How are the switch and its path asked?",
+        "options": [
+          "confirm then path only when on",
+          "path first, then confirm"
+        ],
+        "chosen": "confirm then path only when on"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-10",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Switching off a map plans a delete of the whole featuresDir folder; a changed path with an existing map elsewhere just plans a create at the new path and leaves the old one.",
+      "why": "MRD-20 doesn't say what a path change does to an existing map.",
+      "question": {
+        "text": "What happens to an existing map when its path is changed?",
+        "options": [
+          "leave the old folder, scaffold at the new path",
+          "move the folder"
+        ],
+        "chosen": "leave the old folder, scaffold at the new path"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-11",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Edit asks root (prompt 'Project folder'), name, summary, map, then 'Add verify steps for <name>? [y/N]' (default No on edit, Yes on add); existing steps of the project are edited in the Verify steps section.",
+      "why": "MRD-21 says Edit asks 'the same questions, prefilled' but not how existing steps are handled.",
+      "question": {
+        "text": "Does Edit re-run the step loop over existing steps or only offer to add new ones?",
+        "options": [
+          "offer to add new steps only (default No)",
+          "walk through and prefill each existing step"
+        ],
+        "chosen": "offer to add new steps only (default No)"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-11",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "When several commands are proposed (e.g. typecheck, lint, test), each prefills one step of the loop in order; 'Another step' stays default N.",
+      "why": "The brief gives the loop but not how multiple proposals map to steps.",
+      "question": {
+        "text": "How are multiple proposed commands offered?",
+        "options": [
+          "one per loop round, in order",
+          "join them in a single command"
+        ],
+        "chosen": "one per loop round, in order"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-11",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Remove does not delete the project's map folder; it only drops planned changes for it. Other-folder root must be inside the repo and an existing folder.",
+      "why": "MRD-21 does not say what happens to the map on removal.",
+      "question": {
+        "text": "Should removing a project delete its feature map?",
+        "options": [
+          "leave the files",
+          "plan a delete of the folder"
+        ],
+        "chosen": "leave the files"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-11",
+      "kind": "scope",
+      "decision": null,
+      "what": "Updated existing init.spec.ts and run.spec.ts scripted answers (extra monorepo-question answer, Done key 5→6, Choice [5]→[6]); extended listSpecs's parameter type and exported LOCKFILES.",
+      "why": "The new first-run question and menu entry shift the scripted prompts.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-13",
+      "kind": "scope",
+      "decision": null,
+      "what": "Added the adrs: key to all ten touched feature docs, and a src/cli/wizard/ code entry to setup/config.",
+      "why": "The brief says to add the ADR where the decision shapes the feature. All ten docs are shaped by project mode.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-13",
+      "kind": "scope",
+      "decision": null,
+      "what": "No new feature doc, row or diagram node was added.",
+      "why": "The brief treats project mode as a mode of existing features.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-15",
+      "kind": "scope",
+      "decision": null,
+      "what": "Changed describeMapContent's return type from string to an object, and updated the existing assertion in docsScaffold.spec.ts to match.",
+      "why": "The brief says it returns the summary plus the list; projects.ts, the other caller, was adapted too.",
+      "question": null,
+      "reviewed": false
+    },
+    {
+      "spec": "007-monorepo-support",
+      "task": "MR-17",
+      "kind": "scope",
+      "decision": null,
+      "what": "Renamed writeIndex to writeIndexes in other spec files (repoCheck, check, features, closeSpec, runAll) where it was used only for its side effect. The project-mode syncIndex.spec case that tested writeIndex's root return was rewritten.",
+      "why": "The function was removed, so every caller had to change. The assertions in the other files are unchanged.",
+      "question": null,
+      "reviewed": false
+    }
+  ]
+}

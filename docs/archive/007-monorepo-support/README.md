@@ -1,5 +1,7 @@
 # Monorepo support: projects, per-project feature maps and indexes
 
+> Archived on 2026-11-25 by `specrun archive`. The full spec folder (briefs, prompts, run log) is in git at `766642a`: `git ls-tree -r --name-only 766642a -- docs/007-monorepo-support`.
+
 A repo can declare **projects** (a name and a root folder each) in `specrun.config.json`. Each
 project keeps its own feature map and its own generated index, which the project's `CLAUDE.md`
 imports. Claude Code loads that file only when work happens inside the project, so an agent sees
