@@ -6,6 +6,7 @@ import { deriveState } from '../events/taskState.js';
 import { createGit } from '../git/git.js';
 import { runsShared, SHARED_BRANCH } from '../git/workspace.js';
 import { PROTECTED_BRANCHES, worktreePath } from '../git/worktree.js';
+import { resolveIndexConflict } from '../index/resolveIndexConflict.js';
 import { lockFile, readLockPid } from '../runner/lock.js';
 import { loadSpec } from '../spec/loadSpec.js';
 import {
@@ -184,19 +185,30 @@ export async function mergeInto(
   if (commits > 0) {
     const fastForward = await git.isAncestor('HEAD', branch);
     deps.onProgress?.({ step: 'merge', branch, into, commits, fastForward });
-    const onConflict = deps.resolveConflicts === undefined ? 'abort' : 'keep';
-    const merged = await git.merge(branch, fastForward ? 'ff-only' : 'merge', onConflict);
+    // Kept even without a resolver: a conflict in the generated index alone needs none (IXD-12).
+    const merged = await git.merge(branch, fastForward ? 'ff-only' : 'merge', 'keep');
+    const byHand = `merge it by hand (git merge ${branch}), then run ${again} again`;
     if (!merged.ok && !merged.kept) {
       throw new SpecrunError('git-failed', `Merging ${branch} into ${into} failed (aborted)`, [
         ...merged.error.split('\n').slice(-10),
-        `merge it by hand (git merge ${branch}), then run ${again} again`,
+        byHand,
       ]);
     }
-    if (!merged.ok && deps.resolveConflicts !== undefined) {
-      const conflict = { branch, into, conflicts: merged.conflicts, cwd: repoRoot, again };
-      deps.onProgress?.({ step: 'resolve', branch, into, conflicts: conflict.conflicts });
-      await resolveMerge(conflict, deps.resolveConflicts, deps);
-      resolved = conflict.conflicts;
+    if (!merged.ok) {
+      const left = await resolveIndexConflict(repoRoot, config, git, merged.conflicts);
+      if (left.length > 0 && deps.resolveConflicts === undefined) {
+        await git.abortMerge();
+        throw new SpecrunError('git-failed', `Merging ${branch} into ${into} failed (aborted)`, [
+          `conflicted: ${left.join(', ')}`,
+          byHand,
+        ]);
+      }
+      if (left.length > 0 && deps.resolveConflicts !== undefined) {
+        const conflict = { branch, into, conflicts: left, cwd: repoRoot, again };
+        deps.onProgress?.({ step: 'resolve', branch, into, conflicts: left });
+        await resolveMerge(conflict, deps.resolveConflicts, deps);
+        resolved = left;
+      }
     }
     merge = fastForward ? 'fast-forward' : 'merge-commit';
 

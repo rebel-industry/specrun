@@ -1,10 +1,12 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { writeAdr } from '../../test/fixtures/adr.js';
 import { makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema, type Config } from '../config/configSchema.js';
+import { generateIndex, writeIndex } from '../index/syncIndex.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
 import {
   closeSpec,
@@ -22,7 +24,12 @@ const env = {
   GIT_COMMITTER_NAME: 'Test',
   GIT_COMMITTER_EMAIL: 'test@example.com',
 };
-const run: ProcessRunner = (cmd, args, opts) => runCommand(cmd, args, { ...opts, env });
+/** Every git command closeSpec ran, joined by spaces. */
+let gitCalls: string[] = [];
+const run: ProcessRunner = (cmd, args, opts) => {
+  if (cmd === 'git') gitCalls.push(args.join(' '));
+  return runCommand(cmd, args, { ...opts, env });
+};
 const git = (cwd: string, ...args: string[]): string =>
   execFileSync('git', args, { cwd, env, encoding: 'utf8' }).trim();
 
@@ -30,6 +37,7 @@ let repo: string;
 let worktree: string;
 
 beforeEach(() => {
+  gitCalls = [];
   repo = makeTempRepo();
   rmSync(join(repo, '.git'), { recursive: true });
   git(repo, 'init', '-q', '-b', 'main');
@@ -73,6 +81,16 @@ async function close(
     },
   );
   return { result, steps };
+}
+
+const indexConfig = ConfigSchema.parse({ verify: [{ name: 'ok', command: 'true' }] });
+
+/** Commits an ADR in `cwd` together with the index generated from it. */
+function commitAdr(cwd: string, id: string, title: string): void {
+  writeAdr(cwd, indexConfig, id, title);
+  writeIndex(cwd, indexConfig);
+  git(cwd, 'add', '-A');
+  git(cwd, 'commit', '-q', '-m', `docs: ${title}`);
 }
 
 const archived = (): boolean =>
@@ -213,6 +231,74 @@ describe('closeSpec', () => {
       ).rejects.toThrow('claude not found');
       expect(git(repo, 'status', '--porcelain')).toBe('');
       expect(archived()).toBe(false);
+    });
+  });
+
+  describe('when the generated index conflicts (IXD-12)', () => {
+    beforeEach(() => {
+      commitAdr(repo, 'json-api', 'The API speaks JSON');
+      git(worktree, 'merge', '-q', '--ff-only', 'main');
+      commitAdr(worktree, 'yaml-export', 'Export is a YAML folder');
+    });
+
+    it('regenerates an index-only conflict and merges without a resolver session', async () => {
+      finishTasks(worktree);
+      commitAdr(repo, 'release-notes', 'Release notes come from commits');
+
+      const { result, steps } = await close({}, indexConfig, () =>
+        Promise.reject(new Error('no session expected')),
+      );
+
+      expect(result).toMatchObject({ merge: 'merge-commit', resolved: [] });
+      expect(result.verify?.ok).toBe(true);
+      expect(steps.map((s) => s.step)).toEqual(['merge', 'verify', 'verify-step', 'archive']);
+      expect(readFileSync(join(repo, indexConfig.indexFile), 'utf8')).toBe(
+        generateIndex(repo, indexConfig)?.text,
+      );
+      expect(git(repo, 'log', '-1', '--format=%P', 'HEAD~1').split(' ')).toHaveLength(2);
+      // The index did conflict: specrun staged it and concluded the merge.
+      expect(gitCalls).toContain(`add -- ${indexConfig.indexFile}`);
+      expect(gitCalls).toContain('commit -q --no-edit');
+    });
+
+    describe('together with another file', () => {
+      beforeEach(() => {
+        writeFileSync(join(worktree, 'shared.txt'), 'branch\n');
+        finishTasks(worktree);
+        writeFileSync(join(repo, 'shared.txt'), 'main\n');
+        commitAdr(repo, 'release-notes', 'Release notes come from commits');
+      });
+
+      it('hands only the other file to the resolver', async () => {
+        const seen: string[][] = [];
+        const { result } = await close({}, indexConfig, (conflict) => {
+          seen.push(conflict.conflicts);
+          writeFileSync(join(conflict.cwd, 'shared.txt'), 'main\nbranch\n');
+          git(conflict.cwd, 'add', 'shared.txt');
+          git(conflict.cwd, 'commit', '-q', '--no-edit');
+          return Promise.resolve();
+        });
+
+        expect(seen).toEqual([['shared.txt']]);
+        expect(gitCalls).toContain(`add -- ${indexConfig.indexFile}`);
+        expect(gitCalls).not.toContain('commit -q --no-edit');
+        expect(result).toMatchObject({ merge: 'merge-commit', resolved: ['shared.txt'] });
+        expect(readFileSync(join(repo, indexConfig.indexFile), 'utf8')).toBe(
+          generateIndex(repo, indexConfig)?.text,
+        );
+      });
+
+      it('aborts without a resolver, leaving the checkout unchanged', async () => {
+        const head = git(repo, 'rev-parse', 'HEAD');
+        const closing = close({}, indexConfig);
+        await expect(closing).rejects.toThrow('Merging specrun/demo into main failed (aborted)');
+        await expect(closing).rejects.toMatchObject({
+          details: expect.arrayContaining(['conflicted: shared.txt']) as unknown,
+        });
+        expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+        expect(git(repo, 'status', '--porcelain')).toBe('');
+        expect(archived()).toBe(false);
+      });
     });
   });
 
