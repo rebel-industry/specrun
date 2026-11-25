@@ -12,8 +12,9 @@ export function register(program: Command, deps: CliDeps): void {
     .description('Deviations agents reported, grouped by kind (specrun review walks through them)')
     .argument('[spec...]', 'spec folder names (default: all specs of this repo)')
     .option('--kind <kind>', `only one kind: ${DEVIATION_KINDS.join(' | ')}`)
+    .option('--project <name>', 'only specs tagged with this project')
     .option('--json', 'machine-readable output')
-    .action((names: string[], flags: { kind?: string; json?: boolean }) => {
+    .action((names: string[], flags: { kind?: string; json?: boolean; project?: string }) => {
       const repoRoot = findRepoRoot(deps.cwd);
       const config = loadConfig(repoRoot);
       const { history, entries, counts } = selectDeviations(
@@ -22,6 +23,7 @@ export function register(program: Command, deps: CliDeps): void {
         names,
         flags.kind,
         true,
+        flags.project,
       );
       const shelved = shelvedSpecs(history).filter((spec) => entries.some((e) => e.spec === spec));
       if (flags.json === true) {

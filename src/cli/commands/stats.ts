@@ -114,11 +114,12 @@ export function register(program: Command, deps: CliDeps): void {
     .option('--all', 'all specs of this repo (the default when none is named)')
     .option('--by <dim>', `group by ${DIMENSIONS.join(' | ')}`, 'model')
     .option('--calibrate', 'suggest turn and cost ranges per model × size')
+    .option('--project <name>', 'only specs tagged with this project')
     .option('--json', 'machine-readable output')
     .action(
       async (
         names: string[],
-        flags: { all?: boolean; by: string; calibrate?: boolean; json?: boolean },
+        flags: { all?: boolean; by: string; calibrate?: boolean; json?: boolean; project?: string },
       ) => {
         if (!isDimension(flags.by)) {
           throw new SpecrunError('spec-invalid', `Invalid --by "${flags.by}"`, [
@@ -131,6 +132,7 @@ export function register(program: Command, deps: CliDeps): void {
           repoRoot,
           config,
           flags.all === true ? [] : names,
+          flags.project,
         );
         const samples = [...taskSamples(inputs), ...archived.flatMap((h) => h.samples)];
         const planning = [

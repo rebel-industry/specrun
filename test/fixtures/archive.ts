@@ -20,6 +20,7 @@ export function writeArchivedHistory(
   // As written to disk: entries may lack `reviewed`, like history.json files from before reviews.
   deviations: z.input<typeof HistorySchema>['deviations'] = [],
   outcome?: z.input<typeof HistorySchema>['outcome'],
+  projects?: string[],
 ): void {
   const dir = join(root, 'specrun', 'specs', 'archive', spec);
   mkdirSync(dir, { recursive: true });
@@ -30,6 +31,7 @@ export function writeArchivedHistory(
     archivedAt: '2026-01-01T09:00:00.000Z',
     commit: 'abcdef1234',
     ...(outcome === undefined ? {} : { outcome }),
+    ...(projects === undefined ? {} : { projects }),
     samples: [
       {
         spec,

@@ -6,6 +6,12 @@ feedback skill, so their shapes are a contract. The zod schemas live in
 `AnalyzeJsonSchema`) and are used to build and test the outputs. Every document starts with
 `version` (currently `1`; bumped on breaking changes) and `generatedAt` (ISO timestamp).
 
+`stats`, `deviations` and `status` take `--project <name>` in project mode (MRD-13). It filters
+the input: only active and archived specs whose `projects` include the name, intersected with named
+specs. The output shapes don't change. `specrun status --json` (not a versioned contract) adds
+`projects: string[]` per spec in project mode (`[]` when untagged); `history.json` keeps
+`projects` (default `[]`).
+
 ## `specrun stats [spec...] [--by task|model|size|spec] [--calibrate] --json`
 
 One sample per task that reached `done` (totals over all its segments), archived specs included

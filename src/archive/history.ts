@@ -56,6 +56,8 @@ export const HistorySchema = z.object({
   planning: PlanningSummarySchema.nullable().default(null),
   // Defaulted: older history.json files have none; `archivedVerify` reads it from git instead.
   verify: VerifySummarySchema.nullable().default(null),
+  // Defaulted: older history.json files predate projects (MRD-13).
+  projects: z.array(z.string()).default([]),
   samples: z.array(TaskSampleSchema),
   deviations: z.array(DeviationEntrySchema),
 });

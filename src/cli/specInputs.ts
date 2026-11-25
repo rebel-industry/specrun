@@ -3,7 +3,7 @@ import type { Config } from '../config/configSchema.js';
 import { SpecrunError } from '../errors.js';
 import { readEvents } from '../events/eventStore.js';
 import { deriveState } from '../events/taskState.js';
-import { listSpecs, loadSpec } from '../spec/loadSpec.js';
+import { listSpecs, loadSpec, NO_PROJECTS_CONFIGURED } from '../spec/loadSpec.js';
 import type { SpecInput } from '../stats/aggregate.js';
 import { activeSpecFiles } from './cliDeps.js';
 
@@ -18,13 +18,50 @@ export function shelvedSpecs(history: RunHistory): string[] {
   return history.archived.filter(isShelved).map((h) => h.spec);
 }
 
+/** MRD-13: `--project` needs project mode and a configured name. */
+export function assertKnownProject(config: Config, project: string): void {
+  if (config.projects.length === 0) {
+    throw new SpecrunError('spec-invalid', NO_PROJECTS_CONFIGURED);
+  }
+  if (!config.projects.some((p) => p.name === project)) {
+    throw new SpecrunError('spec-invalid', `Unknown project "${project}"`, [
+      `configured: ${config.projects.map((p) => p.name).join(', ')}`,
+    ]);
+  }
+}
+
+/** Names of the active and archived specs whose projects include `project` (MRD-13). */
+export function specsOfProject(
+  repoRoot: string,
+  config: Config,
+  project: string,
+  archived: readonly History[] = readArchivedHistories(repoRoot, config),
+): string[] {
+  assertKnownProject(config, project);
+  const live = listSpecs(repoRoot, config).filter((name) => {
+    const { spec } = loadSpec(activeSpecFiles(repoRoot, config, name).base, config, name);
+    return (spec.projects ?? []).includes(project);
+  });
+  const old = archived.filter((h) => h.projects.includes(project)).map((h) => h.spec);
+  return [...new Set([...live, ...old])].sort();
+}
+
 /** Like `loadSpecInputs`, plus archived specs: all of them, or the named ones. */
 export function loadRunHistory(
   repoRoot: string,
   config: Config,
-  names: readonly string[],
+  requested: readonly string[],
+  project?: string,
 ): RunHistory {
-  const archived = readArchivedHistories(repoRoot, config);
+  const all = readArchivedHistories(repoRoot, config);
+  let names = requested;
+  let archived = all;
+  if (project !== undefined) {
+    // An empty match must stay empty: an empty name list would mean all specs.
+    const matching = specsOfProject(repoRoot, config, project, all);
+    names = matching.filter((name) => requested.length === 0 || requested.includes(name));
+    if (names.length === 0) return { inputs: [], archived: [] };
+  }
   if (names.length === 0) return { inputs: loadSpecInputs(repoRoot, config, []), archived };
   const known = new Set(listSpecs(repoRoot, config));
   const archivedNames = new Set(archived.map((h) => h.spec));

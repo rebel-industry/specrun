@@ -139,6 +139,8 @@ export interface ArchiveSource {
   verify: VerifySummary | null;
   /** Tasks neither done in events nor `status: done` in tasks.yaml, as `<id> (<status>)`. */
   unfinished: string[];
+  /** MRD-13: the projects the spec was tagged with; `[]` when untagged. */
+  projects: string[];
 }
 
 /**
@@ -181,6 +183,7 @@ export function readArchiveSource(
     planning: planningSummary(events),
     verify: verifySummary(events),
     unfinished,
+    projects: input?.spec.projects ?? [],
   };
 }
 
@@ -237,6 +240,7 @@ export async function writeArchive(
       outcome,
       planning: source.planning,
       verify: source.verify,
+      projects: source.projects,
       samples: source.samples,
       deviations: source.deviations,
     };
