@@ -18,9 +18,15 @@ tests:
   - src/cli/lineReporter.spec.ts
   - src/cli/eventLines.spec.ts
 specs:
-  - v1
   - 004-multi-account
   - 005-retry-blocked
+keywords:
+  - dashboard
+  - Ink
+  - run controls
+  - live view
+  - line reporter
+  - retry blocked
 ---
 
 # Run dashboard and controls

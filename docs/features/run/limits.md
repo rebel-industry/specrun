@@ -15,8 +15,14 @@ tests:
   - src/limits/keepAwake.spec.ts
   - src/session/probeUsage.spec.ts
 specs:
-  - v1
   - 004-multi-account
+keywords:
+  - usage limits
+  - plan window
+  - pause
+  - weekly limit
+  - wait
+  - keep awake
 ---
 
 # Usage limits

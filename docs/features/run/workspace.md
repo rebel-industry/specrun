@@ -11,8 +11,14 @@ code:
 tests:
   - src/git/worktree.spec.ts
   - src/git/workspace.spec.ts
-specs:
-  - v1
+specs: []
+keywords:
+  - worktree
+  - branch
+  - workspace
+  - isolated run
+  - setup command
+  - copy files
 ---
 
 # Run workspace

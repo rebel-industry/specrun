@@ -24,7 +24,9 @@ flowchart LR
     insights_review["Deviation review"]
   end
   subgraph knowledge
+    knowledge_adrs["Architecture decision records"]
     knowledge_feature_map["Feature map"]
+    knowledge_index["Generated index"]
   end
   subgraph setup
     setup_config["Configuration and init"]
@@ -56,6 +58,14 @@ flowchart LR
   insights_stats --> insights_run_log
   insights_review --> insights_run_log
   insights_review --> insights_stats
+  insights_review --> knowledge_adrs
+  knowledge_adrs --> knowledge_feature_map
+  knowledge_index --> knowledge_feature_map
+  knowledge_index --> knowledge_adrs
+  specs_lifecycle --> knowledge_adrs
+  run_verify_commit --> knowledge_index
+  specs_authoring --> knowledge_adrs
+  specs_authoring --> knowledge_index
 ```
 
 ## Features
@@ -65,7 +75,9 @@ flowchart LR
 | [insights/review](insights/review.md)             | Deviation review                       | Settle agents' reported deviations with Claude Code                      |
 | [insights/run-log](insights/run-log.md)           | Run log and analytics                  | See task status, progress and session analytics derived from the run log |
 | [insights/stats](insights/stats.md)               | Stats, deviations and feedback         | See cost and deviations of finished runs and get improvement proposals   |
+| [knowledge/adrs](knowledge/adrs.md)               | Architecture decision records          | Record decisions that outlive a spec and keep them findable              |
 | [knowledge/feature-map](knowledge/feature-map.md) | Feature map                            | Check, bootstrap and update the map of what the product does             |
+| [knowledge/index](knowledge/index.md)             | Generated index                        | Find features and decisions by keyword in one generated file             |
 | [run/accounts](run/accounts.md)                   | Multiple Claude accounts               | Spread runs over several Claude accounts with priority and fallback      |
 | [run/dashboard](run/dashboard.md)                 | Run dashboard and controls             | Watch a run live and steer it                                            |
 | [run/limits](run/limits.md)                       | Usage limits                           | Let runs wait out plan usage limits                                      |
