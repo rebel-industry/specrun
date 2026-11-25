@@ -19,8 +19,8 @@ uses for project paths. Nothing consumes it yet, so behaviour doesn't change.
   defaults; nothing else derives the paths.
 - **MRD-7 (config part)** — A verify step (`verify` and `verifyFinal`) gets optional
   `projects: [<name>]`; an unknown name is a config error. (Which steps run is MR-3.)
-- **MRD-16 (init part)** — `specrun init` doesn't ask about projects and keeps an existing
-  `projects` key.
+- **MRD-16 (init part)** — `specrun init --yes` doesn't ask about projects and keeps an
+  existing `projects` key. (Interactive project editing is a later task.)
 
 ## Read first
 

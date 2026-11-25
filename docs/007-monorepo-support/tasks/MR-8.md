@@ -1,57 +1,79 @@
-# MR-8 — Plugin skills for project mode
+# MR-8 — Init: section menu, re-run and choice prompt
 
-Phase 1 · Needs: MR-3, MR-5, MR-6, MR-7 · Implements: MRD-15 (skills part)
+Phase 1 · Needs: MR-1 · Implements: MRD-17, MRD-18, MRD-22 (frame)
 
-The plugin skills teach agents project mode: one feature map and index per project, qualified ids
-for cross-project touch points, spec and task `projects`, ADR tags. Each skill gets a short
-project-mode subsection. The single-map instructions stay as they are, because most repos keep
-using them.
+`specrun init` becomes re-runnable. On an existing config it opens a section menu and changes
+only what the user picks. The first run still walks everything. This task builds the frame: the
+`choose` prompt, the two modes, the menu, the Workspace and Limits sections, and writing
+everything once on Done. The Verify, Docs and Projects sections are later tasks. Until then the
+menu shows them with today's behaviour (Verify: the current `askCheck`) or leaves them out (Docs,
+Projects).
 
 ## Decisions
 
-- **MRD-15 (skills part)** — Plugin skills describe project mode: **feature-map** (layout per
-  project, qualified ids, cross-project `depends_on` as the place for API touch points, bootstrap
-  one project at a time, `CLAUDE.md` import), **adr** (`projects` tag), **write-spec**
-  (spec/task `projects`, qualified `features`), **plan** (read only touched projects' maps).
-- **MRD-1** — `projects` entries `{ name, root, summary?, featuresDir?, indexFile? }`;
-  `featuresDir` defaults to `<root>/specrun/features`, `indexFile` to `<root>/specrun/INDEX.md`.
-- **MRD-3** — Qualified id `<project>:<area>/<name>`; required in task `features` in project
-  mode; `depends_on` accepts local and qualified ids; cross-project edges are not drawn.
-- **MRD-4 / MRD-6** — `tasks.yaml` top-level and per-task `projects`. A task's projects: own,
-  else its qualified features' projects, else the spec's, else all.
-- **MRD-7** — Verify steps with `projects` run only for tasks touching those projects.
-- **MRD-8 / MRD-10** — Per-project index imported by `<root>/CLAUDE.md` as
-  `@specrun/INDEX.md`. The root index lists projects and global ADRs.
-- **MRD-9** — ADR `projects` tag; untagged = global.
-- **MRD-12** — The plan context lists projects with their maps.
+- **MRD-17** — **First run** (no `specrun.config.json`): one walkthrough in this order: specs
+  folder → workspace (worktree, copied files, setup) →
+  `Is this a monorepo with several apps? [y/N]` (yes → the Projects section, MRD-21) → verify
+  steps (MRD-19) → docs (MRD-20) → limits → `Run the check now?` (today's loop). **Re-run**
+  (config exists, terminal): the section menu below (Workspace incl. specs folder, Verify steps,
+  Limits, Docs, Projects, Done), each line with a summary of the current values, default `Done`;
+  the menu repeats until Done. Nothing (config or files) is written before Done; Ctrl+C writes
+  nothing. `--yes` / `--force` behave as today.
+- **MRD-18** — `Prompter` gets `choose(question, options, fallback)`: options are
+  `{ key, label }`, printed one per line as `  <key>) <label>`. The prompt is
+  `<question> [<fallback>]: `; Enter takes the fallback, an unknown key asks again. Keys are
+  numbers for lists and letters for actions (verify editor). The scripted test prompter
+  supports it.
+- **MRD-22 (frame)** — On Done init writes the merged config (unknown keys kept). Then it applies
+  the planned file changes and regenerates the indexes. One line is printed per change:
+  `Updated specrun.config.json`, `✔ created <path>`, `✔ deleted <path>`, then the next hints.
+  (This task provides the plan of file changes as an empty list that MR-10 fills.)
+
+```
+$ specrun init
+specrun.config.json exists — pick what to change.
+  1) Workspace     worktree, setup, copied files
+  2) Verify steps  4 steps, 1 final
+  3) Limits        15 % / 5 %
+  4) Docs          feature map on · glossary off
+  5) Projects      bro, simulator, engine
+  6) Done — write and exit
+Choice [6]:
+```
 
 ## Read first
 
-- `plugin/skills/feature-map/SKILL.md` — sections "Layout and ids", "Updating a doc", "Index",
-  "No map yet".
-- `plugin/skills/feature-map/bootstrap.md` — where to say "one project at a time".
-- `plugin/skills/adr/SKILL.md` + `plugin/skills/adr/templates/adr.md` — frontmatter list.
-- `plugin/skills/write-spec/SKILL.md` — §3 "Living docs", §5 `tasks.yaml` paragraph.
-- `plugin/skills/write-spec/templates/tasks.yaml` — the `features` comment.
-- `plugin/skills/plan/SKILL.md` — §1 Context.
-- The notes of MR-3 to MR-7 in this prompt — use the names and texts the code ended up with.
+- `src/cli/prompter.ts` — `Prompter`, `createPrompter` (add `choose`).
+- `test/fakes/fakePrompter.ts` — `createScriptedPrompter`; extend for `choose`.
+- `src/cli/prompter.spec.ts` — pattern for prompt parsing tests.
+- `src/cli/configWizard.ts` — `askConfig` (the linear flow to split), `WizardAnswers`,
+  `ExistingSchema`, `defaultAnswers`, `mergeConfig`.
+- `src/cli/commands/init.ts` — `setupConfig`: where the mode is chosen and the file written.
+- `src/cli/commands/init.spec.ts` — `initInteractive` harness; existing scripted answer lists.
 
 ## Changes
 
-- feature-map: a "Projects (monorepo)" subsection under "Layout and ids" (per-project
-  `featuresDir`, qualified ids, cross-project `depends_on` for API touch points, the project's
-  `CLAUDE.md` importing its index). In "Updating a doc", find docs by grepping the project's
-  map. bootstrap.md: bootstrap one project's map per session.
-- adr: `projects` in the frontmatter list and template (optional, omit for global ADRs).
-- write-spec: in §5, the spec-level `projects` and the task `projects` (only when a task is
-  narrower than its features imply), plus qualified `features` in project mode. In the
-  living-docs task, update the maps of the touched projects. Template comment updated.
-- plan: §1 reads the projects from the context and only the maps and indexes of the projects
-  the request touches.
-- Keep each skill's existing wording for single-map repos; add, don't rewrite.
+- `prompter.ts` + fake: `choose`.
+- Split the wizard: `configWizard.ts` grows past a readable size, so move the interactive flow
+  into a folder `src/cli/wizard/`. Use one module per section (`workspace.ts`, `limits.ts` here)
+  plus `menu.ts` (first-run walk and re-run menu). `configWizard.ts` keeps detection, defaults
+  and merging.
+- `WizardAnswers` carries every key a section edits: today's keys plus `verifyFinal`,
+  `projects`, `featuresDir`, `glossary` (prefilled from the existing file via `ExistingSchema`;
+  keys not present stay absent on write) and a list of planned file changes (empty for now).
+  `mergeConfig` writes them back; unknown keys keep surviving.
+- `setupConfig`: interactive + existing file → menu; interactive + no file → first-run walk;
+  write and apply only after Done; print the MRD-22 lines.
+- Menu summaries per the mockup. The Docs and Projects lines appear once their sections exist;
+  until then leave them out.
 
 ## Done when
 
-- Each of the four skills mentions project mode as listed, with ids and keys matching the code.
-- `grep -n "projects" plugin/skills/*/SKILL.md` finds the new sections.
+- `prompter.spec.ts`: `choose` takes the fallback on Enter, re-asks on an unknown key.
+- `init.spec.ts`: a re-run opens the menu, edits only the picked section (Limits) and keeps all
+  other keys byte-equal. Ctrl+C (scripted cancel) in the menu leaves the file untouched. The
+  first run follows the MRD-17 order (sections not built yet are skipped).
+- Existing `--yes` / `--force` tests pass unchanged. Interactive tests whose scripted answers
+  change because of the new flow are updated (expected change); their assertions on the
+  written config stay the same.
 - `npm run check` green.

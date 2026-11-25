@@ -16,7 +16,7 @@ session gets the list of projects with their maps. Single-map mode prompts stay 
 - **MRD-12** — In project mode `renderPlanContext` replaces the `Feature map:` line with
   `- Projects:` followed by one line per project:
   `- <name> (<root>) — <summary> · feature map <featuresDir>/README.md` with the name in backticks, or
-  `no feature map`. (The plan skill text is MR-8.)
+  `no feature map`. (The plan skill text is MR-12.)
 
 ## Read first
 
