@@ -1,5 +1,7 @@
 # Retry blocked tasks from their parked work
 
+> Archived on 2026-11-25 by `specrun archive`. The full spec folder (briefs, prompts, run log) is in git at `31fc45c`: `git ls-tree -r --name-only 31fc45c -- docs/005-retry-blocked`.
+
 A blocked task keeps its work parked under a git ref, but today nothing ever restores it:
 `--retry-blocked` and `specrun set … todo` start the task from scratch. After this spec the task
 state knows why a task is blocked and whether work is parked. A plain `specrun run` restores

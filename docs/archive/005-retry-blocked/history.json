@@ -1,0 +1,442 @@
+{
+  "version": 1,
+  "spec": "005-retry-blocked",
+  "title": "Retry blocked tasks from their parked work",
+  "archivedAt": "2026-11-25T11:52:56.883Z",
+  "commit": "31fc45cf0881e020a979f3d2c8939fc781d04a17",
+  "outcome": {
+    "kind": "merged",
+    "shelved": null
+  },
+  "planning": null,
+  "verify": {
+    "runs": 11,
+    "failed": 0,
+    "sumMs": 271077,
+    "p50Ms": 24236,
+    "p90Ms": 28144,
+    "maxMs": 32313,
+    "sessionMs": 1591864,
+    "steps": [
+      {
+        "name": "typecheck",
+        "runs": 11,
+        "failed": 0,
+        "sumMs": 6106,
+        "p50Ms": 537,
+        "p90Ms": 607,
+        "maxMs": 758
+      },
+      {
+        "name": "test",
+        "runs": 11,
+        "failed": 0,
+        "sumMs": 216529,
+        "p50Ms": 19399,
+        "p90Ms": 22116,
+        "maxMs": 23141
+      },
+      {
+        "name": "format",
+        "runs": 11,
+        "failed": 0,
+        "sumMs": 36049,
+        "p50Ms": 2396,
+        "p90Ms": 3145,
+        "maxMs": 10913
+      },
+      {
+        "name": "features",
+        "runs": 11,
+        "failed": 0,
+        "sumMs": 12393,
+        "p50Ms": 955,
+        "p90Ms": 1321,
+        "maxMs": 2408
+      }
+    ]
+  },
+  "samples": [
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-1",
+      "model": "strong",
+      "size": "M",
+      "turns": 11,
+      "costUsd": 0.8512268999999999,
+      "peakContext": 42854,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-2",
+      "model": "default",
+      "size": "S",
+      "turns": 5,
+      "costUsd": 0.12134760000000001,
+      "peakContext": 22512,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-3",
+      "model": "default",
+      "size": "M",
+      "turns": 6,
+      "costUsd": 0.11863339999999999,
+      "peakContext": 20542,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-4",
+      "model": "strong",
+      "size": "L",
+      "turns": 23,
+      "costUsd": 1.5837783,
+      "peakContext": 99637,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 7,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-5",
+      "model": "default",
+      "size": "M",
+      "turns": 10,
+      "costUsd": 0.1853997,
+      "peakContext": 28126,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-6",
+      "model": "default",
+      "size": "M",
+      "turns": 11,
+      "costUsd": 0.1562157,
+      "peakContext": 25173,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-7",
+      "model": "default",
+      "size": "S",
+      "turns": 9,
+      "costUsd": 0.1311589,
+      "peakContext": 24279,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-8",
+      "model": "default",
+      "size": "S",
+      "turns": 11,
+      "costUsd": 0.15536049999999998,
+      "peakContext": 27908,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-9",
+      "model": "strong",
+      "size": "M",
+      "turns": 59,
+      "costUsd": 1.5910970999999996,
+      "peakContext": 95659,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-10",
+      "model": "default",
+      "size": "S",
+      "turns": 21,
+      "costUsd": 0.26695369999999996,
+      "peakContext": 35077,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-11",
+      "model": "default",
+      "size": "S",
+      "turns": 11,
+      "costUsd": 0.12922,
+      "peakContext": 22428,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    }
+  ],
+  "deviations": [
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-1",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "A task.restored with no open session opens the task as interrupted with resumeSessionId null / nextSegment 0. If a session is already open after the latest status event, the restore keeps that session and only sets resumeAt.",
+      "why": "The brief only says a lone restore leaves the task interrupted. It doesn't say which session to resume.",
+      "question": {
+        "text": "Which session should a task that is interrupted after a lone task.restored resume?",
+        "options": [
+          "No session (resumeSessionId null, segment 0); the runner decides via lastSessionId",
+          "The task's lastSessionId"
+        ],
+        "chosen": "No session (resumeSessionId null, segment 0); the runner decides via lastSessionId"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-1",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "lastSessionId takes the sessionId of any task event that has a non-null one, and is never reset by status events.",
+      "why": "The brief says 'latest non-null session id of the task' and names no reset.",
+      "question": {
+        "text": "Should lastSessionId reset on status events, and which events feed it?",
+        "options": [
+          "Any task event with a non-null sessionId, never reset",
+          "Only session.started/finished, reset on status events"
+        ],
+        "chosen": "Any task event with a non-null sessionId, never reset"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-3",
+      "kind": "spec-bug",
+      "decision": null,
+      "what": "settleCompleted takes an optional onPayload callback that the caller uses to append task.completed",
+      "why": "task.completed must carry the payload with the config-change deviation, which is computed inside the stage after the config read and before verify. The callback preserves the event order without the stage appending the event itself.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-3",
+      "kind": "scope",
+      "decision": null,
+      "what": "The fix round number is derived from fixRoundsLeft and config.verifyFixRounds read after the config change, not from a separate counter",
+      "why": "The stage gets only fixRoundsLeft. This differs from the old code only if a task changes verifyFixRounds in the config, which no test covers.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-4",
+      "kind": "spec-bug",
+      "decision": null,
+      "what": "loop() used to return 'done' as soon as lowestOpenPhase was null. It now does that only when no runnable (non-attempted, filter-matching) task is left.",
+      "why": "Blocked tasks don't count toward lowestOpenPhase. A spec whose only open tasks are blocked would end at once and never re-verify or retry them, which made RBD-3/RBD-5 impossible in that case.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "When --retry-blocked restores a verify-blocked task and the restore keeps conflicts, task.restored is recorded with mode 'session' and a block-retry session starts.",
+      "why": "RBD-6 says the verify re-run is skipped then. A later interrupt should resume a session, not verify a tree with conflict markers.",
+      "question": {
+        "text": "Which mode does task.restored carry when a verify-mode restore keeps conflicts under --retry-blocked?",
+        "options": [
+          "mode 'session' (what actually follows)",
+          "mode 'verify' (what was requested)"
+        ],
+        "chosen": "mode 'session' (what actually follows)"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "A retry without a session id starts fresh with session reason 'block-retry', not 'start'.",
+      "why": "RBD-5 names the reason block-retry and only says the prompt differs without a session id.",
+      "question": {
+        "text": "What session reason does a fresh retry session (no lastSessionId) get?",
+        "options": [
+          "block-retry",
+          "start"
+        ],
+        "chosen": "block-retry"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-4",
+      "kind": "constraint",
+      "decision": null,
+      "what": "Before restoring, the runner commits the run log (events.jsonl + PROGRESS.md).",
+      "why": "git.restoreParked throws on a dirty tree, and run.started has already made events.jsonl dirty.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The no-agent re-verify starts at verifyRound 0, so its log file <task>-verify-0.log overwrites an earlier one with the same name.",
+      "why": "This matches the existing crash-resume behaviour. Counting earlier rounds would change the round numbers recorded in verify.finished.",
+      "question": {
+        "text": "Should a re-verify continue the round numbering of earlier verify.finished events?",
+        "options": [
+          "start at round 0 like any new runTask",
+          "continue after the latest recorded round"
+        ],
+        "chosen": "start at round 0 like any new runTask"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-4",
+      "kind": "scope",
+      "decision": null,
+      "what": "Added a log line for the --retry-blocked restore of a non-verify task: '↻ <id> restoring parked work (<source>) → session'. Exported PART_SEPARATOR from buildPrompt.ts for the appended retry text.",
+      "why": "For symmetry with the specified verify restore log, and so the fresh-session prompt uses the same section separator as buildPrompt.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "blockRetryPrompt says 'Any work that was parked … has been restored', because it keeps the given signature with no flag for 'nothing was parked'.",
+      "why": "A retried block with no parkedRef has nothing to restore, and the brief's signature has no parameter for that case.",
+      "question": {
+        "text": "How should the retry prompt read when no work was parked?",
+        "options": [
+          "one neutral wording ('any work that was parked')",
+          "an extra parameter for a separate text"
+        ],
+        "chosen": "one neutral wording ('any work that was parked')"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-5",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The retry counter is per runSessions call (per task per run). It is not carried across a fix round or a re-verify entry.",
+      "why": "runSessions is the unit that covers one task in one run, and the brief says 'per task per run'.",
+      "question": {
+        "text": "Should the retry counter be reset after a successful session segment?",
+        "options": [
+          "Count per task per run, never reset",
+          "Reset after each successful segment"
+        ],
+        "chosen": "Count per task per run, never reset"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-8",
+      "kind": "scope",
+      "decision": null,
+      "what": "Also updated insights/run-log (new bullet on restore events) and setup/config (transientRetries named in the tuning capability).",
+      "why": "Both features' code folders (src/events, src/progress, src/config) were touched by the spec, so the detail rule asks for the spec to be listed and the behaviour to be reflected.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-8",
+      "kind": "scope",
+      "decision": null,
+      "what": "Did not add src/git/git.spec.ts to tests: in verify-commit.md.",
+      "why": "It was already listed there.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-9",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "A lone restore with conflicts on a task that never had a session id starts a fresh session with the normal brief prompt. The conflicting files are not added to it.",
+      "why": "runSessions only adds follow-up text to a fresh prompt for block-retry, and the brief only asks for conflicts in the resume prompt. That case needs a restore with conflicts, which only comes from a blocked task, and a blocked task almost always has a session id.",
+      "question": {
+        "text": "Should a fresh session after a lone restore with conflicts also get the conflicting files in its prompt?",
+        "options": [
+          "leave the fresh-session prompt unchanged",
+          "append the conflict text to the fresh brief prompt"
+        ],
+        "chosen": "leave the fresh-session prompt unchanged"
+      },
+      "reviewed": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-10",
+      "kind": "scope",
+      "decision": null,
+      "what": "The log removal sits in archiveSpec, not writeArchive, as the brief placed it near rmSync(dir) at ~247.",
+      "why": "writeArchive is also used by shelve, which must keep the logs.",
+      "question": null,
+      "reviewed": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-10",
+      "kind": "scope",
+      "decision": null,
+      "what": "settleCompleted no longer reads input.verifyRound; the round comes only from recorded events.",
+      "why": "Every verify entry then continues the numbering without touching the callers.",
+      "question": null,
+      "reviewed": false
+    },
+    {
+      "spec": "005-retry-blocked",
+      "task": "RB-10",
+      "kind": "test-trap",
+      "decision": null,
+      "what": "The re-verify test first asserted the same tree hash for both rounds. It failed because the second tree differs.",
+      "why": "The run log is committed between the rounds, so the trees differ. The test now only checks that both are valid hashes.",
+      "question": null,
+      "reviewed": false
+    }
+  ]
+}
