@@ -3,7 +3,9 @@ import { join } from 'node:path';
 import { parse } from 'yaml';
 import type { Config } from '../config/configSchema.js';
 import { formatIssues } from '../config/loadConfig.js';
+import { isProjectMode } from '../config/projects.js';
 import { SpecrunError } from '../errors.js';
+import { parseFeatureRef } from '../features/featureRef.js';
 import { SpecSchema, type Spec, type SpecTask } from './specSchema.js';
 
 export const SPEC_FILE = 'tasks.yaml';
@@ -51,7 +53,10 @@ export function loadSpec(repoRoot: string, config: Config, name: string): Loaded
     throw new SpecrunError('spec-invalid', `${path} is invalid`, formatIssues(parsed.error));
   }
   const spec: Spec = { ...parsed.data, title: parsed.data.title ?? name };
-  const problems = validateSpec(spec, (id) => existsSync(briefPathIn(dir, id)));
+  const problems = [
+    ...validateSpec(spec, (id) => existsSync(briefPathIn(dir, id))),
+    ...validateProjects(spec, config),
+  ];
   if (problems.length > 0) {
     throw new SpecrunError('spec-invalid', `${path} is invalid`, problems);
   }
@@ -88,6 +93,42 @@ function validateSpec(spec: Spec, briefExists: (id: string) => boolean): string[
   if (cycle !== null) problems.push(`dependency cycle: ${cycle.join(' → ')}`);
   for (const id of byId.keys()) {
     if (!briefExists(id)) problems.push(`${id} has no brief: tasks/${id}.md is missing`);
+  }
+  return problems;
+}
+
+export const NO_PROJECTS_CONFIGURED = 'no projects are configured in specrun.config.json';
+
+/** MRD-4: project names exist in the config, and tasks stay within the spec's projects. */
+function validateProjects(spec: Spec, config: Pick<Config, 'projects'>): string[] {
+  const named = [
+    { label: 'projects', projects: spec.projects ?? [] },
+    ...spec.tasks.map((task) => ({ label: `${task.id} projects`, projects: task.projects ?? [] })),
+  ].filter(({ projects }) => projects.length > 0);
+  if (!isProjectMode(config)) {
+    return named.map(({ label }) => `${label}: ${NO_PROJECTS_CONFIGURED}`);
+  }
+  const configured = config.projects.map((project) => project.name);
+  const problems = named.flatMap(({ label, projects }) =>
+    projects
+      .filter((name) => !configured.includes(name))
+      .map((name) => `${label}: unknown project "${name}" (configured: ${configured.join(', ')})`),
+  );
+  const ofSpec = spec.projects ?? [];
+  if (ofSpec.length === 0) return problems;
+  const within = `the spec's projects (${ofSpec.join(', ')})`;
+  for (const task of spec.tasks) {
+    for (const name of task.projects ?? []) {
+      if (configured.includes(name) && !ofSpec.includes(name)) {
+        problems.push(`${task.id} projects: "${name}" is outside ${within}`);
+      }
+    }
+    for (const feature of task.features ?? []) {
+      const project = parseFeatureRef(feature)?.project ?? null;
+      if (project !== null && !ofSpec.includes(project)) {
+        problems.push(`${task.id} features: "${feature}" is outside ${within}`);
+      }
+    }
   }
   return problems;
 }

@@ -1,7 +1,8 @@
 import { z } from 'zod';
 import { ADR_ID_PATTERN } from '../adr/adrSchema.js';
 
-const KEBAB = '[a-z0-9]+(?:-[a-z0-9]+)*';
+/** Source of one kebab-case part (feature id parts, project names), without anchors. */
+export const KEBAB = '[a-z0-9]+(?:-[a-z0-9]+)*';
 
 /** One part of a feature id (`<area>` or `<name>`), kebab-case. */
 export const FEATURE_ID_PART_PATTERN = new RegExp(`^${KEBAB}$`);

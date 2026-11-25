@@ -34,6 +34,8 @@ export const TaskSchema = z.strictObject({
   size: z.enum(SIZE_NAMES).default('M'),
   /** Feature ids the task touches; only `specrun features check` validates them (FMD-7). */
   features: z.array(z.string().min(1)).default([]),
+  /** Projects the task touches (MRD-4); names are checked against the config by `loadSpec`. */
+  projects: z.array(z.string().min(1)).default([]),
   ...IgnoredStateFields,
 });
 
@@ -41,12 +43,19 @@ export const TaskSchema = z.strictObject({
 export const SpecFileSchema = z.strictObject({
   title: z.string().min(1).optional(),
   branch: z.string().min(1).optional(),
+  /** Projects the spec touches (MRD-4); empty means all projects (MRD-5). */
+  projects: z.array(z.string().min(1)).default([]),
   tasks: z.array(TaskSchema).min(1),
 });
 
-export const SpecSchema = SpecFileSchema.transform(({ tasks, ...spec }) => ({
+/**
+ * Empty `projects` lists are left out, so a spec without projects loads to exactly the object it
+ * did before projects existed; absent and empty mean the same (MRD-5, MRD-6).
+ */
+export const SpecSchema = SpecFileSchema.transform(({ tasks, projects, ...spec }) => ({
   ...spec,
-  tasks: tasks.map(({ id, title, phase, needs, model, size, features }) => ({
+  ...nonEmptyProjects(projects),
+  tasks: tasks.map(({ id, title, phase, needs, model, size, features, projects }) => ({
     id,
     title,
     phase,
@@ -54,11 +63,17 @@ export const SpecSchema = SpecFileSchema.transform(({ tasks, ...spec }) => ({
     model,
     size,
     features,
+    ...nonEmptyProjects(projects),
   })),
 }));
+
+function nonEmptyProjects(projects: string[]): { projects?: string[] } {
+  return projects.length > 0 ? { projects } : {};
+}
+
 /**
- * `features` is optional in the type only so hand-built tasks (tests) needn't spell it out; the
- * schema always fills it.
+ * `features` and `projects` are optional in the type so hand-built tasks (tests) needn't spell
+ * them out; the schema always fills `features`, `projects` only when non-empty.
  */
 export type SpecTask = Omit<z.output<typeof SpecSchema>['tasks'][number], 'features'> & {
   features?: string[];
