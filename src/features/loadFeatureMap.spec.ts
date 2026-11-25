@@ -98,8 +98,13 @@ describe('loadFeatureMap', () => {
       mermaidBlocks: 1,
       nodes: ['board_fog_cells', 'board_turns'],
       rows: [
-        { id: 'board/fog-cells', link: 'board/fog-cells.md', title: 'Fog cells' },
-        { id: 'board/turns', link: 'board/turns.md', title: 'Turns' },
+        {
+          id: 'board/fog-cells',
+          link: 'board/fog-cells.md',
+          title: 'Fog cells',
+          summary: 'Hidden cells.',
+        },
+        { id: 'board/turns', link: 'board/turns.md', title: 'Turns', summary: 'Turn order.' },
       ],
     });
     expect(map?.docs).toEqual([
@@ -114,6 +119,7 @@ describe('loadFeatureMap', () => {
           code: ['src/board'],
           tests: [],
           specs: [],
+          adrs: [],
         },
         sections: ['Purpose', 'Capabilities', 'Expectations', 'Pitfalls'],
         capabilities: 4,
@@ -151,7 +157,7 @@ describe('loadFeatureMap', () => {
       '# Map\n\n## Features\n\n| ID | Title | Summary |\n|-|-|-|\n| a/b | B | - |\n',
     );
     expect(loadFeatureMap(repo, config)?.readme?.rows).toEqual([
-      { id: 'a/b', link: null, title: 'B' },
+      { id: 'a/b', link: null, title: 'B', summary: '-' },
     ]);
   });
 

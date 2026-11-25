@@ -28,6 +28,8 @@ function doc(id: string, overrides: Partial<FeatureDoc> = {}): FeatureDoc {
       code: ['src/a.ts'],
       tests: ['src/a.spec.ts'],
       specs: [],
+      keywords: ['turn order', 'active player', 'round'],
+      adrs: [],
     },
     sections: ['Purpose', 'Capabilities', 'Expectations'],
     capabilities: 4,
@@ -41,7 +43,7 @@ function validMap(): FeatureMap {
       path: 'specrun/features/README.md',
       mermaidBlocks: 1,
       nodes: ['board_turns'],
-      rows: [{ id: 'board/turns', link: 'board/turns.md', title: 'Turns' }],
+      rows: [{ id: 'board/turns', link: 'board/turns.md', title: 'Turns', summary: 'Turn order.' }],
     },
     docs: [doc('board/turns')],
     problems: [],
@@ -54,6 +56,7 @@ function check(map: FeatureMap, extra: Partial<CheckFeatureMapInput> = {}) {
     config,
     specTaskFeatures: [],
     knownSpecs: [],
+    adrIds: [],
     ...extra,
   });
 }
@@ -100,7 +103,7 @@ describe('checkFeatureMap', () => {
   it('errors on index row without doc and doc without row', () => {
     const map = validMap();
     if (map.readme) {
-      map.readme.rows = [{ id: 'board/ghost', link: null, title: 'Ghost' }];
+      map.readme.rows = [{ id: 'board/ghost', link: null, title: 'Ghost', summary: '' }];
     }
     const out = messages(map);
     expect(out).toContain(
@@ -127,8 +130,8 @@ describe('checkFeatureMap', () => {
       mermaidBlocks: 1,
       nodes: ['a_b_c'],
       rows: [
-        { id: 'a/b-c', link: null, title: '' },
-        { id: 'a-b/c', link: null, title: '' },
+        { id: 'a/b-c', link: null, title: '', summary: '' },
+        { id: 'a-b/c', link: null, title: '', summary: '' },
       ],
     };
     expect(messages(map).join('\n')).toContain('collides with feature "a/b-c"');
@@ -182,5 +185,50 @@ describe('checkFeatureMap', () => {
     expect(messages(map, { knownSpecs: ['001-old'] })).toEqual([
       'warning|specrun/features/board/turns.md|specs: "002-gone" not found under specrun/specs/ or its archive',
     ]);
+  });
+
+  it('errors on an adrs entry naming an unknown ADR', () => {
+    const map = validMap();
+    const fm = map.docs[0]?.frontmatter;
+    if (fm) fm.adrs = ['cache-on-disk', 'cache-gone'];
+    expect(messages(map, { adrIds: ['cache-on-disk'] })).toEqual([
+      'error|specrun/features/board/turns.md|adrs: unknown ADR "cache-gone"',
+    ]);
+  });
+
+  it('errors on every adrs entry when the repo has no ADRs', () => {
+    const map = validMap();
+    const fm = map.docs[0]?.frontmatter;
+    if (fm) fm.adrs = ['cache-on-disk'];
+    expect(messages(map, { adrIds: [] })).toEqual([
+      'error|specrun/features/board/turns.md|adrs: unknown ADR "cache-on-disk"',
+    ]);
+  });
+
+  it('accepts adrs entries naming known ADRs', () => {
+    const map = validMap();
+    const fm = map.docs[0]?.frontmatter;
+    if (fm) fm.adrs = ['cache-on-disk'];
+    expect(check(map, { adrIds: ['cache-on-disk'] })).toEqual([]);
+  });
+
+  it('gives exactly one warning for a doc without keywords', () => {
+    const map = validMap();
+    const fm = map.docs[0]?.frontmatter;
+    if (fm) delete fm.keywords;
+    expect(messages(map)).toEqual([
+      'warning|specrun/features/board/turns.md|no keywords (expected 3–8)',
+    ]);
+  });
+
+  it('warns on a keyword count outside 3–8', () => {
+    for (const count of [2, 9]) {
+      const map = validMap();
+      const fm = map.docs[0]?.frontmatter;
+      if (fm) fm.keywords = Array.from({ length: count }, (_, i) => `turn rule ${String(i)}`);
+      expect(messages(map)).toEqual([
+        `warning|specrun/features/board/turns.md|${String(count)} keywords, expected 3–8`,
+      ]);
+    }
   });
 });

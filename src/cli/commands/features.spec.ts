@@ -48,6 +48,7 @@ function writeMap(opts: { node?: string } = {}): void {
       'title: Turns',
       'status: draft',
       'code: [src/a.ts]',
+      'keywords: [turn order, active player, round]',
       '---',
       '## Purpose',
       'p',

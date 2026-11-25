@@ -20,6 +20,8 @@ export interface FeatureIndexRow {
   /** Target of the ID cell's `[id](link)`; null when the cell is no link. */
   link: string | null;
   title: string;
+  /** Third cell, trimmed; the feature's summary in the index (IXD-7). */
+  summary: string;
 }
 
 export interface FeatureMapReadme {
@@ -122,8 +124,8 @@ function parseRows(path: string, lines: string[], problems: Problem[]): FeatureI
       .replace(/\|$/, '')
       .split('|')
       .map((cell) => cell.trim());
-    const [idCell, title] = cells;
-    if (cells.length < 3 || idCell === undefined || title === undefined) {
+    const [idCell, title, summary] = cells;
+    if (cells.length < 3 || idCell === undefined || title === undefined || summary === undefined) {
       problems.push({
         path,
         message: `features row is not "ID | Title | Summary": ${line}`,
@@ -134,8 +136,8 @@ function parseRows(path: string, lines: string[], problems: Problem[]): FeatureI
     const link = LINK_CELL.exec(idCell);
     rows.push(
       link === null
-        ? { id: idCell, link: null, title }
-        : { id: link[1] ?? '', link: link[2] ?? '', title },
+        ? { id: idCell, link: null, title, summary }
+        : { id: link[1] ?? '', link: link[2] ?? '', title, summary },
     );
   }
   return rows;

@@ -69,6 +69,8 @@ describe('feature-map templates', () => {
           .replaceAll('<path/to/test>', 'src/sample.spec.ts')
           .replaceAll('<area>', 'example')
           .replaceAll('<name>', 'sample')
+          // The template leaves keywords empty for the agent; a filled-in doc has 3–8.
+          .replace('keywords: []', 'keywords: [sample flow, example area, onboarding]')
           .replaceAll(/<[^>\n]+>/g, 'Sample');
       mkdirSync(join(repo, 'specrun/features/example'), { recursive: true });
       writeFileSync(join(repo, 'specrun/features/README.md'), fill('README.md'));
@@ -82,6 +84,7 @@ describe('feature-map templates', () => {
         config,
         specTaskFeatures: [],
         knownSpecs: [],
+        adrIds: [],
       });
 
       expect(problems).toEqual([]);

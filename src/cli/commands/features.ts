@@ -45,6 +45,7 @@ export function register(program: Command, deps: CliDeps): void {
         config,
         specTaskFeatures,
         knownSpecs: [...active, ...archivedNames],
+        adrIds: [],
       });
       const errors = problems.filter((p) => p.level === 'error');
       const warnings = problems.filter((p) => p.level === 'warning');
