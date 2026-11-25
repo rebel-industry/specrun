@@ -16,6 +16,7 @@ import type { ProcessRunner } from '../process/run.js';
 import { listSpecs, loadSpec, SPEC_FILE, specDir, type LoadedSpec } from '../spec/loadSpec.js';
 import { runVerify, verifySteps } from '../verify/verify.js';
 import { acquireLock, isProcessAlive, lockFile, type Lock } from './lock.js';
+import { resolveMerge } from './resolveMerge.js';
 import type { RunReporter } from './reporter.js';
 import {
   CHECKOUT_LOCK,
@@ -113,7 +114,10 @@ async function mergeBase(
   workspace: string,
   baseSha: string,
   base: string,
-  deps: Pick<RunSpecDeps, 'repoRoot' | 'config' | 'run' | 'reporter'>,
+  deps: Pick<
+    RunSpecDeps,
+    'repoRoot' | 'config' | 'run' | 'reporter' | 'session' | 'accounts' | 'signal'
+  >,
 ): Promise<number> {
   const git = createGit(workspace, deps.run);
   const commits = await git.countCommits('HEAD', baseSha);
@@ -127,12 +131,30 @@ async function mergeBase(
   const before = await git.head();
   const fastForward = await git.isAncestor('HEAD', baseSha);
   deps.reporter.log('info', `merging ${commits} commit(s) of ${base} into ${SHARED_BRANCH}`);
-  const merged = await git.merge(baseSha, fastForward ? 'ff-only' : 'merge');
-  if (!merged.ok) {
+  const byHand = `merge it by hand in ${where} (git merge ${baseSha.slice(0, 7)}), then run again`;
+  const merged = await git.merge(baseSha, fastForward ? 'ff-only' : 'merge', 'keep');
+  if (!merged.ok && !merged.kept) {
     throw new SpecrunError('git-failed', `Merging ${base} into ${SHARED_BRANCH} failed (aborted)`, [
       ...merged.error.split('\n').slice(-10),
-      `merge it by hand in ${where} (git merge ${baseSha.slice(0, 7)}), then run again`,
+      byHand,
     ]);
+  }
+  if (!merged.ok) {
+    deps.reporter.log(
+      'warn',
+      `conflicts in ${merged.conflicts.join(', ')} — a session resolves them`,
+    );
+    const resolved = await resolveMerge(
+      { cwd: workspace, base, branch: SHARED_BRANCH, conflicts: merged.conflicts },
+      { ...deps, account: deps.accounts[0], git },
+    );
+    if (!resolved.ok) {
+      throw new SpecrunError(
+        'git-failed',
+        `The conflicts merging ${base} into ${SHARED_BRANCH} were not resolved (aborted)`,
+        [`conflicted: ${merged.conflicts.join(', ')}`, resolved.reason, byHand],
+      );
+    }
   }
   // A fast-forward lands on a tree the base already had; only a real merge is new.
   if (!fastForward) {

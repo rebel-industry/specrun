@@ -95,3 +95,27 @@ export function noCallNudgePrompt(): string {
       'If you cannot finish it, call block_task with the exact reason.',
   ].join('\n');
 }
+
+/**
+ * `run --all` (SRD-31): merging the base into the shared branch stopped on conflicts. The runner
+ * stages and commits the merge after the session (SRD-6), then verifies it.
+ */
+export function mergeConflictPrompt(
+  base: string,
+  branch: string,
+  conflicts: readonly string[],
+  checks: readonly string[],
+): string {
+  const run = checks.length === 0 ? '' : ` Then run ${checks.map((c) => `\`${c}\``).join(', ')}.`;
+  return [
+    `Before the next spec runs, specrun merges ${base} into ${branch}. The merge stopped on ` +
+      `conflicts in: ${conflicts.join(', ')}. It is in progress in this working tree.`,
+    'Resolve every conflict so that both sides keep their intent — look at what each side ' +
+      'changed (read-only git commands such as `git log`, `git diff` and `git show` are fine) ' +
+      'and pick one side only where the other is superseded. Leave no conflict markers and ' +
+      `change nothing beyond what the merge needs.${run}`,
+    'Do not stage, commit or abort: the runner commits the merge and verifies it after you. ' +
+      'Call complete_task when the conflicts are resolved, or block_task if you cannot resolve ' +
+      'them — the merge is aborted then.',
+  ].join('\n');
+}

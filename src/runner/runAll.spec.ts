@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -190,6 +190,59 @@ describe('runAll', () => {
       ['alpha', 'skipped'],
       ['beta', 'ran'],
     ]);
+  });
+
+  describe('when the base conflicts with the shared branch', () => {
+    beforeEach(async () => {
+      writeFileSync(join(repo, 'shared.txt'), 'base\n');
+      addSpec('alpha', 'A');
+      await runAll(
+        { base: 'main', retryBlocked: false },
+        deps([{ edits: { 'shared.txt': 'all\n' } }]),
+      );
+      writeFileSync(join(repo, 'shared.txt'), 'main\n');
+      addSpec('beta', 'B');
+    });
+
+    it('lets a session resolve the conflicts, then commits the merge and runs on', async () => {
+      const session = createFakeSession(
+        [
+          {
+            inspect: (cwd) =>
+              expect(readFileSync(join(cwd, 'shared.txt'), 'utf8')).toContain('<<<<<<<'),
+            edits: { 'shared.txt': 'main\nall\n' },
+          },
+          {},
+        ],
+        { gitEnv: env },
+      );
+      const result = await runAll({ base: 'main', retryBlocked: false }, deps([], { session }));
+
+      expect(session.inputs[0]?.prompt).toContain('conflicts in: shared.txt');
+      expect(session.inputs[0]?.cwd).toMatch(/\.specrun\/worktrees\/\.all$/);
+      expect(result.merged).toBe(1);
+      expect(result.specs.map((s) => [s.spec, s.outcome.kind])).toEqual([
+        ['alpha', 'skipped'],
+        ['beta', 'ran'],
+      ]);
+      expect(readFileSync(join(shared, 'shared.txt'), 'utf8')).toBe('main\nall\n');
+      expect(git(shared, 'merge-base', '--is-ancestor', 'main', 'HEAD')).toBe('');
+    });
+
+    it('aborts the merge when the session cannot resolve it', async () => {
+      await expect(
+        runAll({ base: 'main', retryBlocked: false }, deps([{ outcome: 'blocked' }])),
+      ).rejects.toThrow('The conflicts merging main into specrun/all were not resolved (aborted)');
+      expect(git(shared, 'status', '--porcelain')).toBe('');
+      expect(readFileSync(join(shared, 'shared.txt'), 'utf8')).toBe('all\n');
+    });
+
+    it('aborts the merge when conflict markers are left', async () => {
+      await expect(runAll({ base: 'main', retryBlocked: false }, deps([{}]))).rejects.toThrow(
+        'not resolved (aborted)',
+      );
+      expect(git(shared, 'status', '--porcelain')).toBe('');
+    });
   });
 
   it('refuses before anything runs when a spec has its own worktree or branch', async () => {

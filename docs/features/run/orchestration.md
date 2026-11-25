@@ -46,6 +46,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - A run with the retry option restores the parked work of any other blocked task and continues its session on it.
 - A transient error ends a session, such as an overloaded service or a dropped connection. The run waits and continues the session up to the configured count in a row before it blocks the task.
 - A user can run every spec of the repository in one go, one after another in a shared workspace, and gets a summary row per spec.
+- When the base conflicts with the shared branch on a later all-specs run, an agent session resolves the conflicts; the run then commits and checks the merge before the specs run. A session that cannot resolve them, or leaves conflict markers, aborts the merge and the run.
 - A user can preview that all-specs run (order, state, reasons it would refuse) without changing anything.
 - A user can run with several Claude accounts; each session uses the account the run chose, see [run/accounts](accounts.md).
 - A task that ends a session without a result gets a follow-up prompt asking for one before it is blocked.
