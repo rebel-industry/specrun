@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createScriptedPrompter } from '../../../test/fakes/fakePrompter.js';
 import { captureDeps, makeTempRepo, type CapturedDeps } from '../../../test/fixtures/specRepo.js';
@@ -114,6 +114,8 @@ describe('specrun init in a terminal', () => {
       '',
       'npm install',
       '',
+      '',
+      '',
       '20',
       '',
       '',
@@ -125,6 +127,8 @@ describe('specrun init in a terminal', () => {
       'Copy ignored files into new worktrees (.env)? [Y/n] ',
       'Setup command for a new worktree (- for none) [npm ci]: ',
       expect.stringContaining('Choice [b]: '),
+      'Feature map on? [y/N] ',
+      'Glossary on? [y/N] ',
       'Wait before a task while the 5-hour window has less than … % left [15]: ',
       'Stop the run while the weekly window has less than … % left [5]: ',
       'Run the check now? [Y/n] ',
@@ -183,6 +187,8 @@ describe('specrun init in a terminal', () => {
       '',
       'n',
       ...['e', '1', '', 'echo broken >&2; exit 2', '', 'b'],
+      '',
+      '',
       '150',
       '10',
       '',
@@ -224,7 +230,7 @@ describe('specrun init re-run menu', () => {
     writeFileSync(join(dir, 'specrun.config.json'), original);
     const { prompts } = await initInteractive(['3', '40', '', '']);
     expect(prompts[0]).toContain('  3) Limits        30 % / 5 %');
-    expect(prompts[0]).toMatch(/Choice \[4\]: $/);
+    expect(prompts[0]).toMatch(/Choice \[5\]: $/);
     expect(config()).toEqual({
       ...(JSON.parse(original) as object),
       limits: { sessionMinLeft: 40, weeklyMinLeft: 5, other: 1 },
@@ -314,5 +320,81 @@ describe('specrun init verify step editor', () => {
     ]);
     expect(deps.out.join('')).toContain('At least one per-task step');
     expect(config()['verify']).toEqual([{ name: 'lint', command: 'npm run lint' }]);
+  });
+});
+
+describe('specrun init docs switches', () => {
+  const base = {
+    specsDir: 'plans',
+    worktree: false,
+    setup: null,
+    verify: [{ name: 'check', command: 'npm run check' }],
+    limits: { sessionMinLeft: 30, weeklyMinLeft: 5 },
+  };
+  const writeConfig = (extra: Record<string, unknown> = {}): void =>
+    writeFileSync(join(dir, 'specrun.config.json'), JSON.stringify({ ...base, ...extra }));
+  const exists = (file: string): boolean => existsSync(join(dir, file));
+  const putFile = (file: string, text: string): void => {
+    mkdirSync(dirname(join(dir, file)), { recursive: true });
+    writeFileSync(join(dir, file), text);
+  };
+
+  it('creates the map on Done only, writes the index and prints the hint', async () => {
+    writeConfig();
+    const scripted = createScriptedPrompter(['4', 'y', '', 'n']);
+    const deps: CapturedDeps = {
+      ...captureDeps(dir),
+      interactive: true,
+      prompter: () => scripted.prompter,
+    };
+    // Cancelled before Done: the scripted answers run out at the menu.
+    await expect(createProgram(deps).parseAsync(['node', 'specrun', 'init'])).rejects.toThrow();
+    expect(exists('specrun/features/README.md')).toBe(false);
+
+    const second = await initInteractive(['4', 'y', '', 'n', '5']);
+    const out = second.deps.out.join('');
+    expect(out).toContain('→ will create specrun/features/README.md');
+    expect(out).toContain('✔ created specrun/features/README.md');
+    expect(out).toContain('✔ created specrun/INDEX.md');
+    expect(out).toContain('next: bootstrap it with /specrun:feature-map in Claude Code');
+    expect(read('specrun/features/README.md')).toMatch(/^# specrun-.* feature map/);
+    expect(exists('specrun/INDEX.md')).toBe(true);
+    expect(config()).not.toHaveProperty('featuresDir');
+  });
+
+  it('deletes an empty scaffold and its index without asking', async () => {
+    writeConfig();
+    await initInteractive(['4', 'y', '', 'n', '5']);
+    expect(exists('specrun/INDEX.md')).toBe(true);
+    const { prompts, deps } = await initInteractive(['4', 'n', 'n', '5']);
+    expect(prompts.some((p) => p.startsWith('Delete them?'))).toBe(false);
+    expect(exists('specrun/features')).toBe(false);
+    expect(exists('specrun/INDEX.md')).toBe(false);
+    expect(deps.out.join('')).toContain('✔ deleted specrun/features');
+  });
+
+  it('asks before deleting a map with docs and keeps it on No', async () => {
+    writeConfig();
+    await initInteractive(['4', 'y', '', 'n', '5']);
+    putFile('specrun/features/cart/checkout.md', '---\nid: cart/checkout\n---\n');
+    const { prompts, deps } = await initInteractive(['4', 'n', 'n', 'n', '5']);
+    expect(prompts).toContain('Delete them? [y/N] ');
+    expect(deps.out.join('')).toContain('specrun/features: README + 1 feature doc');
+    expect(exists('specrun/features/cart/checkout.md')).toBe(true);
+    expect(deps.out.join('')).not.toContain('✔ deleted');
+  });
+
+  it('writes a changed path to the config', async () => {
+    writeConfig();
+    await initInteractive(['4', 'y', 'docs/features', 'n', '5']);
+    expect(config()['featuresDir']).toBe('docs/features');
+    expect(exists('docs/features/README.md')).toBe(true);
+  });
+
+  it('creates a glossary with its hint', async () => {
+    writeConfig();
+    const { deps } = await initInteractive(['4', 'n', 'y', '', '5']);
+    expect(read('specrun/GLOSSARY.md')).toContain('## Flagged ambiguities');
+    expect(deps.out.join('')).toContain('next: add terms with /specrun:glossary in Claude Code');
   });
 });

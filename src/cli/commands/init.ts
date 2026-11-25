@@ -1,10 +1,12 @@
-import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import type { Command } from 'commander';
 import { CONFIG_FILE, findRepoRoot, loadConfig, readJsonFile } from '../../config/loadConfig.js';
 import { SpecrunError } from '../../errors.js';
 import { ensureLine } from '../../git/ensureLine.js';
-import { writeIndexes } from '../../index/syncIndex.js';
+import type { Config } from '../../config/configSchema.js';
+import { isProjectMode, resolveProjects } from '../../config/projects.js';
+import { generateIndexes, indexPaths, writeIndexes } from '../../index/syncIndex.js';
 import { runCommand, type ProcessRunner } from '../../process/run.js';
 import type { CliDeps } from '../cliDeps.js';
 import {
@@ -15,6 +17,7 @@ import {
   type PlannedFileChange,
   runCheck,
 } from '../configWizard.js';
+import { applyPlannedChanges, mapReadmePath } from '../wizard/docsScaffold.js';
 import { runMenu, walkFirstRun } from '../wizard/menu.js';
 
 export interface SetupConfigOptions {
@@ -34,25 +37,47 @@ function readExisting(path: string): Record<string, unknown> | null {
   return json.value as Record<string, unknown>;
 }
 
+const MAP_HINT = 'next: bootstrap it with /specrun:feature-map in Claude Code';
+const GLOSSARY_HINT = 'next: add terms with /specrun:glossary in Claude Code';
+
+function hintsFor(config: Config, changes: readonly PlannedFileChange[]): string[] {
+  const created = new Set(changes.filter((c) => c.kind === 'create').map((c) => c.path));
+  const mapDirs = isProjectMode(config)
+    ? resolveProjects(config).map((project) => project.featuresDir)
+    : [config.featuresDir];
+  const hints: string[] = [];
+  if (mapDirs.some((dir) => created.has(mapReadmePath(dir)))) hints.push(MAP_HINT);
+  if (created.has(config.glossary)) hints.push(GLOSSARY_HINT);
+  return hints;
+}
+
+/** A generated index with nothing left to index goes away together with its content. */
+function removeStaleIndexes(repoRoot: string, config: Config, deps: CliDeps): void {
+  const live = new Set(generateIndexes(repoRoot, config).map((index) => index.path));
+  for (const path of indexPaths(config)) {
+    if (live.has(path) || !existsSync(join(repoRoot, path))) continue;
+    rmSync(join(repoRoot, path), { force: true });
+    deps.stdout(`✔ deleted ${path}\n`);
+  }
+}
+
 function applyChanges(
   repoRoot: string,
   changes: readonly PlannedFileChange[],
   deps: CliDeps,
 ): void {
-  for (const change of changes) {
-    const file = join(repoRoot, change.path);
-    if (change.kind === 'create') {
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file, change.content);
-      deps.stdout(`✔ created ${change.path}\n`);
-    } else {
-      rmSync(file, { force: true });
-      deps.stdout(`✔ deleted ${change.path}\n`);
-    }
-  }
   if (changes.length === 0) return;
+  applyPlannedChanges(repoRoot, changes, (change) =>
+    deps.stdout(`✔ ${change.kind === 'create' ? 'created' : 'deleted'} ${change.path}\n`),
+  );
   // Indexes list what the changes just created or removed.
-  writeIndexes(repoRoot, loadConfig(repoRoot));
+  const config = loadConfig(repoRoot);
+  const existed = new Set(indexPaths(config).filter((path) => existsSync(join(repoRoot, path))));
+  for (const index of writeIndexes(repoRoot, config)) {
+    if (!existed.has(index.path)) deps.stdout(`✔ created ${index.path}\n`);
+  }
+  removeStaleIndexes(repoRoot, config, deps);
+  for (const hint of hintsFor(config, changes)) deps.stdout(`${hint}\n`);
 }
 
 /** Writes specrun.config.json (merged into an existing one) and the git ignore/attributes lines. */
@@ -77,6 +102,7 @@ export async function setupConfig(
         prompter,
         defaults,
         existing,
+        repoRoot,
         write: deps.stdout,
         check: (steps: Parameters<typeof runCheck>[0]) => runCheck(steps, repoRoot, run),
       };
