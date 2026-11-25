@@ -52,6 +52,9 @@ Don't redo it:
   needs it must create it — or the brief says so explicitly.
 - When a UI task saves or reads a field through a use case, check that the use case's input or
   output carries that field. If not, add the field in the use-case task, not in the UI task.
+- When a change makes a status that used to be final (blocked, failed, skipped) workable again,
+  find every check that decides there is nothing left to do (loop end, "done", counts, "nothing
+  runnable") and name it in the brief.
 - Note other specs the change supersedes (the brief tells the agent to add one-line notes there).
 
 ## 3. Cut the work into sized tasks
