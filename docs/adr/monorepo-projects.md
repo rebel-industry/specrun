@@ -1,7 +1,7 @@
 ---
 id: monorepo-projects
 title: A monorepo declares projects with their own feature maps and indexes; specs stay central and name their projects
-status: proposed
+status: accepted
 date: 2026-11-25
 keywords: [monorepo, projects, qualified id, feature map, index, specsDir, tasks.yaml]
 specs: [007-monorepo-support]

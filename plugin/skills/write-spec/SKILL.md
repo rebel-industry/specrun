@@ -188,6 +188,10 @@ projects: its own, else its qualified features' projects, else the spec's, else 
   - Assertions that enumerate exactly what the task extends (a kind or context count, a tool
     list, sidebar links, an exact reference list) are updated, not kept: name them in the
     brief as expected changes.
+  - Exact-shape assertions on something the brief changes (a `toEqual` on an object that gains
+    a field, a call whose signature changes) are expected changes too: name them in the brief.
+    A spec's "existing tests unchanged" rule then reads "unchanged except the expected
+    changes" — otherwise agents keep old signatures as compatibility wrappers.
 - No "Implementation notes" section — notes reach later tasks through `complete_task`.
 - Test know-how (mocks, queries, traps) lives in the project's test docs, which CLAUDE.md or
   `TASK_PROMPT.md` makes the agent read — don't repeat it in briefs. Name only the test to copy

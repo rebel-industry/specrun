@@ -23,4 +23,4 @@
 
 ## Decisions
 
-- `monorepo-projects` proposed [monorepo, projects, qualified id, feature map, index, specsDir, tasks.yaml] — A monorepo declares projects with their own feature maps and indexes; specs stay central and name their projects
+- `monorepo-projects` accepted [monorepo, projects, qualified id, feature map, index, specsDir, tasks.yaml] — A monorepo declares projects with their own feature maps and indexes; specs stay central and name their projects

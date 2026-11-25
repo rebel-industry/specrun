@@ -102,3 +102,27 @@ tasks:
       - specs/lifecycle
       - run/orchestration
       - specs/authoring
+  - id: MR-14
+    phase: 1
+    title: 'Init: regenerate indexes when projects change'
+    needs: [MR-11]
+    size: S
+    features: [setup/config]
+  - id: MR-15
+    phase: 1
+    title: 'Init: list every file before deleting a feature map'
+    needs: [MR-10]
+    size: S
+    features: [setup/config]
+  - id: MR-16
+    phase: 1
+    title: Check closing line in project mode like single-map mode
+    needs: [MR-4]
+    size: XS
+    features: [knowledge/feature-map]
+  - id: MR-17
+    phase: 1
+    title: Replace writeIndex with writeIndexes
+    needs: [MR-5]
+    size: XS
+    features: [knowledge/index]
