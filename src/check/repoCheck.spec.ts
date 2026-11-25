@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeTempRepo } from '../../test/fixtures/specRepo.js';
 import { ConfigSchema } from '../config/configSchema.js';
-import { indexPaths, writeIndex } from '../index/syncIndex.js';
+import { indexPaths, writeIndexes } from '../index/syncIndex.js';
 import { runRepoCheck } from './repoCheck.js';
 
 const config = ConfigSchema.parse({ verify: [{ name: 'ok', command: 'true' }] });
@@ -90,14 +90,14 @@ describe('runRepoCheck', () => {
 
   it('checks a map without ADRs', () => {
     writeMap();
-    writeIndex(dir, config);
+    writeIndexes(dir, config);
     const result = runRepoCheck(dir, config);
     expect(result).toEqual({ problems: [], features: 1, adrs: 0 });
   });
 
   it('checks ADRs without a map', () => {
     writeAdr();
-    writeIndex(dir, config);
+    writeIndexes(dir, config);
     const result = runRepoCheck(dir, config);
     expect(result).toEqual({ problems: [], features: 0, adrs: 1 });
   });
@@ -105,7 +105,7 @@ describe('runRepoCheck', () => {
   it('checks both', () => {
     writeMap();
     writeAdr();
-    writeIndex(dir, config);
+    writeIndexes(dir, config);
     expect(runRepoCheck(dir, config)).toEqual({ problems: [], features: 1, adrs: 1 });
   });
 
@@ -122,7 +122,7 @@ describe('runRepoCheck', () => {
 
   it('reports a stale index as an error', () => {
     writeMap();
-    writeIndex(dir, config);
+    writeIndexes(dir, config);
     writeAdr();
     expect(runRepoCheck(dir, config)?.problems).toEqual([
       { path: config.indexFile, message: 'index is stale — run specrun index', level: 'error' },
@@ -332,7 +332,7 @@ describe('runRepoCheck in project mode', () => {
   it('reports a stale project index as an error in the project group', () => {
     writeProjectMap(broMap, 'editor/classes');
     write('tools/bro/CLAUDE.md', '# Bro\n\n@specrun/INDEX.md\n');
-    writeIndex(dir, projectConfig);
+    writeIndexes(dir, projectConfig);
     writeTaggedAdr('class-export-json', ['bro']);
     expect(indexProblemsOf()).toEqual([
       'error|tools/bro/specrun/INDEX.md|index is stale — run specrun index',
@@ -367,7 +367,7 @@ describe('runRepoCheck in project mode', () => {
     });
     writeProjectMap(broMap, 'editor/classes');
     write('tools/bro/CLAUDE.md', '# Bro\n\n@specrun/INDEX.md\n');
-    writeIndex(dir, custom);
+    writeIndexes(dir, custom);
     expect(runRepoCheck(dir, custom)?.problems).toEqual([
       {
         path: 'tools/bro/CLAUDE.md',
@@ -380,7 +380,7 @@ describe('runRepoCheck in project mode', () => {
   it('accepts a CLAUDE.md that imports the project index', () => {
     writeProjectMap(broMap, 'editor/classes');
     write('tools/bro/CLAUDE.md', '# Bro\n\nProject notes @specrun/INDEX.md\n');
-    writeIndex(dir, projectConfig);
+    writeIndexes(dir, projectConfig);
     expect(indexProblemsOf()).toEqual([]);
   });
 
@@ -388,7 +388,7 @@ describe('runRepoCheck in project mode', () => {
     writeTaggedAdr('class-export-json', ['engine']);
     writeTaggedAdr('replay-format', ['tools']);
     write('engine/CLAUDE.md', '@specrun/INDEX.md\n');
-    writeIndex(dir, projectConfig);
+    writeIndexes(dir, projectConfig);
     const result = runRepoCheck(dir, projectConfig);
     expect(result?.problems).toEqual([
       {
@@ -434,7 +434,7 @@ describe('runRepoCheck in single-map mode', () => {
       ].join('\n'),
     );
     write(`${config.specsDir}/turn-timer/tasks/TT-1.md`, '# TT-1\n');
-    writeIndex(dir, config);
+    writeIndexes(dir, config);
     expect(runRepoCheck(dir, config)?.problems.map((p) => `${p.path}|${p.message}`)).toEqual([
       `${doc}|depends_on: feature "bro:board/turns" is qualified, but no projects are configured in specrun.config.json`,
       `${config.specsDir}/turn-timer/tasks.yaml|task TT-1: feature "bro:board/turns" is qualified, but no projects are configured in specrun.config.json`,

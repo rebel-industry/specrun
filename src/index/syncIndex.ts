@@ -35,15 +35,12 @@ export interface GeneratedIndex {
   decisions: number;
 }
 
-export interface WrittenIndex {
+export interface WrittenIndexFile {
   /** The configured `indexFile` (a project's or the root one), repo-relative. */
   path: string;
   features: number;
   decisions: number;
   changed: boolean;
-}
-
-export interface WrittenIndexFile extends WrittenIndex {
   scope: IndexScope;
 }
 
@@ -160,19 +157,4 @@ export function writeIndexes(repoRoot: string, config: Config): WrittenIndexFile
       changed,
     };
   });
-}
-
-/**
- * Writes every index of the mode (see `writeIndexes`) and returns the root one; null when
- * there is nothing to index. Callers that only need the files on disk (the runner) use this.
- */
-export function writeIndex(repoRoot: string, config: Config): WrittenIndex | null {
-  const root = writeIndexes(repoRoot, config).find((index) => index.path === config.indexFile);
-  if (root === undefined) return null;
-  return {
-    path: root.path,
-    features: root.features,
-    decisions: root.decisions,
-    changed: root.changed,
-  };
 }

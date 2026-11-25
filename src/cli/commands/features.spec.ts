@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { captureDeps, makeTempRepo, writeDemoSpec } from '../../../test/fixtures/specRepo.js';
 import { loadConfig } from '../../config/loadConfig.js';
-import { writeIndex } from '../../index/syncIndex.js';
+import { writeIndexes } from '../../index/syncIndex.js';
 import { createProgram } from '../program.js';
 
 let dir: string;
@@ -75,7 +75,7 @@ describe('specrun features check', () => {
   it('exits 0 with the OK line for a valid map', async () => {
     writeDemoSpec(dir);
     writeMap();
-    writeIndex(dir, loadConfig(dir));
+    writeIndexes(dir, loadConfig(dir));
     expect(await check()).toBe('OK — 1 features, 0 ADRs, index up to date\n');
     expect(process.exitCode).toBeUndefined();
   });

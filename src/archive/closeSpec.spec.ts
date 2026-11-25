@@ -6,7 +6,7 @@ import { writeAdr, writeAdrOfSpecs } from '../../test/fixtures/adr.js';
 import { makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema, type Config } from '../config/configSchema.js';
-import { generateIndex, writeIndex } from '../index/syncIndex.js';
+import { generateIndex, writeIndexes } from '../index/syncIndex.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
 import {
   closeSpec,
@@ -88,7 +88,7 @@ const indexConfig = ConfigSchema.parse({ verify: [{ name: 'ok', command: 'true' 
 /** Commits an ADR in `cwd` together with the index generated from it. */
 function commitAdr(cwd: string, id: string, title: string): void {
   writeAdr(cwd, indexConfig, id, title);
-  writeIndex(cwd, indexConfig);
+  writeIndexes(cwd, indexConfig);
   git(cwd, 'add', '-A');
   git(cwd, 'commit', '-q', '-m', `docs: ${title}`);
 }

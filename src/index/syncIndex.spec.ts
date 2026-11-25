@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeTempRepo } from '../../test/fixtures/specRepo.js';
 import { ConfigSchema } from '../config/configSchema.js';
-import { generateIndex, generateIndexes, writeIndex, writeIndexes } from './syncIndex.js';
+import { generateIndex, generateIndexes, writeIndexes } from './syncIndex.js';
 
 const config = ConfigSchema.parse({ verify: [{ name: 'ok', command: 'true' }] });
 let dir: string;
@@ -38,24 +38,32 @@ function writeAdr(): void {
 describe('syncIndex', () => {
   it('returns null when there is nothing to index', () => {
     expect(generateIndex(dir, config)).toBeNull();
-    expect(writeIndex(dir, config)).toBeNull();
+    expect(writeIndexes(dir, config)).toEqual([]);
   });
 
   it('writes the index, creating its folder, and reports unchanged afterwards', () => {
     writeAdr();
-    const first = writeIndex(dir, config);
-    expect(first).toEqual({ path: config.indexFile, features: 0, decisions: 1, changed: true });
+    const first = writeIndexes(dir, config);
+    expect(first).toEqual([
+      {
+        path: config.indexFile,
+        scope: { kind: 'single' },
+        features: 0,
+        decisions: 1,
+        changed: true,
+      },
+    ]);
     expect(readFileSync(join(dir, config.indexFile), 'utf8')).toBe(
       generateIndex(dir, config)?.text,
     );
-    expect(writeIndex(dir, config)?.changed).toBe(false);
+    expect(writeIndexes(dir, config)[0]?.changed).toBe(false);
   });
 
   it('rewrites a stale file', () => {
     writeAdr();
-    writeIndex(dir, config);
+    writeIndexes(dir, config);
     writeFileSync(join(dir, config.indexFile), 'stale\n');
-    expect(writeIndex(dir, config)?.changed).toBe(true);
+    expect(writeIndexes(dir, config)[0]?.changed).toBe(true);
   });
 });
 
@@ -161,19 +169,15 @@ describe('syncIndex in project mode', () => {
     expect(writeIndexes(dir, projectConfig).every((index) => !index.changed)).toBe(true);
   });
 
-  it('keeps writeIndex returning the root index while writing all of them', () => {
+  it('returns the root overview among the written indexes', () => {
     writeProjectMap('tools/bro/specrun/features', 'editor/classes');
-    expect(writeIndex(dir, projectConfig)).toEqual({
-      path: projectConfig.indexFile,
-      features: 0,
-      decisions: 0,
-      changed: true,
-    });
+    expect(writeIndexes(dir, projectConfig).map((index) => index.path)).toContain(
+      projectConfig.indexFile,
+    );
     expect(existsSync(join(dir, 'tools/bro/specrun/INDEX.md'))).toBe(true);
   });
 
   it('writes nothing without project maps and ADRs', () => {
     expect(writeIndexes(dir, projectConfig)).toEqual([]);
-    expect(writeIndex(dir, projectConfig)).toBeNull();
   });
 });

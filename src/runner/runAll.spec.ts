@@ -8,7 +8,7 @@ import { createFakeClock } from '../../test/fakes/fakeClock.js';
 import { createFakeSession, type FakeSegment } from '../../test/fakes/fakeSession.js';
 import { writeAdr } from '../../test/fixtures/adr.js';
 import { ConfigSchema } from '../config/configSchema.js';
-import { generateIndex, writeIndex } from '../index/syncIndex.js';
+import { generateIndex, writeIndexes } from '../index/syncIndex.js';
 import type { EventOf } from '../events/eventSchema.js';
 import { readEvents } from '../events/eventStore.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
@@ -250,7 +250,7 @@ describe('runAll', () => {
   it('regenerates an index-only conflict with the base without a session (IXD-12)', async () => {
     const commitAdr = (cwd: string, id: string, title: string): void => {
       writeAdr(cwd, config(), id, title);
-      writeIndex(cwd, config());
+      writeIndexes(cwd, config());
       git(cwd, 'add', '-A');
       git(cwd, 'commit', '-q', '-m', `docs: ${title}`);
     };

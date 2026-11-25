@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captureDeps, makeTempRepo, writeDemoSpec } from '../../../test/fixtures/specRepo.js';
 import { loadConfig } from '../../config/loadConfig.js';
-import { writeIndex } from '../../index/syncIndex.js';
+import { writeIndexes } from '../../index/syncIndex.js';
 import { createProgram } from '../program.js';
 
 let dir: string;
@@ -48,14 +48,14 @@ async function check(): Promise<string> {
 describe('specrun check', () => {
   it('prints the OK line and exits 0', async () => {
     writeAdr();
-    writeIndex(dir, loadConfig(dir));
+    writeIndexes(dir, loadConfig(dir));
     expect(await check()).toBe('OK — 0 features, 1 ADRs, index up to date\n');
     expect(process.exitCode).toBeUndefined();
   });
 
   it('prints the error count and exits 1 for a stale index', async () => {
     writeAdr();
-    writeIndex(dir, loadConfig(dir));
+    writeIndexes(dir, loadConfig(dir));
     writeFileSync(join(dir, loadConfig(dir).indexFile), 'outdated\n');
     const out = await check();
     expect(out).toContain('index is stale — run specrun index');
@@ -147,7 +147,7 @@ describe('specrun check in project mode', () => {
     writeProjectMap('tools/simulator/specrun/features', 'export/api', ['engine:combat/resolve']);
     writeClaudeImports('tools/bro', 'tools/simulator');
     writeAdr();
-    writeIndex(dir, loadConfig(dir));
+    writeIndexes(dir, loadConfig(dir));
     expect(await check()).toBe(
       [
         'bro       features ok · index ok',
@@ -169,7 +169,7 @@ describe('specrun check in project mode', () => {
     writeProjectMap('tools/bro/specrun/features', 'editor/classes', []);
     writeFile('specrun/features/README.md', '# Features\n');
     writeClaudeImports('tools/bro');
-    writeIndex(dir, loadConfig(dir));
+    writeIndexes(dir, loadConfig(dir));
     expect(await check()).toBe(
       [
         'bro       features ok · index ok',
@@ -191,7 +191,7 @@ describe('specrun check in project mode', () => {
     writeProjectConfig();
     writeProjectMap('tools/bro/specrun/features', 'editor/classes', []);
     writeClaudeImports('tools/bro');
-    writeIndex(dir, loadConfig(dir));
+    writeIndexes(dir, loadConfig(dir));
     expect((await check()).split('\n').slice(-2)[0]).toBe(
       'OK — 1 features, 0 ADRs, index up to date',
     );
