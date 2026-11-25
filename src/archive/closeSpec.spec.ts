@@ -6,7 +6,14 @@ import { makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema, type Config } from '../config/configSchema.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
-import { closeSpec, type CloseOptions, type CloseResult, type CloseStep } from './closeSpec.js';
+import {
+  closeSpec,
+  type CloseDeps,
+  type CloseOptions,
+  type CloseResult,
+  type CloseStep,
+  type MergeConflict,
+} from './closeSpec.js';
 
 const env = {
   ...process.env,
@@ -50,6 +57,7 @@ function finishTasks(
 async function close(
   options: Partial<CloseOptions> = {},
   config: Config = ConfigSchema.parse({ verify: [{ name: 'ok', command: 'true' }] }),
+  resolveConflicts?: CloseDeps['resolveConflicts'],
 ): Promise<{ result: CloseResult; steps: CloseStep[] }> {
   const steps: CloseStep[] = [];
   const result = await closeSpec(
@@ -61,6 +69,7 @@ async function close(
       now: () => new Date('2026-11-13T10:00:00.000Z'),
       isAlive: () => false,
       onProgress: (step) => void steps.push(step),
+      ...(resolveConflicts === undefined ? {} : { resolveConflicts }),
     },
   );
   return { result, steps };
@@ -148,6 +157,63 @@ describe('closeSpec', () => {
     await expect(close()).rejects.toThrow('Merging specrun/demo into main failed (aborted)');
     expect(git(repo, 'status', '--porcelain')).toBe('');
     expect(archived()).toBe(false);
+  });
+
+  describe('with a conflict resolver', () => {
+    beforeEach(() => {
+      writeFileSync(join(worktree, 'shared.txt'), 'branch\n');
+      finishTasks(worktree);
+      writeFileSync(join(repo, 'shared.txt'), 'main\n');
+      git(repo, 'add', '-A');
+      git(repo, 'commit', '-q', '-m', 'conflict');
+    });
+
+    it('hands the conflicted merge over, then verifies and archives the commit', async () => {
+      const seen: MergeConflict[] = [];
+      const { result, steps } = await close({}, undefined, (conflict) => {
+        seen.push(conflict);
+        writeFileSync(join(conflict.cwd, 'shared.txt'), 'main\nbranch\n');
+        git(conflict.cwd, 'add', 'shared.txt');
+        git(conflict.cwd, 'commit', '-q', '--no-edit');
+        return Promise.resolve();
+      });
+
+      expect(seen).toEqual([
+        {
+          branch: 'specrun/demo',
+          into: 'main',
+          conflicts: ['shared.txt'],
+          cwd: repo,
+          again: 'specrun close demo',
+        },
+      ]);
+      expect(result).toMatchObject({ merge: 'merge-commit', resolved: ['shared.txt'] });
+      expect(result.verify?.ok).toBe(true);
+      expect(steps.map((s) => s.step)).toEqual([
+        'merge',
+        'resolve',
+        'verify',
+        'verify-step',
+        'archive',
+      ]);
+      expect(archived()).toBe(true);
+    });
+
+    it('aborts a merge the resolver left unresolved', async () => {
+      await expect(close({}, undefined, () => Promise.resolve())).rejects.toThrow(
+        'The conflicts merging specrun/demo into main were not resolved (aborted)',
+      );
+      expect(git(repo, 'status', '--porcelain')).toBe('');
+      expect(archived()).toBe(false);
+    });
+
+    it('aborts the merge when the resolver fails', async () => {
+      await expect(
+        close({}, undefined, () => Promise.reject(new Error('claude not found'))),
+      ).rejects.toThrow('claude not found');
+      expect(git(repo, 'status', '--porcelain')).toBe('');
+      expect(archived()).toBe(false);
+    });
   });
 
   it('switches a checkout left on the spec branch back to main and deletes the branch', async () => {

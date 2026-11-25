@@ -13,7 +13,13 @@ import { SPEC_FILE, specDir } from '../spec/loadSpec.js';
 import { SpecSchema } from '../spec/specSchema.js';
 import { deviationId } from '../stats/aggregate.js';
 import { archiveSpec, type ArchiveDeps, type ArchiveResult } from './archiveSpec.js';
-import { mergeInto, targetBranch, type CloseStep, type MergeResult } from './closeSpec.js';
+import {
+  mergeInto,
+  targetBranch,
+  type CloseDeps,
+  type CloseStep,
+  type MergeResult,
+} from './closeSpec.js';
 import { archiveRoot, isShelved, readArchivedHistory } from './history.js';
 
 export interface UnshelveOptions {
@@ -34,6 +40,8 @@ export type UnshelveStep =
 export interface UnshelveDeps extends ArchiveDeps {
   /** Before the slow steps, so a terminal shows what runs. */
   onProgress?: (step: UnshelveStep) => void;
+  /** As for close: resolves a conflicted merge; without it a conflict aborts the merge. */
+  resolveConflicts?: NonNullable<CloseDeps['resolveConflicts']>;
 }
 
 /** How the local branch relates to the one the remote has. */

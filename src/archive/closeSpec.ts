@@ -28,10 +28,26 @@ export interface CloseOptions {
 export interface CloseDeps extends ArchiveDeps {
   /** Before the slow steps, so a terminal shows what runs. */
   onProgress?: (step: CloseStep) => void;
+  /**
+   * Resolves a conflicted merge left in progress in `cwd` and commits it (e.g. a Claude Code
+   * session on this terminal). Without it a conflicting merge is aborted.
+   */
+  resolveConflicts?: (conflict: MergeConflict) => Promise<void>;
+}
+
+export interface MergeConflict {
+  branch: string;
+  into: string;
+  /** Files with conflict markers, relative to `cwd`. */
+  conflicts: string[];
+  cwd: string;
+  /** The command that resumes the close after a fix by hand. */
+  again: string;
 }
 
 export type CloseStep =
   | { step: 'merge'; branch: string; into: string; commits: number; fastForward: boolean }
+  | { step: 'resolve'; branch: string; into: string; conflicts: string[] }
   | { step: 'verify'; steps: string[] }
   | { step: 'verify-step'; finished: VerifyStepResult }
   | { step: 'archive'; spec: string };
@@ -42,6 +58,8 @@ export interface MergeResult {
   /** `already`: the branch was merged before (e.g. by hand), nothing to merge. */
   merge: 'already' | 'fast-forward' | 'merge-commit';
   commits: number;
+  /** Files whose conflicts `resolveConflicts` resolved; empty for a clean merge. */
+  resolved: string[];
   /** Null after a fast-forward or no merge: the tree is the one the last task verified. */
   verify: VerifyResult | null;
 }
@@ -162,15 +180,23 @@ export async function mergeInto(
   let merge: CloseResult['merge'] = 'already';
   const commits = await git.countCommits('HEAD', branch);
   let verify: VerifyResult | null = null;
+  let resolved: string[] = [];
   if (commits > 0) {
     const fastForward = await git.isAncestor('HEAD', branch);
     deps.onProgress?.({ step: 'merge', branch, into, commits, fastForward });
-    const merged = await git.merge(branch, fastForward ? 'ff-only' : 'merge');
-    if (!merged.ok) {
+    const onConflict = deps.resolveConflicts === undefined ? 'abort' : 'keep';
+    const merged = await git.merge(branch, fastForward ? 'ff-only' : 'merge', onConflict);
+    if (!merged.ok && !merged.kept) {
       throw new SpecrunError('git-failed', `Merging ${branch} into ${into} failed (aborted)`, [
         ...merged.error.split('\n').slice(-10),
         `merge it by hand (git merge ${branch}), then run ${again} again`,
       ]);
+    }
+    if (!merged.ok && deps.resolveConflicts !== undefined) {
+      const conflict = { branch, into, conflicts: merged.conflicts, cwd: repoRoot, again };
+      deps.onProgress?.({ step: 'resolve', branch, into, conflicts: conflict.conflicts });
+      await resolveMerge(conflict, deps.resolveConflicts, deps);
+      resolved = conflict.conflicts;
     }
     merge = fastForward ? 'fast-forward' : 'merge-commit';
 
@@ -198,5 +224,43 @@ export async function mergeInto(
     }
   }
 
-  return { branch, into, merge, commits, verify };
+  return { branch, into, merge, commits, resolved, verify };
+}
+
+/**
+ * Hands the conflicted merge to `resolve`, then checks it ended in a commit of the branch on a
+ * clean tree. A merge left unresolved is aborted, so the checkout is as it was before the close.
+ */
+async function resolveMerge(
+  conflict: MergeConflict,
+  resolve: (conflict: MergeConflict) => Promise<void>,
+  deps: CloseDeps,
+): Promise<void> {
+  const { branch, into, again } = conflict;
+  const git = createGit(conflict.cwd, deps.run);
+  const byHand = `merge it by hand (git merge ${branch}), then run ${again} again`;
+  try {
+    await resolve(conflict);
+  } catch (error) {
+    await git.abortMerge();
+    throw error;
+  }
+  if ((await git.mergeInProgress()) || !(await git.isAncestor(branch, 'HEAD'))) {
+    await git.abortMerge();
+    throw new SpecrunError(
+      'git-failed',
+      `The conflicts merging ${branch} into ${into} were not resolved (aborted)`,
+      [`conflicted: ${conflict.conflicts.join(', ')}`, byHand],
+    );
+  }
+  if (!(await git.isClean())) {
+    throw new SpecrunError(
+      'checkout-dirty',
+      `The merge of ${branch} into ${into} is committed, but the checkout has changes`,
+      [
+        'the merge is kept and nothing is archived — commit or discard them, then run ' +
+          `${again} again (it re-runs no verify for an existing merge: run the checks yourself)`,
+      ],
+    );
+  }
 }

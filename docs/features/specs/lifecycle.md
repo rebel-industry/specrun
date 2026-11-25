@@ -43,7 +43,7 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 
 - Close refuses unfinished tasks (unless forced), a live run, or a dirty checkout or worktree before touching anything.
 - A fast-forward is used when possible; otherwise a merge commit is followed by the configured check, and a red check stops before archiving.
-- A merge conflict aborts the merge.
+- On a terminal, a merge conflict while closing or unshelving starts a Claude Code session that resolves and commits it; then the check runs and the spec is archived. Exiting the session with the merge unresolved, or a conflict without a terminal, aborts the merge.
 - Nothing is pushed except by shelve.
 - Archiving keeps run history so stats still cover the spec.
 - Archiving removes the spec's local verify logs (`.specrun/logs/<spec>/`); shelve keeps them because the spec comes back.

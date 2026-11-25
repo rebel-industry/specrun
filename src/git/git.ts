@@ -64,11 +64,20 @@ export interface Git {
   removeWorktree(path: string): Promise<void>;
   /** Fails when the branch is not merged — `force` skips git's check (callers check themselves). */
   deleteBranch(name: string, force?: boolean): Promise<void>;
-  /** Merges `branch` into the checked-out one; on failure aborts it and returns git's message. */
+  /**
+   * Merges `branch` into the checked-out one; on failure returns git's message and the conflicted
+   * files. `abort` (default) puts the checkout back as it was; `keep` leaves a conflicted merge in
+   * progress for someone to resolve (a failure without conflicts is always aborted).
+   */
   merge(
     branch: string,
     mode: 'ff-only' | 'merge',
-  ): Promise<{ ok: true } | { ok: false; error: string }>;
+    onConflict?: 'abort' | 'keep',
+  ): Promise<{ ok: true } | { ok: false; error: string; conflicts: string[]; kept: boolean }>;
+  /** Whether a merge is in progress (`MERGE_HEAD` exists). */
+  mergeInProgress(): Promise<boolean>;
+  /** `git merge --abort`; no error when no merge is in progress. */
+  abortMerge(): Promise<void>;
   /**
    * `git cherry-pick -x` onto the checked-out branch; on failure aborts it (a conflict would leave
    * the checkout half-applied) and returns git's message.
@@ -317,16 +326,25 @@ export function createGit(cwd: string, run: ProcessRunner): Git {
       await git(['branch', '-q', force ? '-D' : '-d', name]);
     },
 
-    async merge(branch, mode) {
+    async merge(branch, mode, onConflict = 'abort') {
       const args = mode === 'ff-only' ? ['--ff-only'] : ['--no-edit'];
       const result = await run('git', ['merge', '-q', ...args, branch], { cwd });
       if (result.code === 0) return { ok: true };
-      // A conflicted merge would leave the checkout half-merged; put it back as it was.
-      await run('git', ['merge', '--abort'], { cwd });
-      return {
-        ok: false,
-        error: (result.stdout + result.stderr).trim() || `exit code ${result.code}`,
-      };
+      const error = (result.stdout + result.stderr).trim() || `exit code ${result.code}`;
+      const conflicts = lines(await git(['diff', '--name-only', '--diff-filter=U'])).sort();
+      const kept = onConflict === 'keep' && conflicts.length > 0;
+      // A conflicted merge would leave the checkout half-merged; put it back unless asked to keep.
+      if (!kept) await api.abortMerge();
+      return { ok: false, error, conflicts, kept };
+    },
+
+    async mergeInProgress() {
+      const result = await run('git', ['rev-parse', '-q', '--verify', 'MERGE_HEAD'], { cwd });
+      return result.code === 0;
+    },
+
+    async abortMerge() {
+      if (await api.mergeInProgress()) await run('git', ['merge', '--abort'], { cwd });
     },
 
     async cherryPick(sha) {

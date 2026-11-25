@@ -6,9 +6,10 @@ import {
   type UnshelveStep,
 } from '../../archive/unshelveSpec.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
-import { runCommand } from '../../process/run.js';
+import { runCommand, runInteractive } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
 import type { CliDeps } from '../cliDeps.js';
+import { conflictResolvers } from '../conflictSession.js';
 import { archiveLines } from './archive.js';
 import { merged, progressLine as closeProgressLine, type CloseOverrides } from './close.js';
 
@@ -89,6 +90,7 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
           now: deps.now,
           isAlive: overrides.isAlive ?? isProcessAlive,
           onProgress: (step) => deps.stdout(`${progressLine(step)}\n`),
+          ...conflictResolvers(repoRoot, config, deps, overrides.launch ?? runInteractive),
         },
       );
       deps.stdout(`${unshelveLines(name, result).join('\n')}\n`);

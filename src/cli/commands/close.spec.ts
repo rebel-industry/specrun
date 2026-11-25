@@ -5,7 +5,7 @@ import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captureDeps, makeTempRepo, writeDemoSpec } from '../../../test/fixtures/specRepo.js';
 import { doneTask } from '../../../test/fixtures/taskEvents.js';
-import { runCommand, type ProcessRunner } from '../../process/run.js';
+import { runCommand, type InteractiveRunner, type ProcessRunner } from '../../process/run.js';
 import { register } from './close.js';
 
 const env = {
@@ -54,5 +54,55 @@ describe('specrun close', () => {
     expect(out).toContain('Archived demo → specrun/specs/archive/demo');
     expect(out).toContain('removed worktree .specrun/worktrees/demo and branch specrun/demo');
     expect(out).toContain('Nothing was pushed');
+  });
+
+  describe('on a conflicting merge', () => {
+    beforeEach(() => {
+      const worktree = join(repo, '.specrun', 'worktrees', 'demo');
+      writeFileSync(join(worktree, 'shared.txt'), 'branch\n');
+      git(worktree, 'add', '-A');
+      git(worktree, 'commit', '-q', '-m', 'feat: shared on the branch');
+      writeFileSync(join(repo, 'shared.txt'), 'main\n');
+      git(repo, 'add', '-A');
+      git(repo, 'commit', '-q', '-m', 'feat: shared on main');
+    });
+
+    it('starts Claude Code on the conflict in a terminal and closes after its commit', async () => {
+      const deps = { ...captureDeps(repo), interactive: true };
+      const launches: { args: readonly string[]; cwd: string | undefined }[] = [];
+      const launch: InteractiveRunner = (_cmd, args, opts) => {
+        launches.push({ args, cwd: opts.cwd });
+        writeFileSync(join(repo, 'shared.txt'), 'main\nbranch\n');
+        git(repo, 'add', 'shared.txt');
+        git(repo, 'commit', '-q', '--no-edit');
+        return Promise.resolve({ code: 0, error: null });
+      };
+      const program = new Command('specrun');
+      register(program, deps, { run, isAlive: () => false, launch });
+      await program.parseAsync(['node', 'specrun', 'close', 'demo']);
+
+      expect(launches).toHaveLength(1);
+      expect(launches[0]?.cwd).toBe(repo);
+      expect(launches[0]?.args[0]).toContain('conflicts in: shared.txt');
+      const out = deps.out.join('');
+      expect(out).toContain('conflicts in shared.txt — starting Claude Code to resolve them');
+      expect(out).toContain(
+        'Closed demo: merged specrun/demo into main (merge-commit, 2 commit(s), ' +
+          'conflicts resolved in shared.txt)',
+      );
+    });
+
+    it('aborts the merge without a terminal', async () => {
+      const deps = captureDeps(repo);
+      const program = new Command('specrun');
+      register(program, deps, {
+        run,
+        isAlive: () => false,
+        launch: () => Promise.reject(new Error('not expected')),
+      });
+      await expect(program.parseAsync(['node', 'specrun', 'close', 'demo'])).rejects.toThrow(
+        'Merging specrun/demo into main failed (aborted)',
+      );
+    });
   });
 });

@@ -12,6 +12,7 @@ import { HISTORY_FILE, readArchivedHistory, type History } from './history.js';
 import { shelveSpec } from './shelveSpec.js';
 import {
   unshelveSpec,
+  type UnshelveDeps,
   type UnshelveOptions,
   type UnshelveResult,
   type UnshelveStep,
@@ -84,11 +85,17 @@ async function shelved(events = doneTask('D-1', 5, 0.1, completed) + doneTask('D
 
 async function unshelve(
   options: Partial<UnshelveOptions> = {},
+  resolveConflicts?: UnshelveDeps['resolveConflicts'],
 ): Promise<{ result: UnshelveResult; steps: UnshelveStep[] }> {
   const steps: UnshelveStep[] = [];
   const result = await unshelveSpec(
     { spec: 'demo', force: false, merge: true, ...options },
-    { ...deps, repoRoot: repo, onProgress: (step) => void steps.push(step) },
+    {
+      ...deps,
+      repoRoot: repo,
+      onProgress: (step) => void steps.push(step),
+      ...(resolveConflicts === undefined ? {} : { resolveConflicts }),
+    },
   );
   return { result, steps };
 }
@@ -135,6 +142,25 @@ describe('unshelveSpec', () => {
     expect(archiveReadme()).toContain(
       'It was shelved on 2026-11-16 (not now) and merged by `specrun unshelve`.',
     );
+  });
+
+  it('hands a conflicting merge to the resolver, then archives', async () => {
+    await shelved();
+    writeFileSync(join(repo, 'feature.txt'), 'main\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'feature on main');
+
+    const { result, steps } = await unshelve({}, (conflict) => {
+      writeFileSync(join(conflict.cwd, 'feature.txt'), 'main\nfeature\n');
+      git(conflict.cwd, 'add', 'feature.txt');
+      git(conflict.cwd, 'commit', '-q', '--no-edit');
+      return Promise.resolve();
+    });
+
+    expect(steps.map((s) => s.step)).toContain('resolve');
+    expect(result.closed).toMatchObject({ merge: 'merge-commit', resolved: ['feature.txt'] });
+    expect(readFileSync(join(repo, 'feature.txt'), 'utf8')).toBe('main\nfeature\n');
+    expect(git(repo, 'status', '--porcelain')).toBe('');
   });
 
   it('fetches a branch that only the remote still has', async () => {

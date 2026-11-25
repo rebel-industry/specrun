@@ -4,16 +4,23 @@ import { closeSpec, type CloseStep, type MergeResult } from '../../archive/close
 import type { Config } from '../../config/configSchema.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { SpecrunError } from '../../errors.js';
-import { runCommand, type ProcessRunner } from '../../process/run.js';
+import {
+  runCommand,
+  runInteractive,
+  type InteractiveRunner,
+  type ProcessRunner,
+} from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
 import type { CliDeps } from '../cliDeps.js';
+import { conflictResolvers } from '../conflictSession.js';
 import { stepDuration } from '../eventLines.js';
 import { archiveLines } from './archive.js';
 
-/** Seams for tests: git and the verify commands, and the lock owner check. */
+/** Seams for tests: git and the verify commands, the lock owner check and the Claude Code process. */
 export interface CloseOverrides {
   run?: ProcessRunner;
   isAlive?: (pid: number) => boolean;
+  launch?: InteractiveRunner;
 }
 
 export function progressLine(step: CloseStep): string {
@@ -22,6 +29,11 @@ export function progressLine(step: CloseStep): string {
       const how = step.fastForward ? 'fast-forward' : 'merge commit';
       return `merging ${step.branch} into ${step.into}: ${step.commits} commit(s), ${how}`;
     }
+    case 'resolve':
+      return (
+        `conflicts in ${step.conflicts.join(', ')} — starting Claude Code to resolve them ` +
+        `(exit it when the merge is committed)`
+      );
     case 'verify':
       return `verify after the merge: ${step.steps.join(' → ')} …`;
     case 'verify-step': {
@@ -35,9 +47,13 @@ export function progressLine(step: CloseStep): string {
 
 /** The merge part of a close report; shared with `specrun unshelve`. */
 export function merged(result: MergeResult): string {
-  return result.merge === 'already'
-    ? `${result.branch} was already merged into ${result.into}`
-    : `merged ${result.branch} into ${result.into} (${result.merge}, ${result.commits} commit(s))`;
+  if (result.merge === 'already') return `${result.branch} was already merged into ${result.into}`;
+  const resolved =
+    result.resolved.length === 0 ? '' : `, conflicts resolved in ${result.resolved.join(', ')}`;
+  return (
+    `merged ${result.branch} into ${result.into} ` +
+    `(${result.merge}, ${result.commits} commit(s)${resolved})`
+  );
 }
 
 export interface CloseTarget {
@@ -62,6 +78,7 @@ export async function runClose(
     now: deps.now,
     isAlive: overrides.isAlive ?? isProcessAlive,
     onProgress: (step: CloseStep) => deps.stdout(`${progressLine(step)}\n`),
+    ...conflictResolvers(repoRoot, config, deps, overrides.launch ?? runInteractive),
   };
   const into = target.into === undefined ? {} : { into: target.into };
 
