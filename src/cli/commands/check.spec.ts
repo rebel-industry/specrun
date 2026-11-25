@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captureDeps, makeTempRepo, writeDemoSpec } from '../../../test/fixtures/specRepo.js';
@@ -66,5 +66,124 @@ describe('specrun check', () => {
   it('prints the nothing-there line and exits 0', async () => {
     expect(await check()).toContain('No feature map or ADRs (');
     expect(process.exitCode).toBeUndefined();
+  });
+});
+
+describe('specrun check in project mode', () => {
+  function writeFile(path: string, content: string): void {
+    mkdirSync(join(dir, path, '..'), { recursive: true });
+    writeFileSync(join(dir, path), content);
+  }
+
+  function writeProjectConfig(): void {
+    writeFile(
+      'specrun.config.json',
+      JSON.stringify({
+        verify: [{ name: 'ok', command: 'true' }],
+        projects: [
+          { name: 'bro', root: 'tools/bro' },
+          { name: 'simulator', root: 'tools/simulator' },
+          { name: 'engine', root: 'engine' },
+        ],
+      }),
+    );
+    // The demo spec names no projects; tagging it keeps the MRD-5 warning out of the output.
+    const tasks = join(dir, 'specrun/specs/demo/tasks.yaml');
+    writeFileSync(tasks, `projects: [bro]\n${readFileSync(tasks, 'utf8')}`);
+  }
+
+  function writeProjectMap(featuresDir: string, id: string, dependsOn: string[]): void {
+    writeFile('src/a.ts', '');
+    writeFile(
+      `${featuresDir}/README.md`,
+      [
+        '# Features',
+        '',
+        '```mermaid',
+        'flowchart LR',
+        `  ${id.replace(/[/-]/g, '_')}[Feature]`,
+        '```',
+        '',
+        '## Features',
+        '',
+        '| ID | Title | Summary |',
+        '| --- | --- | --- |',
+        `| [${id}](${id}.md) | Feature | s |`,
+        '',
+      ].join('\n'),
+    );
+    writeFile(
+      `${featuresDir}/${id}.md`,
+      [
+        '---',
+        `id: ${id}`,
+        'title: Feature',
+        'status: draft',
+        `depends_on: [${dependsOn.join(', ')}]`,
+        'code: [src/a.ts]',
+        'keywords: [class editor, inspector, selection]',
+        '---',
+        '## Purpose',
+        'p',
+        '## Capabilities',
+        '- one',
+        '- two',
+        '- three',
+        '## Expectations',
+        '- e',
+        '',
+      ].join('\n'),
+    );
+  }
+
+  it('groups the output by project, then ADRs and the root index', async () => {
+    writeProjectConfig();
+    writeProjectMap('tools/bro/specrun/features', 'editor/classes', []);
+    writeProjectMap('tools/simulator/specrun/features', 'export/api', ['engine:combat/resolve']);
+    writeAdr();
+    writeIndex(dir, loadConfig(dir));
+    expect(await check()).toBe(
+      [
+        'bro       features ok',
+        'simulator features: 1 error',
+        '  tools/simulator/specrun/features/export/api.md',
+        '    depends_on: unknown feature "engine:combat/resolve"',
+        'engine    no feature map (skipped)',
+        'ADRs      ok',
+        'root index ok',
+        '1 error, 0 warnings',
+        '',
+      ].join('\n'),
+    );
+    expect(process.exitCode).toBe(1);
+  });
+
+  it('lists warnings in a repo group and exits 0', async () => {
+    writeProjectConfig();
+    writeProjectMap('tools/bro/specrun/features', 'editor/classes', []);
+    writeFile('specrun/features/README.md', '# Features\n');
+    writeIndex(dir, loadConfig(dir));
+    expect(await check()).toBe(
+      [
+        'bro       features ok',
+        'simulator no feature map (skipped)',
+        'engine    no feature map (skipped)',
+        'repo      1 warning',
+        '  specrun/features/README.md',
+        '    warning: root feature map is ignored because projects are configured — move it into a project',
+        'ADRs      no specrun/adr/ (skipped)',
+        'root index ok',
+        '0 errors, 1 warning',
+        '',
+      ].join('\n'),
+    );
+    expect(process.exitCode).toBeUndefined();
+  });
+
+  it('prints the project-mode nothing-there line', async () => {
+    writeProjectConfig();
+    expect(await check()).toBe(
+      'No feature maps or ADRs (no project has a feature folder and specrun/adr/ does not exist)\n',
+    );
   });
 });

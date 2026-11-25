@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { makeTempRepo } from '../../test/fixtures/specRepo.js';
@@ -126,6 +126,213 @@ describe('runRepoCheck', () => {
     writeAdr();
     expect(runRepoCheck(dir, config)?.problems).toEqual([
       { path: config.indexFile, message: 'index is stale — run specrun index', level: 'error' },
+    ]);
+  });
+});
+
+describe('runRepoCheck in project mode', () => {
+  const projectConfig = ConfigSchema.parse({
+    verify: [{ name: 'ok', command: 'true' }],
+    projects: [
+      { name: 'bro', root: 'tools/bro' },
+      { name: 'simulator', root: 'tools/simulator' },
+      { name: 'engine', root: 'engine' },
+    ],
+  });
+  const broMap = 'tools/bro/specrun/features';
+  const simulatorMap = 'tools/simulator/specrun/features';
+
+  function writeProjectMap(featuresDir: string, id: string, dependsOn: string[] = []): void {
+    const node = id.replace(/[/-]/g, '_');
+    write('src/a.ts', '');
+    write(
+      `${featuresDir}/README.md`,
+      [
+        '# Features',
+        '',
+        '```mermaid',
+        'flowchart LR',
+        `  ${node}[Feature]`,
+        '```',
+        '',
+        '## Features',
+        '',
+        '| ID | Title | Summary |',
+        '| --- | --- | --- |',
+        `| [${id}](${id}.md) | Feature | s |`,
+        '',
+      ].join('\n'),
+    );
+    write(
+      `${featuresDir}/${id}.md`,
+      [
+        '---',
+        `id: ${id}`,
+        'title: Feature',
+        'status: draft',
+        `depends_on: [${dependsOn.join(', ')}]`,
+        'code: [src/a.ts]',
+        'keywords: [class editor, inspector, selection]',
+        '---',
+        '## Purpose',
+        'p',
+        '## Capabilities',
+        '- one',
+        '- two',
+        '- three',
+        '## Expectations',
+        '- e',
+        '',
+      ].join('\n'),
+    );
+  }
+
+  function writeSpec(name: string, features: string[], projects: string[] = ['bro']): void {
+    const base = `${projectConfig.specsDir}/${name}`;
+    write(
+      `${base}/tasks.yaml`,
+      [
+        'title: Class editor export',
+        ...(projects.length > 0 ? [`projects: [${projects.join(', ')}]`] : []),
+        'tasks:',
+        '  - id: CE-1',
+        '    title: Export classes',
+        '    phase: 1',
+        '    needs: []',
+        '    model: default',
+        '    size: S',
+        `    features: [${features.map((f) => `"${f}"`).join(', ')}]`,
+        '',
+      ].join('\n'),
+    );
+    write(`${base}/tasks/CE-1.md`, '# CE-1\n');
+  }
+
+  function problemsOf(): string[] {
+    const result = runRepoCheck(dir, projectConfig);
+    return (result?.problems ?? [])
+      .filter((p) => p.path !== projectConfig.indexFile)
+      .map((p) => `${p.level}|${p.path}|${p.message}`);
+  }
+
+  it('returns null without project maps, ADRs and root map', () => {
+    expect(runRepoCheck(dir, projectConfig)).toBeNull();
+  });
+
+  it('accepts a valid cross-project depends_on and skips a project without a folder', () => {
+    writeProjectMap(broMap, 'editor/classes');
+    writeProjectMap(simulatorMap, 'export/api', ['bro:editor/classes']);
+    const result = runRepoCheck(dir, projectConfig);
+    expect(problemsOf()).toEqual([]);
+    expect(result?.features).toBe(2);
+    expect(result?.groups?.map((g) => [g.label, g.parts.map((p) => p.status)])).toEqual([
+      ['bro', ['checked']],
+      ['simulator', ['checked']],
+      ['engine', ['skipped']],
+      ['ADRs', ['skipped']],
+      ['root index', ['skipped']],
+    ]);
+  });
+
+  it('accepts a local depends_on within the same map', () => {
+    writeProjectMap(broMap, 'editor/classes', ['editor/classes']);
+    expect(problemsOf()).toEqual([]);
+  });
+
+  it('fails an unknown cross-project feature and an unknown project prefix', () => {
+    writeProjectMap(broMap, 'editor/classes', ['bro:editor/missing']);
+    writeProjectMap(simulatorMap, 'export/api', ['engine:combat/resolve', 'tools:export/api']);
+    expect(problemsOf()).toEqual([
+      `error|${broMap}/editor/classes.md|depends_on: unknown feature "bro:editor/missing"`,
+      `error|${simulatorMap}/export/api.md|depends_on: unknown feature "engine:combat/resolve"`,
+      `error|${simulatorMap}/export/api.md|depends_on: unknown project "tools" in "tools:export/api"`,
+    ]);
+  });
+
+  it('checks qualified task features against their project map', () => {
+    writeProjectMap(broMap, 'editor/classes');
+    writeSpec('class-export', ['bro:editor/classes', 'bro:editor/missing']);
+    const tasks = `${projectConfig.specsDir}/class-export/tasks.yaml`;
+    expect(problemsOf()).toEqual([
+      `error|${tasks}|task CE-1: unknown feature "bro:editor/missing"`,
+    ]);
+    expect(runRepoCheck(dir, projectConfig)?.groups?.[0]?.parts).toEqual([
+      {
+        name: 'features',
+        status: 'checked',
+        problems: [
+          {
+            path: tasks,
+            message: 'task CE-1: unknown feature "bro:editor/missing"',
+            level: 'error',
+          },
+        ],
+      },
+    ]);
+  });
+
+  it('fails unqualified task features, unknown prefixes and features of a project without a map', () => {
+    writeProjectMap(broMap, 'editor/classes');
+    writeSpec('class-export', ['editor/classes', 'tools:export/api', 'engine:combat/resolve'], []);
+    const tasks = `${projectConfig.specsDir}/class-export/tasks.yaml`;
+    expect(problemsOf()).toEqual([
+      `warning|${tasks}|no projects — every project's verify steps run`,
+      `error|${tasks}|task CE-1: feature "editor/classes" must be qualified as <project>:<area>/<name>`,
+      `error|${tasks}|task CE-1: unknown project "tools" in "tools:export/api"`,
+      `error|${tasks}|task CE-1: unknown feature "engine:combat/resolve"`,
+    ]);
+    expect(runRepoCheck(dir, projectConfig)?.groups?.map((g) => g.label)).toEqual([
+      'bro',
+      'simulator',
+      'engine',
+      'repo',
+      'ADRs',
+      'root index',
+    ]);
+  });
+
+  it('warns about an ignored root feature map and does not read it', () => {
+    writeMap();
+    writeProjectMap(broMap, 'editor/classes');
+    const result = runRepoCheck(dir, projectConfig);
+    expect(problemsOf()).toEqual([
+      `warning|${projectConfig.featuresDir}/README.md|root feature map is ignored because projects are configured — move it into a project`,
+    ]);
+    expect(result?.features).toBe(1);
+  });
+});
+
+describe('runRepoCheck in single-map mode', () => {
+  it('fails qualified ids in depends_on and task features', () => {
+    writeMap();
+    const doc = `${config.featuresDir}/board/turns.md`;
+    write(
+      doc,
+      readFileSync(join(dir, doc), 'utf8').replace(
+        'status: draft',
+        'status: draft\ndepends_on: ["bro:board/turns"]',
+      ),
+    );
+    write(
+      `${config.specsDir}/turn-timer/tasks.yaml`,
+      [
+        'title: Turn timer',
+        'tasks:',
+        '  - id: TT-1',
+        '    title: Add the timer',
+        '    phase: 1',
+        '    needs: []',
+        '    model: default',
+        '    size: S',
+        '    features: ["bro:board/turns"]',
+        '',
+      ].join('\n'),
+    );
+    write(`${config.specsDir}/turn-timer/tasks/TT-1.md`, '# TT-1\n');
+    writeIndex(dir, config);
+    expect(runRepoCheck(dir, config)?.problems.map((p) => `${p.path}|${p.message}`)).toEqual([
+      `${doc}|depends_on: feature "bro:board/turns" is qualified, but no projects are configured in specrun.config.json`,
+      `${config.specsDir}/turn-timer/tasks.yaml|task TT-1: feature "bro:board/turns" is qualified, but no projects are configured in specrun.config.json`,
     ]);
   });
 });

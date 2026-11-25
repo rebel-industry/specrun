@@ -14,6 +14,14 @@ const FeatureIdSchema = z.string().regex(FEATURE_ID_PATTERN, {
   message: 'feature id must be <area>/<name>, both kebab-case (e.g. board/fog-cells)',
 });
 
+/** MRD-3: `depends_on` takes local (`<area>/<name>`) and qualified (`<project>:<area>/<name>`) ids. */
+const FEATURE_REFERENCE_PATTERN = new RegExp(`^(?:${KEBAB}:)?${KEBAB}/${KEBAB}$`);
+
+const FeatureReferenceSchema = z.string().regex(FEATURE_REFERENCE_PATTERN, {
+  message:
+    'feature id must be <area>/<name> or <project>:<area>/<name>, all kebab-case (e.g. board/fog-cells)',
+});
+
 /** Repo-relative file or folder; globs are not expanded, so they are rejected. */
 const RepoPathSchema = z
   .string()
@@ -24,7 +32,7 @@ export const FeatureFrontmatterSchema = z.strictObject({
   id: FeatureIdSchema,
   title: z.string().min(1),
   status: z.enum(['draft', 'verified']),
-  depends_on: z.array(FeatureIdSchema).default([]),
+  depends_on: z.array(FeatureReferenceSchema).default([]),
   code: z.array(RepoPathSchema).min(1),
   tests: z.array(RepoPathSchema).default([]),
   specs: z.array(z.string().min(1)).default([]),
