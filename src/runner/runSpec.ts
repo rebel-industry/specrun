@@ -757,7 +757,13 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         let parts = NO_PARTS;
         // No session to resume (first segment, or the SDK never reported an id): start fresh.
         if (sessionId === null) {
-          const built = buildPrompt({ spec: loaded, task, state: current, protocol });
+          const built = buildPrompt({
+            spec: loaded,
+            task,
+            state: current,
+            protocol,
+            workspace: { config, repoRoot: worktree },
+          });
           // RBD-5: a retry without a session to continue gets the retry text after the brief.
           const retry = reason === 'block-retry';
           reason = retry ? 'block-retry' : 'start';

@@ -5,6 +5,7 @@ import { join, relative, resolve } from 'node:path';
 import type { Command } from 'commander';
 import type { Config } from '../../config/configSchema.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
+import { isProjectMode, resolveProjects } from '../../config/projects.js';
 import { SpecrunError } from '../../errors.js';
 import type { PlanMetrics } from '../../events/eventSchema.js';
 import { createEventStore, readEvents } from '../../events/eventStore.js';
@@ -80,9 +81,22 @@ export async function runPlan(
     files,
     specsDir: config.specsDir,
     request,
-    featureMap: existsSync(join(repoRoot, config.featuresDir, 'README.md'))
-      ? join(config.featuresDir, 'README.md')
-      : null,
+    ...(isProjectMode(config)
+      ? {
+          projects: resolveProjects(config).map(({ name, root, summary, featuresDir }) => ({
+            name,
+            root,
+            summary,
+            featureMap: existsSync(join(repoRoot, featuresDir, 'README.md'))
+              ? join(featuresDir, 'README.md')
+              : null,
+          })),
+        }
+      : {
+          featureMap: existsSync(join(repoRoot, config.featuresDir, 'README.md'))
+            ? join(config.featuresDir, 'README.md')
+            : null,
+        }),
     commitMessageFile: relative(repoRoot, commitMessageFile),
   });
 
