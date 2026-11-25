@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import { defaultCliDeps, type CliDeps } from './cliDeps.js';
 import { register as registerAccounts } from './commands/accounts.js';
 import { register as registerAnalyze } from './commands/analyze.js';
+import { register as registerCheck } from './commands/check.js';
 import { register as registerArchive } from './commands/archive.js';
 import { register as registerClose } from './commands/close.js';
 import { register as registerDeviations } from './commands/deviations.js';
@@ -42,5 +43,6 @@ export function createProgram(deps: CliDeps = defaultCliDeps()): Command {
   registerUnshelve(program, deps);
   registerFeatures(program, deps);
   registerIndex(program, deps);
+  registerCheck(program, deps);
   return program;
 }

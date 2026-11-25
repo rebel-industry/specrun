@@ -3,6 +3,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { captureDeps, makeTempRepo, writeDemoSpec } from '../../../test/fixtures/specRepo.js';
+import { loadConfig } from '../../config/loadConfig.js';
+import { writeIndex } from '../../index/syncIndex.js';
 import { createProgram } from '../program.js';
 
 let dir: string;
@@ -73,7 +75,8 @@ describe('specrun features check', () => {
   it('exits 0 with the OK line for a valid map', async () => {
     writeDemoSpec(dir);
     writeMap();
-    expect(await check()).toBe('feature map OK — 1 features\n');
+    writeIndex(dir, loadConfig(dir));
+    expect(await check()).toBe('OK — 1 features, 0 ADRs, index up to date\n');
     expect(process.exitCode).toBeUndefined();
   });
 
@@ -83,13 +86,13 @@ describe('specrun features check', () => {
     const out = await check();
     expect(out).toContain('specrun/features/board/turns.md: feature has no node "board_turns"');
     expect(out).toContain('specrun/features/README.md: mermaid node "stray" has no feature doc');
-    expect(out).toContain('2 errors, 0 warnings');
+    expect(out).toContain('2 errors, 1 warnings');
     expect(process.exitCode).toBe(1);
   });
 
   it('prints "No feature map" without a features dir and exits 0', async () => {
     writeDemoSpec(dir);
-    expect(await check()).toContain('No feature map');
+    expect(await check()).toContain('No feature map or ADRs');
     expect(process.exitCode).toBeUndefined();
   });
 
