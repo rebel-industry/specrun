@@ -12,11 +12,13 @@ code:
   - src/git/commitMessage.ts
   - src/config/configDiff.ts
   - src/runner/configChange.ts
+  - src/runner/selfHosted.ts
 tests:
   - src/verify/verify.spec.ts
   - src/git/git.spec.ts
   - src/git/commitMessage.spec.ts
   - src/config/configDiff.spec.ts
+  - src/runner/selfHosted.spec.ts
 specs:
   - v1
   - 005-retry-blocked
@@ -27,7 +29,7 @@ specs:
 ## Purpose
 
 Turns a finished agent session into a trustworthy commit, or keeps the failed work for a human,
-so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24, SRD-41](../../v1/README.md).
+so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24, SRD-41, SRD-44](../../v1/README.md).
 
 ## Capabilities
 
@@ -41,6 +43,7 @@ so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24, S
 - After parking, the next task starts from a clean tree.
 - A task that changes the project's specrun config is checked with the new config right away; on green the change gets its own commit, which is also applied to the branch the user has checked out, so the next run uses it too.
 - If the config change can't be applied to the user's checkout safely, the run says so and leaves the user's files alone.
+- When specrun runs a spec of its own repo, a config change is checked by the build on the spec branch, so a setting that spec introduces is accepted before that build is installed; such a setting reaches the user's checkout only with the merge.
 
 ## Expectations
 
