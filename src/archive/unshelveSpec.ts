@@ -118,7 +118,6 @@ async function syncBranch(
   ]);
 }
 
-/** Tasks not done according to the branch's own copy of the spec and its log. */
 /**
  * The spec is restored from `branch`, so its ADRs are read from there: the ADR folder is copied
  * to a temporary directory, which `proposedAdrsOf` reads like a checkout.
@@ -146,6 +145,7 @@ async function proposedAdrsOnBranch(
   }
 }
 
+/** Tasks not done according to the branch's own copy of the spec and its log. */
 async function unfinishedOnBranch(
   git: Git,
   branch: string,
