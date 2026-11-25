@@ -173,6 +173,9 @@ With a feature map, each task also gets `features: [<area>/<name>]` — the feat
     endpoints already injected into the same API (a duplicate injection is silently ignored).
 - **Done when:** tests that must exist and what they assert; behaviour that must stay unchanged
   and the existing tests guarding it.
+  - A claim about a command's current output in this repo ("prints only warnings X", "no
+    warnings") is checked by running the command while writing the spec; pre-existing problems
+    are listed in the brief or fixed by a task.
   - A must-find-nothing grep searches for code identifiers only (symbol, key, path names), never
     natural-language words that also occur in content or game text.
   - Each required test must be writable with the existing spec harness. If it needs a new render

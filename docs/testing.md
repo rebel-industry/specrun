@@ -36,6 +36,10 @@ execFileSync('git', ['init', '-q', '-b', 'main'], { cwd: dir, env });
 
 Worktree tests: `git worktree add` needs at least one commit on the base branch.
 
+Conflict tests: assert that the conflict actually happened (e.g. record the git calls through the
+injected runner and expect the resolution step), not only the merged result — fixtures that are
+invalid or identical on both sides merge cleanly and pass by accident.
+
 ## SDK message fixtures
 
 Analytics and session tests build SDK messages with the helpers in `test/fixtures/` (typed as
