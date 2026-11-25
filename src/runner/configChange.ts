@@ -2,40 +2,76 @@ import { mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { diffConfig, describeDiff, isEmptyDiff, type ConfigDiff } from '../config/configDiff.js';
 import type { Config } from '../config/configSchema.js';
-import { CONFIG_FILE, loadConfig } from '../config/loadConfig.js';
+import {
+  CONFIG_FILE,
+  loadConfig,
+  loadConfigIgnoringUnknownKeys,
+  type LenientConfig,
+} from '../config/loadConfig.js';
 import type { Deviation, EventOf } from '../events/eventSchema.js';
 import type { Git } from '../git/git.js';
 import { SpecrunError } from '../errors.js';
 import type { VerifyResult } from '../verify/verify.js';
+import type { WorktreeConfigValidator } from './selfHosted.js';
 
 export type WorktreeConfig =
-  | { kind: 'unchanged' }
+  | { kind: 'unchanged'; ignoredKeys: string[] }
   | { kind: 'invalid'; problems: string[] }
-  | { kind: 'changed'; config: Config; diff: ConfigDiff };
+  | { kind: 'changed'; config: Config; diff: ConfigDiff; ignoredKeys: string[] };
 
 export type Propagation = EventOf<'config.committed'>['propagation'];
 
 /**
  * SRD-41: the task's uncommitted edit of `specrun.config.json`, compared with the config in force.
- * A missing or unparsable file is the agent's to fix, like a red verify step.
+ * A missing or unparsable file is the agent's to fix, like a red verify step. SRD-44: in a checkout
+ * of specrun itself the worktree's build validates it, and keys this build doesn't know are ignored.
  */
 export async function readWorktreeConfig(
   worktree: string,
   git: Git,
   settled: Config,
-  load: (dir: string) => Config = loadConfig,
+  validate: WorktreeConfigValidator = () => Promise.resolve({ kind: 'unavailable' }),
 ): Promise<WorktreeConfig> {
-  if ((await git.changedFiles('HEAD', [CONFIG_FILE])).length === 0) return { kind: 'unchanged' };
-  let config: Config;
+  if ((await git.changedFiles('HEAD', [CONFIG_FILE])).length === 0) {
+    return { kind: 'unchanged', ignoredKeys: [] };
+  }
+  const verdict = await validate(worktree);
+  if (verdict.kind === 'invalid') return { kind: 'invalid', problems: verdict.problems };
+  let loaded: LenientConfig;
   try {
-    config = load(worktree);
+    loaded =
+      verdict.kind === 'valid'
+        ? loadConfigIgnoringUnknownKeys(worktree)
+        : { config: loadConfig(worktree), ignoredKeys: [] };
   } catch (error) {
     if (!(error instanceof SpecrunError)) throw error;
-    return { kind: 'invalid', problems: [error.summary, ...error.details] };
+    const problems = [error.summary, ...error.details];
+    return {
+      kind: 'invalid',
+      problems:
+        verdict.kind === 'valid'
+          ? [
+              'the worktree build accepts it, but the running specrun build cannot read it:',
+              ...problems,
+            ]
+          : problems,
+    };
   }
+  const { config, ignoredKeys } = loaded;
   const diff = diffConfig(settled, config);
   // A formatting-only edit changes nothing the runner uses: it goes into the task commit.
-  return isEmptyDiff(diff) ? { kind: 'unchanged' } : { kind: 'changed', config, diff };
+  return isEmptyDiff(diff)
+    ? { kind: 'unchanged', ignoredKeys }
+    : { kind: 'changed', config, diff, ignoredKeys };
+}
+
+/** Keys the main checkout's build would reject: they reach it with the spec merge (SRD-44). */
+export function unknownKeysPropagation(ignoredKeys: readonly string[]): Propagation | null {
+  if (ignoredKeys.length === 0) return null;
+  return {
+    status: 'skipped',
+    reason: `it sets keys this specrun build does not know (${ignoredKeys.join(', ')}); they reach the main checkout when the spec merges`,
+  };
 }
 
 /** A red verify round without running any step: the agent gets the problems to fix. */

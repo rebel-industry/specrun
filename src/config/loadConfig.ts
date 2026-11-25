@@ -43,6 +43,44 @@ export function readJsonFile(
 }
 
 export function loadConfig(repoRoot: string, deps: LoadConfigDeps = { homedir }): Config {
+  const parsed = ConfigSchema.safeParse(readConfigValue(repoRoot));
+  if (!parsed.success) throw invalidConfig(parsed.error);
+  return expandHome(parsed.data, deps);
+}
+
+export interface LenientConfig {
+  config: Config;
+  /** Dotted paths of the keys this build doesn't know, e.g. `adrDir` or `limits.extra`. */
+  ignoredKeys: string[];
+}
+
+/**
+ * For a config another (newer) specrun build has already accepted: keys this build doesn't know
+ * are dropped instead of rejected, every other problem is still an error.
+ */
+export function loadConfigIgnoringUnknownKeys(
+  repoRoot: string,
+  deps: LoadConfigDeps = { homedir },
+): LenientConfig {
+  const value = readConfigValue(repoRoot);
+  const first = ConfigSchema.safeParse(value);
+  if (first.success) return { config: expandHome(first.data, deps), ignoredKeys: [] };
+  const unknown = first.error.issues.flatMap((issue) =>
+    issue.code === 'unrecognized_keys'
+      ? issue.keys.map((key) => [...issue.path.map(String), key])
+      : [],
+  );
+  const pruned = structuredClone(value);
+  for (const path of unknown) deleteAt(pruned, path);
+  const second = ConfigSchema.safeParse(pruned);
+  if (!second.success) throw invalidConfig(second.error);
+  return {
+    config: expandHome(second.data, deps),
+    ignoredKeys: unknown.map((path) => path.join('.')).sort(),
+  };
+}
+
+function readConfigValue(repoRoot: string): unknown {
   const path = join(repoRoot, CONFIG_FILE);
   if (!existsSync(path)) {
     throw new SpecrunError('config-missing', `${CONFIG_FILE} not found in ${repoRoot}`, [
@@ -53,17 +91,28 @@ export function loadConfig(repoRoot: string, deps: LoadConfigDeps = { homedir })
   if (!json.ok) {
     throw new SpecrunError('config-invalid', `${CONFIG_FILE} is not valid JSON`, [json.error]);
   }
-  const parsed = ConfigSchema.safeParse(json.value);
-  if (!parsed.success) {
-    throw new SpecrunError(
-      'config-invalid',
-      `${CONFIG_FILE} is invalid`,
-      formatIssues(parsed.error),
-    );
-  }
-  const config = parsed.data;
+  return json.value;
+}
+
+function invalidConfig(error: z.ZodError): SpecrunError {
+  return new SpecrunError('config-invalid', `${CONFIG_FILE} is invalid`, formatIssues(error));
+}
+
+function expandHome(config: Config, deps: LoadConfigDeps): Config {
   if (config.transcriptsDir.startsWith('~/')) {
     config.transcriptsDir = join(deps.homedir(), config.transcriptsDir.slice(2));
   }
   return config;
+}
+
+function deleteAt(value: unknown, path: readonly string[]): void {
+  const key = path.at(-1);
+  let target = value;
+  for (const segment of path.slice(0, -1)) {
+    if (typeof target !== 'object' || target === null) return;
+    target = (target as Record<string, unknown>)[segment];
+  }
+  if (key !== undefined && typeof target === 'object' && target !== null) {
+    Reflect.deleteProperty(target, key);
+  }
 }

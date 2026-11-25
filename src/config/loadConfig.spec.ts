@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { SpecrunError } from '../errors.js';
-import { findRepoRoot, loadConfig } from './loadConfig.js';
+import { findRepoRoot, loadConfig, loadConfigIgnoringUnknownKeys } from './loadConfig.js';
 
 const homedir = (): string => '/home/tester';
 
@@ -83,5 +83,28 @@ describe('findRepoRoot', () => {
     mkdirSync(join(worktree, 'sub'), { recursive: true });
     writeFileSync(join(worktree, '.git'), 'gitdir: /elsewhere/.git/worktrees/wt\n');
     expect(findRepoRoot(join(worktree, 'sub'))).toBe(worktree);
+  });
+});
+
+describe('loadConfigIgnoringUnknownKeys (SRD-44)', () => {
+  const verify = [{ name: 'test', command: 'npm test' }];
+
+  it('drops unknown keys at the root and in nested objects and names them', () => {
+    writeConfig({ verify, adrDir: 'docs/adr', limits: { sessionMinLeft: 20, burst: 3 } });
+    const { config, ignoredKeys } = loadConfigIgnoringUnknownKeys(dir, { homedir });
+    expect(ignoredKeys).toEqual(['adrDir', 'limits.burst']);
+    expect(config.limits.sessionMinLeft).toBe(20);
+    expect(config).not.toHaveProperty('adrDir');
+    expect(config.transcriptsDir).toBe('/home/tester/.specrun/runs');
+  });
+
+  it('ignores nothing in a config this build fully knows', () => {
+    writeConfig({ verify });
+    expect(loadConfigIgnoringUnknownKeys(dir, { homedir }).ignoredKeys).toEqual([]);
+  });
+
+  it('still rejects every other problem', () => {
+    writeConfig({ verify: [], adrDir: 'docs/adr' });
+    expect(() => loadConfigIgnoringUnknownKeys(dir, { homedir })).toThrow(SpecrunError);
   });
 });

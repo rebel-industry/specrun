@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stringify } from 'yaml';
 import { createFakeClock, type FakeClock } from '../../test/fakes/fakeClock.js';
 import { createFakeSession, type FakeSegment } from '../../test/fakes/fakeSession.js';
@@ -14,6 +14,7 @@ import type { UsageSnapshot } from '../limits/usage.js';
 import { runCommand } from '../process/run.js';
 import { nullReporter, type RunReporter } from './reporter.js';
 import { runSpec, SNAPSHOT_MAX_AGE_MS, type RunAccount, type RunSpecOptions } from './runSpec.js';
+import type { WorktreeConfigValidator } from './selfHosted.js';
 import { createStopRequest, type StopRequest } from './stopRequest.js';
 
 const env = {
@@ -89,6 +90,7 @@ interface Harness {
   controller?: AbortController;
   reporter?: RunReporter;
   stop?: StopRequest;
+  validateWorktreeConfig?: WorktreeConfigValidator;
 }
 
 async function start(h: Harness) {
@@ -119,6 +121,9 @@ async function start(h: Harness) {
       version: '0.0.0-test',
       ...(h.pid === undefined ? {} : { pid: h.pid }),
       ...(h.isAlive === undefined ? {} : { isAlive: h.isAlive }),
+      ...(h.validateWorktreeConfig === undefined
+        ? {}
+        : { validateWorktreeConfig: h.validateWorktreeConfig }),
     },
   );
   return { result, session };
@@ -1055,6 +1060,87 @@ describe('runSpec with a config change (SRD-41)', () => {
     expect(ofType('config.committed')).toEqual([]);
     expect(git(repo, 'show', 'refs/specrun/parked/demo/A-1:specrun.config.json')).toBe(failing);
     expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('init');
+  });
+});
+
+describe('runSpec with a config edit of a newer specrun build (SRD-44)', () => {
+  const CHECK = { name: 'check', command: 'true' };
+  const accepts: WorktreeConfigValidator = () => Promise.resolve({ kind: 'valid' });
+
+  const configText = (overrides: Record<string, unknown> = {}): string =>
+    `${JSON.stringify({ verify: [CHECK], transcriptsDir: join(dir, 'transcripts'), ...overrides })}\n`;
+
+  function setupWithConfig(tasks: TaskDef[]): Config {
+    writeFileSync(join(repo, 'specrun.config.json'), configText());
+    setupRepo(tasks);
+    return makeConfig();
+  }
+
+  it('commits keys only the worktree build knows with the task, without a config commit', async () => {
+    const config = setupWithConfig([{ id: 'A-1' }]);
+    const logs: string[] = [];
+    const { result } = await start({
+      config,
+      validateWorktreeConfig: accepts,
+      reporter: { ...nullReporter, log: (_level, message) => void logs.push(message) },
+      segments: [{ edits: { 'specrun.config.json': configText({ adrDir: 'docs/adr' }) } }],
+    });
+
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    expect(ofType('verify.finished').map((e) => e.ok)).toEqual([true]);
+    expect(ofType('config.committed')).toEqual([]);
+    expect(filesIn(commitOf('A-1'))).toContain('specrun.config.json');
+    expect(logs).toContain('A-1 sets specrun.config.json keys this specrun build ignores: adrDir');
+  });
+
+  it('adopts the known keys but keeps the commit out of the main checkout', async () => {
+    const config = setupWithConfig([{ id: 'A-1' }]);
+    await start({
+      config,
+      validateWorktreeConfig: accepts,
+      segments: [
+        { edits: { 'specrun.config.json': configText({ adrDir: 'docs/adr', maxTurns: 99 }) } },
+      ],
+    });
+
+    expect(ofType('config.committed')[0]).toMatchObject({
+      otherKeys: ['maxTurns'],
+      propagation: { status: 'skipped', reason: expect.stringContaining('(adrDir)') },
+    });
+    expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('init');
+  });
+
+  it("gives the worktree build's problems to the agent", async () => {
+    const config = setupWithConfig([{ id: 'A-1' }]);
+    const rejectsOnce: WorktreeConfigValidator = vi
+      .fn<WorktreeConfigValidator>()
+      .mockResolvedValueOnce({ kind: 'invalid', problems: ['adrDir: expected a string'] })
+      .mockResolvedValue({ kind: 'valid' });
+    const { session } = await start({
+      config,
+      validateWorktreeConfig: rejectsOnce,
+      segments: [
+        { edits: { 'specrun.config.json': configText({ adrDir: 7 }) } },
+        { edits: { 'specrun.config.json': configText({ adrDir: 'docs/adr' }) } },
+      ],
+    });
+
+    expect(session.inputs[1]?.prompt).toContain('adrDir: expected a string');
+    expect(ofType('verify.finished').map((e) => e.ok)).toEqual([false, true]);
+  });
+
+  it('rejects unknown keys when the worktree build has no say', async () => {
+    const config = setupWithConfig([{ id: 'A-1' }]);
+    const { session } = await start({
+      config,
+      validateWorktreeConfig: () => Promise.resolve({ kind: 'unavailable' }),
+      segments: [
+        { edits: { 'specrun.config.json': configText({ adrDir: 'docs/adr' }) } },
+        { edits: { 'specrun.config.json': configText() } },
+      ],
+    });
+
+    expect(session.inputs[1]?.prompt).toContain('Unrecognized key');
   });
 });
 

@@ -65,8 +65,10 @@ import {
   invalidConfigResult,
   propagateConfig,
   readWorktreeConfig,
+  unknownKeysPropagation,
   type Propagation,
 } from './configChange.js';
+import { worktreeBuildValidator, type WorktreeConfigValidator } from './selfHosted.js';
 import { acquireLock, isProcessAlive, lockFile, type Lock } from './lock.js';
 import type { RunPhase, RunReporter, WaitingUpdate } from './reporter.js';
 import { NO_STOP, type StopRequest } from './stopRequest.js';
@@ -109,6 +111,8 @@ export interface RunSpecDeps {
   isAlive?: (pid: number) => boolean;
   /** SRD-41: a task's config change was committed; later work (the next spec) should use it. */
   onConfigChange?: (config: Config) => void;
+  /** SRD-44: validates a task's config edit with the worktree's build. Default: its own build. */
+  validateWorktreeConfig?: WorktreeConfigValidator;
 }
 
 export type RunReason = EventOf<'run.finished'>['reason'];
@@ -338,6 +342,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       onWarning: (message) => reporter.log('warn', message),
     });
     const git = createGit(worktree, deps.run);
+    const validateWorktreeConfig = deps.validateWorktreeConfig ?? worktreeBuildValidator(deps.run);
     const protocol = loadProtocol();
     const accounts = deps.accounts;
     const burn = options.burn ?? false;
@@ -510,7 +515,11 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
     };
 
     /** SRD-41: committed on its own and cherry-picked, so the main checkout's config follows. */
-    const commitConfig = async (task: SpecTask, diff: ConfigDiff): Promise<void> => {
+    const commitConfig = async (
+      task: SpecTask,
+      diff: ConfigDiff,
+      ignoredKeys: readonly string[],
+    ): Promise<void> => {
       const commit = await git.commitPaths(
         {
           subject: `chore(specrun): update ${CONFIG_FILE} (${task.id})`,
@@ -520,9 +529,10 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         [CONFIG_FILE],
       );
       if (commit === null) return;
-      const propagation: Propagation = deps.config.worktree
-        ? await propagateConfig(createGit(repoRoot, deps.run), commit)
-        : { status: 'in-place' };
+      const propagation: Propagation = !deps.config.worktree
+        ? { status: 'in-place' }
+        : (unknownKeysPropagation(ignoredKeys) ??
+          (await propagateConfig(createGit(repoRoot, deps.run), commit)));
       settled = config;
       deps.onConfigChange?.(config);
       append({ t: 'config.committed', task: task.id, commit, ...diff, propagation });
@@ -620,7 +630,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       const { sessionId, fixRoundsLeft, redReason, onPayload } = input;
       const reportedPayload = input.payload;
       // SRD-41: before verify, so a task that changes the verify steps is checked by them.
-      const change = await readWorktreeConfig(worktree, git, settled);
+      const change = await readWorktreeConfig(worktree, git, settled, validateWorktreeConfig);
       config = change.kind === 'changed' ? change.config : settled;
       const deviation = change.kind === 'changed' ? configDeviation(change.diff) : null;
       const reported = reportedPayload;
@@ -629,6 +639,12 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
           ? reported
           : { ...reported, deviations: [...reported.deviations, deviation] };
       onPayload?.(payload);
+      if (change.kind !== 'invalid' && change.ignoredKeys.length > 0) {
+        reporter.log(
+          'info',
+          `${task.id} sets ${CONFIG_FILE} keys this specrun build ignores: ${change.ignoredKeys.join(', ')}`,
+        );
+      }
       if (change.kind === 'changed') {
         reporter.log(
           'info',
@@ -690,7 +706,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         tree,
       });
       if (verify.ok) {
-        if (change.kind === 'changed') await commitConfig(task, change.diff);
+        if (change.kind === 'changed') await commitConfig(task, change.diff, change.ignoredKeys);
         return { kind: 'committed', commit: await commitTask(task, payload, sessionId) };
       }
       const fixRounds = config.verifyFixRounds - fixRoundsLeft;
