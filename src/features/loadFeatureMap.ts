@@ -1,20 +1,19 @@
-import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { parse } from 'yaml';
 import type { Config } from '../config/configSchema.js';
-import { formatIssues } from '../config/loadConfig.js';
 import { FeatureFrontmatterSchema, type FeatureFrontmatter } from './featureSchema.js';
+import {
+  headings,
+  markdownFiles,
+  parseFrontmatter,
+  sectionLines,
+  type Problem,
+} from './markdown.js';
 import { definedNodes, mermaidBlocks } from './mermaidNodes.js';
 
-export const FEATURE_MAP_FILE = 'README.md';
+export type { Problem } from './markdown.js';
 
-/** Something the loader couldn't parse, or a file it doesn't know what to do with. */
-export interface Problem {
-  /** Repo-relative, `/`-separated. */
-  path: string;
-  message: string;
-  level: 'error' | 'warning';
-}
+export const FEATURE_MAP_FILE = 'README.md';
 
 export interface FeatureIndexRow {
   id: string;
@@ -86,17 +85,6 @@ export function loadFeatureMap(repoRoot: string, config: Config): FeatureMap | n
   return { readme, docs, problems };
 }
 
-/** `.md` files under `root`, relative and `/`-separated, sorted. */
-function markdownFiles(root: string, prefix = ''): string[] {
-  const files: string[] = [];
-  for (const entry of readdirSync(join(root, prefix), { withFileTypes: true })) {
-    const relative = prefix === '' ? entry.name : `${prefix}/${entry.name}`;
-    if (entry.isDirectory()) files.push(...markdownFiles(root, relative));
-    else if (entry.isFile() && entry.name.endsWith('.md')) files.push(relative);
-  }
-  return files.sort();
-}
-
 function parseReadme(path: string, markdown: string, problems: Problem[]): FeatureMapReadme {
   const blocks = mermaidBlocks(markdown);
   const nodes: string[] = [];
@@ -159,27 +147,12 @@ function parseDoc(
   markdown: string,
   problems: Problem[],
 ): FeatureDoc {
-  const { yaml, body } = splitFrontmatter(markdown);
-  let frontmatter: FeatureFrontmatter | null = null;
-  if (yaml === null) {
-    problems.push({ path, message: 'no YAML frontmatter (--- … ---)', level: 'error' });
-  } else {
-    const value = parseYaml(yaml);
-    if (!value.ok) {
-      problems.push({
-        path,
-        message: `frontmatter is not valid YAML: ${value.error}`,
-        level: 'error',
-      });
-    } else {
-      const parsed = FeatureFrontmatterSchema.safeParse(value.value);
-      if (parsed.success) frontmatter = parsed.data;
-      else {
-        const issues = formatIssues(parsed.error).join('; ');
-        problems.push({ path, message: `invalid frontmatter: ${issues}`, level: 'error' });
-      }
-    }
-  }
+  const { frontmatter, body } = parseFrontmatter(
+    path,
+    markdown,
+    FeatureFrontmatterSchema,
+    problems,
+  );
   return {
     path,
     idFromPath,
@@ -188,52 +161,4 @@ function parseDoc(
     capabilities: (sectionLines(body, 'Capabilities') ?? []).filter((line) => line.startsWith('- '))
       .length,
   };
-}
-
-function parseYaml(text: string): { ok: true; value: unknown } | { ok: false; error: string } {
-  try {
-    return { ok: true, value: parse(text) as unknown };
-  } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    return { ok: false, error: message.split('\n')[0] ?? message };
-  }
-}
-
-function splitFrontmatter(markdown: string): { yaml: string | null; body: string } {
-  const lines = markdown.split(/\r?\n/);
-  if (lines[0]?.trim() !== '---') return { yaml: null, body: markdown };
-  const close = lines.findIndex((line, index) => index > 0 && line.trim() === '---');
-  if (close === -1) return { yaml: null, body: markdown };
-  return { yaml: lines.slice(1, close).join('\n'), body: lines.slice(close + 1).join('\n') };
-}
-
-const FENCE = /^\s*(?:`{3,}|~{3,})/;
-const H2 = /^##\s+(.+?)\s*#*\s*$/;
-
-/** Lines outside fenced code blocks, so a `## ` or `- ` inside an example doesn't count. */
-function proseLines(markdown: string): string[] {
-  const lines: string[] = [];
-  let inFence = false;
-  for (const line of markdown.split(/\r?\n/)) {
-    if (FENCE.test(line)) inFence = !inFence;
-    else if (!inFence) lines.push(line);
-  }
-  return lines;
-}
-
-function headings(markdown: string): string[] {
-  return proseLines(markdown).flatMap((line) => {
-    const match = H2.exec(line);
-    return match?.[1] === undefined ? [] : [match[1]];
-  });
-}
-
-/** Lines of the first `## <title>` section up to the next H1/H2; null when there is none. */
-function sectionLines(markdown: string, title: string): string[] | null {
-  const lines = proseLines(markdown);
-  const start = lines.findIndex((line) => H2.exec(line)?.[1] === title);
-  if (start === -1) return null;
-  const rest = lines.slice(start + 1);
-  const end = rest.findIndex((line) => /^#{1,2}\s/.test(line));
-  return end === -1 ? rest : rest.slice(0, end);
 }
