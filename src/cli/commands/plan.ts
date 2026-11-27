@@ -26,12 +26,13 @@ import {
 } from '../../process/run.js';
 import { formatTokens } from '../../progress/renderProgress.js';
 import { loadSpec, SPEC_FILE } from '../../spec/loadSpec.js';
-import { accountForSession } from '../accountsFor.js';
+import { accountForSession, type SessionAccountSeams } from '../accountsFor.js';
 import { activeSpecFiles, type CliDeps } from '../cliDeps.js';
 
 /** Seams for tests: the Claude Code process, git, the exit code, the session id and the config dir. */
 export interface PlanOverrides {
   launch?: InteractiveRunner;
+  accounts?: SessionAccountSeams;
   run?: ProcessRunner;
   setExitCode?: (code: number) => void;
   newSessionId?: () => string;
@@ -132,7 +133,13 @@ export async function runPlan(
   }
 
   // MAD-15: the token is resolved before anything is written; an error ends the command here.
-  const account = await accountForSession(repoRoot, config, flags.account, deps);
+  const account = await accountForSession(
+    repoRoot,
+    config,
+    flags.account,
+    deps,
+    overrides.accounts,
+  );
 
   if (folder.created) createPlanFolder(folder);
   mkdirSync(join(repoRoot, '.specrun', 'plan'), { recursive: true });

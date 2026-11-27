@@ -14,14 +14,15 @@ import {
 import { buildReview } from '../../review/buildReview.js';
 import { markReviewed } from '../../review/markReviewed.js';
 import { gatherReviewContext } from '../../review/reviewContext.js';
-import { accountForSession } from '../accountsFor.js';
+import { accountForSession, type SessionAccountSeams } from '../accountsFor.js';
 import type { CliDeps } from '../cliDeps.js';
 import { formatListing, selectDeviations } from '../deviationListing.js';
 import { askYes } from '../prompter.js';
 
-/** Seams for tests: git, the Claude Code process and the exit code. */
+/** Seams for tests: git, the Claude Code process, the account choice and the exit code. */
 export interface ReviewOverrides {
   run?: ProcessRunner;
+  accounts?: SessionAccountSeams;
   launch?: InteractiveRunner;
   setExitCode?: (code: number) => void;
 }
@@ -92,7 +93,13 @@ export async function runReview(
   }
 
   // MAD-15: the token is resolved before anything is written; an error ends the command here.
-  const account = await accountForSession(repoRoot, config, flags.account, deps);
+  const account = await accountForSession(
+    repoRoot,
+    config,
+    flags.account,
+    deps,
+    overrides.accounts,
+  );
 
   // A file, not an argument: the context outgrows the per-argument limit of some systems.
   const dir = join(repoRoot, '.specrun', 'review');

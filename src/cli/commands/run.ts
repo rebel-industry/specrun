@@ -8,6 +8,7 @@ import { SpecrunError } from '../../errors.js';
 import { runsShared } from '../../git/workspace.js';
 import { keepAwake } from '../../limits/keepAwake.js';
 import { systemClock } from '../../limits/clock.js';
+import { createUsageStore } from '../../limits/usageStore.js';
 import {
   chime,
   chimeUntilKey,
@@ -309,6 +310,11 @@ export function register(
             run: runCommand,
             clock: systemClock,
             accounts: [firstAccount, ...otherAccounts],
+            usageStore: createUsageStore({
+              homedir: deps.homedir,
+              now: deps.now,
+              onWarning: (message) => reporter?.log('warn', message),
+            }),
             reporter,
             signal: controller.signal,
             stop: controls.stop,

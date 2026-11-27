@@ -8,12 +8,14 @@ code:
   - src/limits/
   - src/session/probeUsage.ts
   - src/accounts/
+  - src/limits/usageStore.ts
 tests:
   - src/limits/policy.spec.ts
   - src/limits/usage.spec.ts
   - src/limits/clock.spec.ts
   - src/limits/keepAwake.spec.ts
   - src/session/probeUsage.spec.ts
+  - src/limits/usageStore.spec.ts
 specs:
   - 004-multi-account
 keywords:
@@ -41,6 +43,7 @@ and stops cleanly on the weekly one. Design: [SRD-10, SRD-25, SRD-43](../../v1/R
 - The user can see the waiting countdown and the current usage windows while a run waits.
 - With several accounts the thresholds apply per account; see [run/accounts](accounts.md) for how the run picks one.
 - On macOS the machine is kept awake while a run is active.
+- Usage readings and limit hits of every command are kept on the machine, so a later run or session knows an account is out until its reset without probing it again.
 
 ## Expectations
 
@@ -48,6 +51,8 @@ and stops cleanly on the weekly one. Design: [SRD-10, SRD-25, SRD-43](../../v1/R
 - A stop request during a wait ends the run at once.
 - Waiting never loses a session; the task resumes with its context.
 - Usage readings that cannot be obtained never fail the task.
+- A stored reading decides alone for at most 10 minutes; only a weekly-low reading stays valid until the weekly reset.
+- A broken usage store file is ignored with a warning and never stops work.
 - Accounts whose token cannot read the plan usage directly are measured with a one-word request at start, so the run has limit data before the first task.
 
 ## Pitfalls

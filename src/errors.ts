@@ -16,7 +16,8 @@ export type SpecrunErrorCode =
   | 'locked'
   | 'parked-work'
   | 'account-unknown'
-  | 'account-token';
+  | 'account-token'
+  | 'account-none';
 
 /** User-facing failure; the CLI prints `message` and exits non-zero. */
 export class SpecrunError extends Error {

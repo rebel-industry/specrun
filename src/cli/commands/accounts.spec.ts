@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { captureDeps, makeTempRepo, writeDemoSpec } from '../../../test/fixtures/specRepo.js';
@@ -61,6 +61,21 @@ describe('specrun accounts', () => {
     expect(seen.sort()).toEqual([false, true]);
     expect(exit).toEqual([]);
     expect(out).not.toContain('lorem-token');
+  });
+
+  it('keeps each reading for the account choice of later commands', async () => {
+    writeGlobal({
+      accounts: [{ name: 'work', token: { env: 'WORK_TOKEN' } }, { name: 'personal' }],
+    });
+    await accounts({
+      resolveToken: (account) => Promise.resolve(account.token === null ? null : 'work-token'),
+      probe: ({ env }) => Promise.resolve(env === null ? null : snapshot(80, 3)),
+    });
+    const stored = JSON.parse(
+      readFileSync(join(captureDeps(dir).homedir(), '.specrun', 'usage.json'), 'utf8'),
+    ) as { accounts: Record<string, { snapshot: { weekly: { leftPercent: number } } }> };
+    expect(Object.keys(stored.accounts)).toEqual(['work']);
+    expect(stored.accounts['work']?.snapshot.weekly.leftPercent).toBe(3);
   });
 
   it('shows a token error, probes the others and exits 1', async () => {

@@ -11,6 +11,7 @@ import { ConfigSchema, type Config } from '../config/configSchema.js';
 import type { EventOf, EventType, SpecrunEvent } from '../events/eventSchema.js';
 import { readEvents } from '../events/eventStore.js';
 import type { UsageSnapshot } from '../limits/usage.js';
+import { createUsageStore, type UsageStore } from '../limits/usageStore.js';
 import { runCommand } from '../process/run.js';
 import { nullReporter, type RunReporter } from './reporter.js';
 import { runSpec, SNAPSHOT_MAX_AGE_MS, type RunAccount, type RunSpecOptions } from './runSpec.js';
@@ -98,6 +99,7 @@ interface Harness {
   reporter?: RunReporter;
   stop?: StopRequest;
   validateWorktreeConfig?: WorktreeConfigValidator;
+  usageStore?: UsageStore;
 }
 
 async function start(h: Harness) {
@@ -131,6 +133,7 @@ async function start(h: Harness) {
       ...(h.validateWorktreeConfig === undefined
         ? {}
         : { validateWorktreeConfig: h.validateWorktreeConfig }),
+      ...(h.usageStore === undefined ? {} : { usageStore: h.usageStore }),
     },
   );
   return { result, session };
@@ -789,6 +792,73 @@ describe('runSpec with several accounts', () => {
     events()
       .filter((e) => e.t === t)
       .map((e) => ('account' in e ? e.account : undefined));
+
+  const usageStore = (): UsageStore =>
+    createUsageStore({ homedir: () => dir, now: () => clock.now(), onWarning: () => undefined });
+
+  it('skips a priority account the usage store knows is out for the week, without probing it', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    const store = usageStore();
+    // Read an hour ago by another command: older than a probe stays valid, but weekly-low.
+    store.recordSnapshot('p', {
+      ...snapshot(90, 2, 2 * HOUR),
+      at: new Date(START.getTime() - HOUR),
+    });
+    let probed = 0;
+    const priority: RunAccount = {
+      ...account('p'),
+      probe: () => {
+        probed += 1;
+        return Promise.resolve(snapshot(90));
+      },
+    };
+    const { result, session } = await start({
+      accounts: [priority, account('f', [snapshot(90)])],
+      usageStore: store,
+      segments: [{}],
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(probed).toBe(0);
+    expect(session.inputs[0]?.env).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'lorem-token-f' });
+    expect(ofType('account.switched')).toMatchObject([
+      { from: 'p', to: 'f', reason: 'weekly-low' },
+    ]);
+    // The stored reading is logged once, so the log shows what the switch was based on.
+    expect(accountsOf('usage.snapshot')).toEqual(['p', 'f']);
+    expect(store.read().get('f')?.snapshot?.session?.leftPercent).toBe(90);
+  });
+
+  it('records a limit hit in the usage store for other commands', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    const store = usageStore();
+    const resetsAt = new Date(START.getTime() + HOUR);
+    await start({
+      accounts: [account('p', [snapshot(90)]), account('f', [snapshot(90)])],
+      options: { burn: true },
+      usageStore: store,
+      segments: [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt }, {}],
+    });
+
+    expect(store.read().get('p')?.blockedUntil).toEqual(new Date(resetsAt.getTime() + 60_000));
+  });
+
+  it('waits for an account another run found blocked instead of hitting the limit again', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    const store = usageStore();
+    const until = new Date(START.getTime() + HOUR);
+    store.recordBlock('p', until);
+    const { result } = await start({
+      accounts: [account('p', [snapshot(90)])],
+      usageStore: store,
+      segments: [{}],
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(ofType('limit.wait')).toMatchObject([
+      { account: 'p', reason: 'limit-hit', until: until.toISOString() },
+    ]);
+  });
 
   it('runs on the fallback when the priority account is weekly-low', async () => {
     setupRepo([{ id: 'A-1' }]);

@@ -5,7 +5,9 @@ import { resolveToken, type TokenDeps } from '../../accounts/token.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { loadGlobalConfig } from '../../config/globalConfig.js';
 import { SpecrunError } from '../../errors.js';
+import { formatDuration } from '../../limits/describeUsage.js';
 import type { UsageSnapshot, UsageWindow } from '../../limits/usage.js';
+import { createUsageStore } from '../../limits/usageStore.js';
 import { runCommand } from '../../process/run.js';
 import { probeUsage } from '../../session/probeUsage.js';
 import type { CliDeps } from '../cliDeps.js';
@@ -29,14 +31,7 @@ function windowCell(window: UsageWindow | null, now: Date): [string, string] {
   if (window === null) return ['n/a', ''];
   const left = `${Math.round(window.leftPercent)}% left`;
   if (window.resetsAt === null) return [left, ''];
-  const minutes = Math.max(0, Math.round((window.resetsAt.getTime() - now.getTime()) / 60_000));
-  const reset =
-    minutes >= 60 * 24
-      ? `${Math.floor(minutes / 1440)}d ${Math.floor((minutes % 1440) / 60)}h`
-      : minutes >= 60
-        ? `${Math.floor(minutes / 60)}h ${minutes % 60}m`
-        : `${minutes}m`;
-  return [left, `resets in ${reset}`];
+  return [left, `resets in ${formatDuration(now, window.resetsAt)}`];
 }
 
 async function check(
@@ -84,6 +79,16 @@ export function register(
       const outcomes = await Promise.all(
         resolved.accounts.map((account) => check(account, tokenDeps, repoRoot, overrides)),
       );
+      // Every probe is a fresh reading the account choice of later commands can rely on.
+      const store = createUsageStore({
+        homedir: deps.homedir,
+        now: deps.now,
+        onWarning: (message) => deps.stderr(`warning: ${message}\n`),
+      });
+      resolved.accounts.forEach((account, index) => {
+        const outcome = outcomes[index];
+        if (outcome?.kind === 'ok') store.recordSnapshot(account.name, outcome.snapshot);
+      });
       const now = deps.now();
       const rows = resolved.accounts.map((account, index) => {
         const { sessionMinLeft: s, weeklyMinLeft: w } = account.limits;

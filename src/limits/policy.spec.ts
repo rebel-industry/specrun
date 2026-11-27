@@ -3,6 +3,8 @@ import {
   chooseAccount,
   decide,
   limitHitTarget,
+  needsProbe,
+  SNAPSHOT_MAX_AGE_MS,
   switchReason,
   waitTarget,
   type AccountUsage,
@@ -240,5 +242,26 @@ describe('switchReason', () => {
   });
   it('is priority when the account could still go', () => {
     expect(switchReason(account('lorem', plenty), now)).toBe('priority');
+  });
+});
+
+describe('needsProbe', () => {
+  const later = (ms: number): Date => new Date(now.getTime() + ms);
+
+  it('probes when nothing is known or the reading is too old', () => {
+    expect(needsProbe(null, limits, now)).toBe(true);
+    expect(needsProbe(snap(win(80), win(80)), limits, later(SNAPSHOT_MAX_AGE_MS))).toBe(false);
+    expect(needsProbe(snap(win(80), win(80)), limits, later(SNAPSHOT_MAX_AGE_MS + 1))).toBe(true);
+    expect(needsProbe(snap(win(5), win(80)), limits, later(SNAPSHOT_MAX_AGE_MS + 1))).toBe(true);
+  });
+
+  it('trusts an old weekly-low reading until the weekly reset', () => {
+    const weeklyReset = new Date('2026-11-11T10:00:00Z');
+    const low = snap(win(80), win(2, weeklyReset));
+    expect(needsProbe(low, limits, later(24 * 3_600_000))).toBe(false);
+    expect(needsProbe(low, limits, weeklyReset)).toBe(true);
+    expect(needsProbe(snap(win(80), win(2, null)), limits, later(SNAPSHOT_MAX_AGE_MS + 1))).toBe(
+      true,
+    );
   });
 });

@@ -68,6 +68,17 @@ async function plan(
     setExitCode: (c) => void exit.push(c),
     newSessionId: () => id,
     claudeConfigDir: claude,
+    // Every account has capacity: the choice itself is covered by the review tests.
+    accounts: {
+      probe: () =>
+        Promise.resolve({
+          session: { leftPercent: 80, resetsAt: null },
+          weekly: { leftPercent: 60, resetsAt: null },
+          source: 'probe',
+          at: new Date('2026-01-01T10:00:00.000Z'),
+          rejected: false,
+        }),
+    },
   });
   await program.parseAsync(['node', 'specrun', 'plan', ...args]);
   return { launches, envs, exit, out: deps.out.join(''), err: deps.err.join('') };

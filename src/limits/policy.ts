@@ -57,10 +57,29 @@ export type AccountChoice =
 
 export type SwitchReason = 'weekly-low' | 'session-low' | 'limit-hit' | 'priority';
 
-type AccountVerdict =
+export type AccountVerdict =
   | { action: 'go' }
   | { action: 'wait'; until: Date; reason: 'session-low' | 'limit-hit' }
   | { action: 'skip'; resetsAt: Date | null };
+
+/** A probe snapshot older than this is refreshed before it decides anything (SRD-10). */
+export const SNAPSHOT_MAX_AGE_MS = 10 * 60_000;
+
+/**
+ * Whether `snapshot` is too old to decide on. A weekly-low reading stays valid until the weekly
+ * reset: usage only grows within a window, so nothing but the reset can lift it.
+ */
+export function needsProbe(
+  snapshot: UsageSnapshot | null,
+  limits: AccountLimits,
+  now: Date,
+): boolean {
+  if (snapshot === null) return true;
+  if (now.getTime() - snapshot.at.getTime() <= SNAPSHOT_MAX_AGE_MS) return false;
+  const weekly = snapshot.weekly;
+  const weeklyLow = weekly !== null && weekly.leftPercent < limits.weeklyMinLeft;
+  return !(weeklyLow && weekly.resetsAt !== null && weekly.resetsAt > now);
+}
 
 function isBlocked(
   account: AccountUsage,
@@ -71,7 +90,7 @@ function isBlocked(
 
 // Weekly-low comes first (MAD-8): a blocked account that is also out for the week is skipped,
 // not waited for.
-function judge(account: AccountUsage, now: Date): AccountVerdict {
+export function judge(account: AccountUsage, now: Date): AccountVerdict {
   const decision = decide(account.snapshot, account.limits, now);
   if (decision.action === 'stop') return { action: 'skip', resetsAt: decision.resetsAt };
   if (isBlocked(account, now)) {

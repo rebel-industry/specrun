@@ -34,12 +34,14 @@ import { waitUntil, type Clock } from '../limits/clock.js';
 import {
   chooseAccount,
   limitHitTarget,
+  needsProbe,
   switchReason,
   waitTarget,
   type AccountChoice,
   type AccountUsage,
 } from '../limits/policy.js';
 import type { UsageSnapshot } from '../limits/usage.js';
+import { NO_USAGE_STORE, type UsageStore } from '../limits/usageStore.js';
 import type { ProcessRunner } from '../process/run.js';
 import { PROGRESS_FILE, renderProgress } from '../progress/renderProgress.js';
 import type { AgentSession, CumulativeTotals, SessionObserver } from '../session/agentSession.js';
@@ -115,6 +117,8 @@ export interface RunSpecDeps {
   onConfigChange?: (config: Config) => void;
   /** SRD-44: validates a task's config edit with the worktree's build. Default: its own build. */
   validateWorktreeConfig?: WorktreeConfigValidator;
+  /** Usage known from other commands, and where this run's readings go. Default: none. */
+  usageStore?: UsageStore;
 }
 
 export type RunReason = EventOf<'run.finished'>['reason'];
@@ -158,8 +162,7 @@ const EXIT_CODES: Readonly<Record<RunReason, RunResult['exitCode']>> = {
   stopped: 0,
 };
 
-/** A probe snapshot older than this is refreshed before the next pause check (SRD-10). */
-export const SNAPSHOT_MAX_AGE_MS = 10 * 60_000;
+export { SNAPSHOT_MAX_AGE_MS } from '../limits/policy.js';
 
 const NO_ROUNDS = { fixRounds: 0, verifyRound: 0 } as const;
 
@@ -349,8 +352,20 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
     const accounts = deps.accounts;
     const burn = options.burn ?? false;
     const single = accounts.length === 1;
+    const usageStore = deps.usageStore ?? NO_USAGE_STORE;
     const snapshots = new Map<string, UsageSnapshot>();
     const blockedUntil = new Map<string, Date>();
+    // Starts from what other commands learnt: a weekly-low account isn't probed again before
+    // its reset, an account blocked by another run is waited for instead of hit again.
+    // Logged when first used, so the log and the dashboard show what the decision was based on.
+    const unlogged = new Set<string>();
+    for (const [name, stored] of usageStore.read()) {
+      if (stored.snapshot !== null) {
+        snapshots.set(name, stored.snapshot);
+        unlogged.add(name);
+      }
+      if (stored.blockedUntil !== null) blockedUntil.set(name, stored.blockedUntil);
+    }
     // Warn once per failure streak: a dead probe would otherwise warn before every segment.
     const probeFailing = new Set<string>();
     // The run starts on the priority account: leaving it at once is a switch too (MAD-12).
@@ -424,14 +439,17 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       chooseAccount(accounts.map(usageOf), { burn, current }, clock.now());
 
     const refreshUsage = async (account: RunAccount): Promise<void> => {
-      const known = snapshots.get(account.name);
-      const stale =
-        known === undefined || clock.now().getTime() - known.at.getTime() > SNAPSHOT_MAX_AGE_MS;
-      if (!stale) return;
+      const known = snapshots.get(account.name) ?? null;
+      if (known !== null && !needsProbe(known, account.limits, clock.now())) {
+        if (unlogged.delete(account.name)) append(snapshotEvent(known, account.name));
+        return;
+      }
+      unlogged.delete(account.name);
       reporter.phase({ kind: 'usage' });
       const probed = await account.probe();
       if (probed !== null) {
         snapshots.set(account.name, probed);
+        usageStore.recordSnapshot(account.name, probed);
         probeFailing.delete(account.name);
         append(snapshotEvent(probed, account.name));
       } else if (!probeFailing.has(account.name)) {
@@ -868,6 +886,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         }
         if (seen.snapshot !== null) {
           snapshots.set(account.name, seen.snapshot);
+          usageStore.recordSnapshot(account.name, seen.snapshot);
           append(snapshotEvent(seen.snapshot, account.name));
         }
         sessionId = result.sessionId ?? sessionId;
@@ -883,12 +902,12 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
             return { reason: 'interrupted' };
           case 'limit': {
             const now = clock.now();
-            blockedUntil.set(
-              account.name,
+            const until =
               result.limitResetsAt === null
                 ? limitHitTarget(snapshots.get(account.name) ?? null, now)
-                : waitTarget(result.limitResetsAt, now),
-            );
+                : waitTarget(result.limitResetsAt, now);
+            blockedUntil.set(account.name, until);
+            usageStore.recordBlock(account.name, until);
             // MAD-10: decided on what is known — no probe right after a limit hit.
             const choice = choose(account.name);
             if (choice.action === 'stop') return pausedWeekly;
