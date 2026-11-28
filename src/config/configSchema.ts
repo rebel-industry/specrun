@@ -84,7 +84,11 @@ const ClockTimeSchema = z
   .regex(/^([01]\d|2[0-3]):[0-5]\d$/, { message: 'expected a time as HH:MM' });
 
 /** Local time; `from` after `to` spans midnight. */
-const SilentWindowSchema = z.strictObject({ from: ClockTimeSchema, to: ClockTimeSchema });
+export const SilentWindowSchema = z.strictObject({ from: ClockTimeSchema, to: ClockTimeSchema });
+
+export type SilentWindow = z.infer<typeof SilentWindowSchema>;
+export const DEFAULT_SILENT_WINDOW: SilentWindow = { from: '00:00', to: '08:00' };
+export const DEFAULT_IMPROVE_EVERY = 10;
 
 // Nested objects use `prefault({})` so a partial override (e.g. only `models.strong`) keeps the
 // remaining defaults.

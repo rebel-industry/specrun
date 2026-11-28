@@ -2,7 +2,13 @@ import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { z } from 'zod';
 import type { VerifyStep } from '../verify/verify.js';
-import { DEFAULT_SPECS_DIR } from '../config/configSchema.js';
+import {
+  DEFAULT_IMPROVE_EVERY,
+  DEFAULT_SILENT_WINDOW,
+  DEFAULT_SPECS_DIR,
+  SilentWindowSchema,
+  type SilentWindow,
+} from '../config/configSchema.js';
 import { readJsonFile } from '../config/loadConfig.js';
 import { runShell, type ProcessRunner } from '../process/run.js';
 
@@ -41,6 +47,12 @@ export interface WizardAnswers {
   featuresDir?: string;
   glossary?: string;
   limits: { sessionMinLeft: number; weeklyMinLeft: number };
+  chimeOnFinish: boolean;
+  /** null: never silent. */
+  chimeSilentBetween: SilentWindow | null;
+  improveAfterRun: boolean;
+  /** null: never offer an improve session. */
+  improveEvery: number | null;
   /** File changes applied on Done after the config is written (filled by the Docs/Projects sections). */
   plannedChanges: PlannedFileChange[];
 }
@@ -72,6 +84,10 @@ const ExistingSchema = z.looseObject({
     })
     .optional()
     .catch(undefined),
+  chimeOnFinish: z.boolean().optional().catch(undefined),
+  chimeSilentBetween: SilentWindowSchema.nullable().optional().catch(undefined),
+  improveAfterRun: z.boolean().optional().catch(undefined),
+  improveEvery: z.number().int().positive().nullable().optional().catch(undefined),
 });
 export type Existing = z.infer<typeof ExistingSchema>;
 
@@ -142,6 +158,14 @@ export function defaultAnswers(defaults: ProjectDefaults, existing: Existing): W
       sessionMinLeft: existing.limits?.sessionMinLeft ?? 15,
       weeklyMinLeft: existing.limits?.weeklyMinLeft ?? 5,
     },
+    chimeOnFinish: existing.chimeOnFinish ?? false,
+    chimeSilentBetween:
+      existing.chimeSilentBetween === undefined
+        ? DEFAULT_SILENT_WINDOW
+        : existing.chimeSilentBetween,
+    improveAfterRun: existing.improveAfterRun ?? false,
+    improveEvery:
+      existing.improveEvery === undefined ? DEFAULT_IMPROVE_EVERY : existing.improveEvery,
   };
 }
 
@@ -193,5 +217,23 @@ export function mergeConfig(
   if (answers.projects?.length === 0) delete merged['projects'];
   if (answers.featuresDir !== undefined) merged['featuresDir'] = answers.featuresDir;
   if (answers.glossary !== undefined) merged['glossary'] = answers.glossary;
+  writeAfterRunKeys(base, answers, merged);
   return merged;
+}
+
+/** IMD-9: a key is written only when it differs from the default or the file already has it. */
+function writeAfterRunKeys(
+  base: Record<string, unknown>,
+  answers: WizardAnswers,
+  merged: Record<string, unknown>,
+): void {
+  const keys: [string, unknown, unknown][] = [
+    ['chimeOnFinish', answers.chimeOnFinish, false],
+    ['chimeSilentBetween', answers.chimeSilentBetween, DEFAULT_SILENT_WINDOW],
+    ['improveAfterRun', answers.improveAfterRun, false],
+    ['improveEvery', answers.improveEvery, DEFAULT_IMPROVE_EVERY],
+  ];
+  for (const [key, value, fallback] of keys) {
+    if (key in base || JSON.stringify(value) !== JSON.stringify(fallback)) merged[key] = value;
+  }
 }

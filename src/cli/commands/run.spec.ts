@@ -427,12 +427,15 @@ describe('specrun run', () => {
 
     it('offers the wizard in a terminal, then runs', async () => {
       // Offer, then the wizard: the fixture's specs folder, no worktree, default check, no docs, default
-      // limits, no check run.
+      // limits, after a run, no check run.
       const scripted = createScriptedPrompter([
         '',
         'specrun',
         'specs',
         'n',
+        '',
+        '',
+        '',
         '',
         '',
         '',

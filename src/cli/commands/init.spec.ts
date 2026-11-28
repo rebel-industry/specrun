@@ -124,6 +124,7 @@ describe('specrun init in a terminal', () => {
       '',
       '20',
       '',
+      ...['', '', ''],
       '',
     ]);
 
@@ -138,6 +139,9 @@ describe('specrun init in a terminal', () => {
       'Glossary on? [y/N] ',
       'Wait before a task while the 5-hour window has less than … % left [15]: ',
       'Stop the run while the weekly window has less than … % left [5]: ',
+      'Play a sound when a run ends [y/N] ',
+      'Run improve after every complete run [y/N] ',
+      'Offer improve every … merged specs (- for never) [10]: ',
       'Run the check now? [Y/n] ',
     ]);
     expect(deps.out.join('')).toContain('✔ check passed');
@@ -200,6 +204,7 @@ describe('specrun init in a terminal', () => {
       '150',
       '10',
       '',
+      ...['', '', ''],
       '',
       '',
       ...['e', '1', '', 'true', '', 'b'],
@@ -238,7 +243,7 @@ describe('specrun init re-run menu', () => {
     writeFileSync(join(dir, 'specrun.config.json'), original);
     const { prompts } = await initInteractive(['3', '40', '', '']);
     expect(prompts[0]).toContain('  3) Limits        30 % / 5 %');
-    expect(prompts[0]).toMatch(/Choice \[6\]: $/);
+    expect(prompts[0]).toMatch(/Choice \[7\]: $/);
     expect(config()).toEqual({
       ...(JSON.parse(original) as object),
       limits: { sessionMinLeft: 40, weeklyMinLeft: 5, other: 1 },
@@ -359,7 +364,7 @@ describe('specrun init docs switches', () => {
     await expect(createProgram(deps).parseAsync(['node', 'specrun', 'init'])).rejects.toThrow();
     expect(exists('specrun/features/README.md')).toBe(false);
 
-    const second = await initInteractive(['4', 'y', '', 'n', '6']);
+    const second = await initInteractive(['4', 'y', '', 'n', '7']);
     const out = second.deps.out.join('');
     expect(out).toContain('→ will create specrun/features/README.md');
     expect(out).toContain('✔ created specrun/features/README.md');
@@ -372,9 +377,9 @@ describe('specrun init docs switches', () => {
 
   it('deletes an empty scaffold and its index without asking', async () => {
     writeConfig();
-    await initInteractive(['4', 'y', '', 'n', '6']);
+    await initInteractive(['4', 'y', '', 'n', '7']);
     expect(exists('specrun/INDEX.md')).toBe(true);
-    const { prompts, deps } = await initInteractive(['4', 'n', 'n', '6']);
+    const { prompts, deps } = await initInteractive(['4', 'n', 'n', '7']);
     expect(prompts.some((p) => p.startsWith('Delete them?'))).toBe(false);
     expect(exists('specrun/features')).toBe(false);
     expect(exists('specrun/INDEX.md')).toBe(false);
@@ -383,9 +388,9 @@ describe('specrun init docs switches', () => {
 
   it('asks before deleting a map with docs and keeps it on No', async () => {
     writeConfig();
-    await initInteractive(['4', 'y', '', 'n', '6']);
+    await initInteractive(['4', 'y', '', 'n', '7']);
     putFile('specrun/features/cart/checkout.md', '---\nid: cart/checkout\n---\n');
-    const { prompts, deps } = await initInteractive(['4', 'n', 'n', 'n', '6']);
+    const { prompts, deps } = await initInteractive(['4', 'n', 'n', 'n', '7']);
     expect(prompts).toContain('Delete them? [y/N] ');
     expect(deps.out.join('')).toContain('specrun/features: README + 1 feature doc');
     expect(exists('specrun/features/cart/checkout.md')).toBe(true);
@@ -394,9 +399,9 @@ describe('specrun init docs switches', () => {
 
   it('lists extra files before deleting a map and keeps everything on No', async () => {
     writeConfig();
-    await initInteractive(['4', 'y', '', 'n', '6']);
+    await initInteractive(['4', 'y', '', 'n', '7']);
     putFile('specrun/features/diagram.png', 'x');
-    const { prompts, deps } = await initInteractive(['4', 'n', 'n', 'n', '6']);
+    const { prompts, deps } = await initInteractive(['4', 'n', 'n', 'n', '7']);
     expect(prompts).toContain('Delete them? [y/N] ');
     expect(deps.out.join('')).toContain('\n  specrun/features/diagram.png\n');
     expect(exists('specrun/features/diagram.png')).toBe(true);
@@ -405,14 +410,14 @@ describe('specrun init docs switches', () => {
 
   it('writes a changed path to the config', async () => {
     writeConfig();
-    await initInteractive(['4', 'y', 'docs/features', 'n', '6']);
+    await initInteractive(['4', 'y', 'docs/features', 'n', '7']);
     expect(config()['featuresDir']).toBe('docs/features');
     expect(exists('docs/features/README.md')).toBe(true);
   });
 
   it('creates a glossary with its hint', async () => {
     writeConfig();
-    const { deps } = await initInteractive(['4', 'n', 'y', '', '6']);
+    const { deps } = await initInteractive(['4', 'n', 'y', '', '7']);
     expect(read('specrun/GLOSSARY.md')).toContain('## Flagged ambiguities');
     expect(deps.out.join('')).toContain('next: add terms with /specrun:glossary in Claude Code');
   });
@@ -440,7 +445,7 @@ describe('specrun init projects section', () => {
       ...['5', '1', '1'],
       ...['Bad_Name', 'engine', 'Combat rules engine (C#)'],
       ...['', '', '', '', '', '', 'n'],
-      ...['3', '6'],
+      ...['3', '7'],
     ]);
     const out = deps.out.join('');
     expect(prompts).toContain('Name [combat-engine]: ');
@@ -472,7 +477,7 @@ describe('specrun init projects section', () => {
     putFile('api/package.json', '{}');
     putFile('web/package.json', '{}');
     const { deps } = await initInteractive([
-      ...['5', '2', '1', 'web', 'api', '-', 'n', 'n', '4', '6'],
+      ...['5', '2', '1', 'web', 'api', '-', 'n', 'n', '4', '7'],
     ]);
     expect(deps.out.join('')).toContain('already used by another project');
     expect(config()['projects']).toEqual([
@@ -493,7 +498,7 @@ describe('specrun init projects section', () => {
     putFile('plans/ui/tasks.yaml', 'projects: [web]\ntasks: []\n');
     putFile('plans/broken/tasks.yaml', ': : :');
     const { deps } = await initInteractive([
-      ...['5', '1', 'e', '', 'site', '', 'n', 'n', '3', '6'],
+      ...['5', '1', 'e', '', 'site', '', 'n', 'n', '3', '7'],
     ]);
     expect(deps.out.join('')).toContain(
       'specs still naming web: ui — they fail to load until edited',
@@ -519,7 +524,7 @@ describe('specrun init projects section', () => {
         { name: 'both', command: 'npm run both', projects: ['web', 'api'] },
       ],
     });
-    const { prompts } = await initInteractive([...['5', '1', 'r', '', '3', '6']]);
+    const { prompts } = await initInteractive([...['5', '1', 'r', '', '3', '7']]);
     expect(prompts).toContain('Remove step "web-test" too? [Y/n] ');
     expect(config()['verify']).toEqual([
       { name: 'check', command: 'npm run check' },
@@ -534,8 +539,8 @@ describe('specrun init projects section', () => {
       ...['specs', 'n', 'y'],
       // Add: first candidate, default name, no summary, map on, default folder, one step, no more.
       ...['1', '1', '', '', '', '', '', '', '', '', 'n'],
-      // Back, verify editor Back, glossary off, limits, no check run.
-      ...['3', 'b', 'n', '', '', 'n'],
+      // Back, verify editor Back, glossary off, limits, after a run, no check run.
+      ...['3', 'b', 'n', '', '', '', '', '', 'n'],
     ]);
     expect(prompts).toContain('Is this a monorepo with several apps? [y/N] ');
     expect(prompts).toContain('Command [cd tools/bro && pnpm run check]: ');
@@ -547,7 +552,7 @@ describe('specrun init projects section', () => {
 
   it('returns to single-map mode when the last project is removed', async () => {
     writeConfig({ projects: [{ name: 'web', root: 'web' }] });
-    await initInteractive(['5', '1', 'r', '2', '6']);
+    await initInteractive(['5', '1', 'r', '2', '7']);
     expect(config()).not.toHaveProperty('projects');
   });
 
@@ -565,7 +570,7 @@ describe('specrun init projects section', () => {
       repoWithRootIndex();
       const before = read('specrun/INDEX.md');
       putFile('web/package.json', '{}');
-      await initInteractive(['5', '1', '1', '', '', 'n', 'n', '3', '6']);
+      await initInteractive(['5', '1', '1', '', '', 'n', 'n', '3', '7']);
       expect(config()).toHaveProperty('projects');
       expect(read('specrun/INDEX.md')).not.toBe(before);
       expect(indexPart()).toEqual([expect.objectContaining({ status: 'checked', problems: [] })]);
@@ -574,7 +579,7 @@ describe('specrun init projects section', () => {
     it('rewrites the index back when the last project is removed', async () => {
       repoWithRootIndex({ projects: [{ name: 'web', root: 'web' }] });
       writeIndexes(dir, loadConfig(dir));
-      await initInteractive(['5', '1', 'r', '2', '6']);
+      await initInteractive(['5', '1', 'r', '2', '7']);
       expect(config()).not.toHaveProperty('projects');
       expect(read('specrun/INDEX.md')).toContain('use-postgres');
     });
@@ -585,5 +590,80 @@ describe('specrun init projects section', () => {
       await initInteractive(['3', '40', '', '']);
       expect(read('specrun/INDEX.md')).toBe('stale on purpose\n');
     });
+  });
+});
+
+describe('specrun init after-a-run section', () => {
+  const base = {
+    specsDir: 'plans',
+    worktree: false,
+    setup: null,
+    verify: [{ name: 'check', command: 'npm run check' }],
+  };
+  const writeConfig = (extra: object = {}): void =>
+    writeFileSync(join(dir, 'specrun.config.json'), JSON.stringify({ ...base, ...extra }));
+
+  it('edits all four settings and shows them in the menu', async () => {
+    writeConfig();
+    const { prompts } = await initInteractive(['6', 'y', '22:00-07:30', 'y', '5', '7']);
+    expect(prompts[0]).toContain(
+      '  6) After a run   chime off, improve after run off, offer every 10 specs',
+    );
+    expect(prompts[0]).toContain('  7) Done — write and exit');
+    expect(prompts.at(-1)).toContain(
+      'After a run   chime on, improve after run on, offer every 5 specs',
+    );
+    expect(config()).toMatchObject({
+      chimeOnFinish: true,
+      chimeSilentBetween: { from: '22:00', to: '07:30' },
+      improveAfterRun: true,
+      improveEvery: 5,
+    });
+  });
+
+  it('skips the silent window with the sound off', async () => {
+    writeConfig();
+    const { prompts } = await initInteractive(['6', 'n', 'n', '', '7']);
+    expect(prompts.some((p) => p.startsWith('No sound between'))).toBe(false);
+  });
+
+  it('asks again for an invalid window and interval', async () => {
+    writeConfig();
+    const { prompts } = await initInteractive([
+      ...['6', 'y', 'late', '25:00-07:00', '22:00-07:00', 'n', '0', 'x', '-', '7'],
+    ]);
+    expect(prompts.filter((p) => p.startsWith('No sound between'))).toHaveLength(3);
+    expect(prompts.filter((p) => p.startsWith('Offer improve every'))).toHaveLength(3);
+    expect(config()).toMatchObject({ improveEvery: null });
+  });
+
+  it('writes null for - as window and as interval', async () => {
+    writeConfig();
+    await initInteractive(['6', 'y', '-', 'n', '-', '7']);
+    expect(config()).toMatchObject({
+      chimeOnFinish: true,
+      chimeSilentBetween: null,
+      improveEvery: null,
+    });
+  });
+
+  it('writes no key while every answer is the default', async () => {
+    writeConfig();
+    await initInteractive(['6', '', '', '', '7']);
+    const keys = ['chimeOnFinish', 'chimeSilentBetween', 'improveAfterRun', 'improveEvery'];
+    for (const key of keys) expect(config()).not.toHaveProperty(key);
+  });
+
+  it('keeps an existing key and updates it', async () => {
+    writeConfig({ improveEvery: 20, chimeOnFinish: true });
+    await initInteractive(['6', 'y', '', '', '10', '7']);
+    expect(config()).toMatchObject({ improveEvery: 10, chimeOnFinish: true });
+    expect(config()).not.toHaveProperty('chimeSilentBetween');
+  });
+
+  it('writes none of them with --yes', async () => {
+    await init('--yes');
+    expect(config()).not.toHaveProperty('improveEvery');
+    expect(config()).not.toHaveProperty('chimeOnFinish');
   });
 });
