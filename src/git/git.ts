@@ -89,6 +89,11 @@ export interface Git {
   cherryPick(sha: string): Promise<{ ok: true; sha: string } | { ok: false; error: string }>;
   /** Commits reachable from `to` but not from `from`. */
   countCommits(from: string, to: string): Promise<number>;
+  /**
+   * The oldest commit that added one of `paths` (also paths deleted since); null when none did,
+   * `paths` is empty or git fails.
+   */
+  oldestCommitAdding(paths: readonly string[]): Promise<string | null>;
   remoteExists(name: string): Promise<boolean>;
   /** `git push -u`, never forced: a remote branch that moved elsewhere makes it fail. */
   push(remote: string, branch: string): Promise<{ ok: true } | { ok: false; error: string }>;
@@ -373,6 +378,15 @@ export function createGit(cwd: string, run: ProcessRunner): Git {
 
     async countCommits(from, to) {
       return Number((await git(['rev-list', '--count', `${from}..${to}`])).trim());
+    },
+
+    async oldestCommitAdding(paths) {
+      if (paths.length === 0) return null;
+      const result = await run('git', ['log', '--diff-filter=A', '--format=%H', '--', ...paths], {
+        cwd,
+      });
+      if (result.code !== 0) return null;
+      return lines(result.stdout).at(-1) ?? null;
     },
 
     async remoteExists(name) {

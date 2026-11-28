@@ -7,6 +7,7 @@ import {
   makeTempRepo,
   writeDemoSpec,
 } from '../../../test/fixtures/specRepo.js';
+import { writeArchivedHistory } from '../../../test/fixtures/archive.js';
 import { createProgram } from '../program.js';
 
 let dir: string;
@@ -124,5 +125,58 @@ describe('specrun status', () => {
       next: 'wait-retry',
     });
     expect(parsed.tasks[1]).toMatchObject({ block: null, parkedRef: null, next: 'start' });
+  });
+
+  describe('improve countdown', () => {
+    const archive = (count: number): void => {
+      for (let i = 0; i < count; i++) {
+        writeArchivedHistory(
+          dir,
+          `00${i}-feature`,
+          [],
+          undefined,
+          undefined,
+          `2026-01-0${i + 1}T09:00:00.000Z`,
+        );
+      }
+    };
+    const setEvery = (improveEvery: number | null): void =>
+      writeFileSync(
+        join(dir, 'specrun.config.json'),
+        JSON.stringify({ verify: [{ name: 'ok', command: 'true' }], improveEvery }),
+      );
+
+    it('is shown below the tables', async () => {
+      writeDemoSpec(dir);
+      archive(7);
+      expect(await status()).toMatch(/demo\s+0\/2\n\nNext improve offer: after 3 more specs\n$/);
+    });
+
+    it('is shown below "No specs found"', async () => {
+      writeFileSync(
+        join(dir, 'specrun.config.json'),
+        JSON.stringify({ verify: [{ name: 'ok', command: 'true' }] }),
+      );
+      archive(2);
+      expect(await status()).toBe(
+        'No specs found under specrun/specs/\n\nNext improve offer: after 8 more specs\n',
+      );
+    });
+
+    it('says "1 more spec"', async () => {
+      writeDemoSpec(dir);
+      archive(9);
+      expect(await status()).toContain('after 1 more spec\n');
+    });
+
+    it('is hidden with --json, --project, improveEvery null and without merged specs', async () => {
+      writeDemoSpec(dir);
+      expect(await status()).not.toContain('Next improve offer');
+      archive(3);
+      expect(await status('--json')).not.toContain('Next improve offer');
+      expect(await status('--project', 'x').catch(() => '')).not.toContain('Next improve offer');
+      setEvery(null);
+      expect(await status()).not.toContain('Next improve offer');
+    });
   });
 });

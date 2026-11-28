@@ -16,6 +16,7 @@ import {
 import { isProcessAlive, lockFile, readLockPid } from '../../runner/lock.js';
 import { formatUsd } from '../../progress/renderProgress.js';
 import { SpecrunError } from '../../errors.js';
+import { mergedSpecs, specsUntilOffer } from '../../improve/mergedSpecs.js';
 import { SHARED_BRANCH } from '../../git/workspace.js';
 import { listSpecs, loadSpec } from '../../spec/loadSpec.js';
 import type { Config } from '../../config/configSchema.js';
@@ -120,12 +121,20 @@ export function register(program: Command, deps: CliDeps): void {
           .filter((spec) => only === null || only.includes(spec))
           .map((spec) => overview(repoRoot, config, spec));
         const shelved = shelvedOverviews(repoRoot, config, only);
+        // IMD-8: the countdown belongs to the whole repository, not to one project.
+        const offerLine = (): string => {
+          if (flags.project !== undefined || config.improveEvery === null) return '';
+          const count = mergedSpecs(readArchivedHistories(repoRoot, config)).length;
+          if (count === 0) return '';
+          const k = specsUntilOffer(count, config.improveEvery);
+          return `\nNext improve offer: after ${k} more ${k === 1 ? 'spec' : 'specs'}\n`;
+        };
         if (flags.json === true) {
           deps.stdout(`${JSON.stringify([...all, ...shelved], null, 2)}\n`);
           return;
         }
         if (all.length === 0 && shelved.length === 0) {
-          deps.stdout(`No specs found under ${config.specsDir}/\n`);
+          deps.stdout(`No specs found under ${config.specsDir}/\n${offerLine()}`);
           return;
         }
         const sections: string[] = [];
@@ -152,7 +161,7 @@ export function register(program: Command, deps: CliDeps): void {
           ]);
           sections.push(`Shelved, not merged (specrun unshelve <spec>):\n${table(rows)}`);
         }
-        deps.stdout(`${sections.join('\n\n')}\n`);
+        deps.stdout(`${sections.join('\n\n')}\n${offerLine()}`);
         return;
       }
 

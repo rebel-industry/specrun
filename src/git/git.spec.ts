@@ -342,4 +342,34 @@ describe('createGit', () => {
     expect(sh(dir, 'log', '-1', '--format=%B', sha)).toBe('chore: log\n\nX: y\n\n');
     expect(sh(dir, 'status', '--porcelain')).toBe('');
   });
+
+  describe('oldestCommitAdding', () => {
+    const addFile = (path: string): string => {
+      mkdirSync(join(dir, path, '..'), { recursive: true });
+      writeFileSync(join(dir, path), 'x\n');
+      sh(dir, 'add', '-A');
+      sh(dir, 'commit', '-q', '-m', `add ${path}`);
+      return sh(dir, 'rev-parse', 'HEAD').trim();
+    };
+
+    it('returns the oldest of several additions', async () => {
+      const first = addFile('specs/alpha/tasks.yaml');
+      addFile('specs/beta/tasks.yaml');
+      expect(
+        await git.oldestCommitAdding(['specs/beta/tasks.yaml', 'specs/alpha/tasks.yaml']),
+      ).toBe(first);
+    });
+
+    it('finds a path deleted since', async () => {
+      const added = addFile('specs/alpha/tasks.yaml');
+      sh(dir, 'rm', '-q', '-r', 'specs');
+      sh(dir, 'commit', '-q', '-m', 'archive');
+      expect(await git.oldestCommitAdding(['specs/alpha/tasks.yaml'])).toBe(added);
+    });
+
+    it('returns null for an unknown path or no paths', async () => {
+      expect(await git.oldestCommitAdding(['specs/unknown/tasks.yaml'])).toBeNull();
+      expect(await git.oldestCommitAdding([])).toBeNull();
+    });
+  });
 });

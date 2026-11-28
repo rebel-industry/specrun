@@ -21,6 +21,7 @@ export function writeArchivedHistory(
   deviations: z.input<typeof HistorySchema>['deviations'] = [],
   outcome?: z.input<typeof HistorySchema>['outcome'],
   projects?: string[],
+  archivedAt = '2026-01-01T09:00:00.000Z',
 ): void {
   const dir = join(root, 'specrun', 'specs', 'archive', spec);
   mkdirSync(dir, { recursive: true });
@@ -28,7 +29,7 @@ export function writeArchivedHistory(
     version: 1,
     spec,
     title: spec,
-    archivedAt: '2026-01-01T09:00:00.000Z',
+    archivedAt,
     commit: 'abcdef1234',
     ...(outcome === undefined ? {} : { outcome }),
     ...(projects === undefined ? {} : { projects }),
