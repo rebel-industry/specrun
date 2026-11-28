@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SIZE_NAMES } from '../config/configSchema.js';
 
 export const EVENT_VERSION = 1;
 
@@ -327,6 +328,62 @@ export const PlanSessionSchema = z.object({
   metrics: PlanMetricsSchema.nullable(),
 });
 
+export const IMPROVEMENT_STRENGTHS = ['strong', 'worth-exploring', 'speculative'] as const;
+
+/** IMD-15: one finding of an improve session; `spec` and `id` are added by `improvementEntries`. */
+export const ImprovementSchema = z.object({
+  title: z.string().min(1),
+  files: z.array(z.string().min(1)).min(1),
+  features: z.array(z.string().min(1)),
+  problem: z.string().min(1),
+  solution: z.string().min(1),
+  benefit: z.string().min(1),
+  /** ASCII sketches of the design before and after the change. */
+  sketch: z.object({ before: z.string(), after: z.string() }),
+  strength: z.enum(IMPROVEMENT_STRENGTHS),
+  size: z.enum(SIZE_NAMES),
+  /** `deviationId`s of the deviations that led to the finding. */
+  deviations: z.array(z.string().min(1)),
+});
+export type Improvement = z.infer<typeof ImprovementSchema>;
+
+export const IMPROVE_OUTCOMES = ['reported', 'failed', 'stopped'] as const;
+
+/** Totals over every segment of an improve session. */
+export const ImproveStatsSchema = z.object({
+  turns: Count,
+  peakContext: Count,
+  tokens: Count,
+  costUsd: z.number().min(0),
+  durationMs: z.number().min(0),
+});
+export type ImproveStats = z.infer<typeof ImproveStatsSchema>;
+
+/**
+ * IMD-18: one per spec of the run, without `task`. Only the owner's event (the run's last spec)
+ * carries `stats`, so the session's cost counts once.
+ */
+export const ImproveFinishedSchema = z.object({
+  ...EVENT_BASE,
+  t: z.literal('improve.finished'),
+  outcome: z.enum(IMPROVE_OUTCOMES),
+  error: z.string().optional(),
+  // null when the SDK failed before reporting a session id.
+  sessionId: z.string().nullable(),
+  model: z.string(),
+  account: AccountName,
+  /** This spec's findings, strongest first; a `reported` event replaces the earlier ones. */
+  improvements: z.array(ImprovementSchema),
+  stats: ImproveStatsSchema.nullable(),
+});
+
+/** Improvement ids (`improvementId`) the user went through. */
+export const ImprovementsReviewedSchema = z.object({
+  ...EVENT_BASE,
+  t: z.literal('improvements.reviewed'),
+  improvements: z.array(z.string().min(1)).min(1),
+});
+
 export const EventSchema = z.discriminatedUnion('t', [
   RunStartedSchema,
   RunFinishedSchema,
@@ -348,6 +405,8 @@ export const EventSchema = z.discriminatedUnion('t', [
   DeviationsReviewedSchema,
   AnalyticsSessionSchema,
   PlanSessionSchema,
+  ImproveFinishedSchema,
+  ImprovementsReviewedSchema,
 ]);
 export type SpecrunEvent = z.infer<typeof EventSchema>;
 export type EventType = SpecrunEvent['t'];

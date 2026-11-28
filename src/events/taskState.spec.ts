@@ -270,6 +270,35 @@ describe('deriveState', () => {
   });
 });
 
+describe('deriveState with improve events', () => {
+  it('leaves task state unchanged by improve.finished and improvements.reviewed', () => {
+    const work = [
+      started('A-1', null, 0),
+      finished('A-1', 's1', 0),
+      completed('A-1', 'did it'),
+      committed('A-1', 'c1'),
+    ];
+    const improve: NewEvent[] = [
+      {
+        t: 'improve.finished',
+        outcome: 'reported',
+        sessionId: 's-improve',
+        model: 'opus',
+        improvements: [],
+        stats: {
+          turns: 12,
+          peakContext: 50_000,
+          tokens: 90_000,
+          costUsd: 1.4,
+          durationMs: 300_000,
+        },
+      },
+      { t: 'improvements.reviewed', improvements: ['0123456789ab'] },
+    ];
+    expect(deriveState(spec, log(...work, ...improve))).toEqual(deriveState(spec, log(...work)));
+  });
+});
+
 describe('deriveState block, parked work and resume point', () => {
   it.each(['agent', 'verify', 'max-turns', 'protocol', 'error'] as const)(
     'records a block from %s',

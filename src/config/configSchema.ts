@@ -120,6 +120,10 @@ export const ConfigSchema = z
     chimeOnFinish: z.boolean().default(false),
     /** No chime when a run ends in this window; null: always. */
     chimeSilentBetween: SilentWindowSchema.nullable().default({ from: '00:00', to: '08:00' }),
+    /** IMD-7: offer an improve session every this many committed tasks; null: never offer. */
+    improveEvery: z.number().int().positive().nullable().default(10),
+    /** IMD-7: start an improve session after every run, as `run --improve` does. */
+    improveAfterRun: z.boolean().default(false),
     /** MRD-1: `[]` is single-map mode (one feature map for the repo), otherwise project mode. */
     projects: z.array(ProjectSchema).default([]),
   })
