@@ -35,7 +35,7 @@ src/
   review/     `specrun review`: gathered context + instructions for the Claude Code session
   ui/         Ink dashboard
   accounts/   Claude accounts: global config, tokens, child env
-plugin/       Claude Code plugin: skills refine, write-spec, plan, feature-map, glossary, adr, feedback (loaded as specrun:*)
+plugin/       Claude Code plugin: skills refine, write-spec, plan, feature-map, glossary, adr, feedback, codebase-design, improve-codebase-architecture (loaded as specrun:*)
 spikes/       throwaway experiments — don't import from src/
 ```
 
