@@ -53,7 +53,7 @@ export function unshelveLines(name: string, result: UnshelveResult): string[] {
     `Revived ${name} on ${result.into} (commit ${result.revived.slice(0, 7)})`,
   ];
   if (result.carriedReviewed > 0) {
-    lines.push(`  ${result.carriedReviewed} reviewed deviation(s) recorded in the branch log`);
+    lines.push(`  ${result.carriedReviewed} reviewed finding(s) recorded in the branch log`);
   }
   const { closed } = result;
   if (closed === null) {

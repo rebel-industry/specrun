@@ -7,8 +7,10 @@ import { SpecrunError } from '../errors.js';
 import { EVENTS_FILE, parseEvents } from '../events/eventStore.js';
 import type { Git } from '../git/git.js';
 import { verifySummary } from '../stats/aggregate.js';
+import { ImprovementEntrySchema } from '../improve/improvements.js';
 import {
   DeviationEntrySchema,
+  ImproveSummarySchema,
   PlanningSummarySchema,
   TaskSampleSchema,
   VerifySummarySchema,
@@ -60,6 +62,9 @@ export const HistorySchema = z.object({
   projects: z.array(z.string()).default([]),
   samples: z.array(TaskSampleSchema),
   deviations: z.array(DeviationEntrySchema),
+  // Defaulted: additive (IMD-19); older history.json files have no improve sessions.
+  improvements: z.array(ImprovementEntrySchema).default([]),
+  improve: ImproveSummarySchema.nullable().default(null),
 });
 export type History = z.infer<typeof HistorySchema>;
 export type ShelvedHistory = History & { outcome: Extract<Outcome, { kind: 'shelved' }> };

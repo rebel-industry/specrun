@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeAdrOfSpecs } from '../../test/fixtures/adr.js';
 import { eventLine, makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
+import { improveFinishedFields, improvementFinding } from '../../test/fixtures/improve.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema } from '../config/configSchema.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
@@ -248,6 +249,38 @@ describe('unshelveSpec', () => {
     expect(result.closed?.deletedBranch).toBe('specrun/demo');
     expect(readArchivedHistory(repo, config, 'demo')?.deviations).toMatchObject([
       { what: 'added a flag', reviewed: true },
+    ]);
+  });
+
+  it('carries reviewed improvements back, also without reviewed deviations', async () => {
+    await shelved(
+      doneTask('D-1', 5, 0.1, completed) +
+        doneTask('D-2', 5, 0.1) +
+        eventLine(
+          improveFinishedFields('reported', [
+            improvementFinding('Extract a pricing policy'),
+            improvementFinding('Split the cart module', { files: ['src/cart/cart.ts'] }),
+          ]),
+        ),
+    );
+    const file = join(repo, 'specrun', 'specs', 'archive', 'demo', HISTORY_FILE);
+    const history = JSON.parse(readFileSync(file, 'utf8')) as History;
+    expect(history.improvements.map((i) => i.reviewed)).toEqual([false, false]);
+    history.improvements = history.improvements.map((i, n) => ({ ...i, reviewed: n === 0 }));
+    writeFileSync(file, JSON.stringify(history));
+    git(repo, 'commit', '-q', '-am', 'review');
+
+    const { result } = await unshelve();
+    expect(result.carriedReviewed).toBe(1);
+    expect(git(repo, 'log', '--format=%s').split('\n')).toContain(
+      'chore(specrun): demo reviewed improvements',
+    );
+    expect(readArchivedHistory(repo, config, 'demo')?.improvements).toMatchObject([
+      { title: 'Extract a pricing policy', reviewed: true },
+      { title: 'Split the cart module', reviewed: false },
+    ]);
+    expect(readArchivedHistory(repo, config, 'demo')?.deviations).toMatchObject([
+      { what: 'added a flag', reviewed: false },
     ]);
   });
 

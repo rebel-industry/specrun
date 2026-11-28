@@ -64,7 +64,7 @@ export interface UnshelveResult {
   into: string;
   /** The commit that brought the spec folder back. */
   revived: string;
-  /** Reviewed deviations of history.json, recorded in the branch's log again. */
+  /** Reviewed deviations and improvements of history.json, recorded in the branch's log again. */
   carriedReviewed: number;
   /** Null with `--no-merge`. */
   closed:
@@ -283,20 +283,38 @@ export async function unshelveSpec(
 
   // Before anything changes the checkout: a failure here leaves only the extra branch commit.
   const reviewed = history.deviations.filter((d) => d.reviewed);
-  if (reviewed.length > 0) {
+  const reviewedImprovements = history.improvements.filter((i) => i.reviewed);
+  if (reviewed.length > 0 || reviewedImprovements.length > 0) {
     const logPath = `${relDir}/${EVENTS_FILE}`;
     const log = (await git.showFile(branch, logPath)) ?? '';
-    const event = completeEvent(
-      {
-        t: 'deviations.reviewed',
-        deviations: reviewed.map((d) => ({ task: d.task, id: deviationId(d) })),
-      },
-      `unshelve-${randomUUID()}`,
-      deps.now(),
-    );
+    const runId = `unshelve-${randomUUID()}`;
+    const events = [
+      ...(reviewed.length === 0
+        ? []
+        : [
+            completeEvent(
+              {
+                t: 'deviations.reviewed',
+                deviations: reviewed.map((d) => ({ task: d.task, id: deviationId(d) })),
+              },
+              runId,
+              deps.now(),
+            ),
+          ]),
+      ...(reviewedImprovements.length === 0
+        ? []
+        : [
+            completeEvent(
+              { t: 'improvements.reviewed', improvements: reviewedImprovements.map((i) => i.id) },
+              runId,
+              deps.now(),
+            ),
+          ]),
+    ];
     const separator = log === '' || log.endsWith('\n') ? '' : '\n';
-    await git.commitFileOnBranch(branch, logPath, `${log}${separator}${JSON.stringify(event)}\n`, {
-      subject: `chore(specrun): ${name} reviewed deviations`,
+    const appended = events.map((e) => `${JSON.stringify(e)}\n`).join('');
+    await git.commitFileOnBranch(branch, logPath, `${log}${separator}${appended}`, {
+      subject: `chore(specrun): ${name} ${reviewedSubject(reviewed.length, reviewedImprovements.length)}`,
       body: '',
       trailers: config.commitTrailers,
     });
@@ -321,7 +339,7 @@ export async function unshelveSpec(
     sync,
     into,
     revived,
-    carriedReviewed: reviewed.length,
+    carriedReviewed: reviewed.length + reviewedImprovements.length,
   };
   if (!options.merge) return { ...result, closed: null };
 
@@ -342,4 +360,11 @@ export async function unshelveSpec(
     deletedBranch = branch;
   }
   return { ...result, closed: { ...merged, archive, deletedBranch, proposedAdrs } };
+}
+
+/** Names what the review-marks commit carries back. */
+function reviewedSubject(deviations: number, improvements: number): string {
+  if (improvements === 0) return 'reviewed deviations';
+  if (deviations === 0) return 'reviewed improvements';
+  return 'reviewed deviations and improvements';
 }
