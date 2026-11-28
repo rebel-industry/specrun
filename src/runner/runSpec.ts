@@ -179,7 +179,8 @@ function nextVerifyRound(events: readonly SpecrunEvent[], task: string): number 
   return highest + 1;
 }
 
-function toolDetail(input: unknown): string {
+/** The file, path, command or pattern of a tool call, for the live activity line. */
+export function toolDetail(input: unknown): string {
   const parsed = ToolInputSchema.safeParse(input);
   if (!parsed.success) return '';
   const { file_path, path, command, pattern, description } = parsed.data;

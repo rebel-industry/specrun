@@ -117,6 +117,26 @@ export function buildImprovePrompt(context: ImproveContext, parts: ImprovePrompt
   return [...sections, contextSection(context)].join(PART_SEPARATOR) + '\n';
 }
 
+const END_WITH_REPORT =
+  'End the session by calling report_improvements with every improvement you found.';
+
+/** IMD-17: the session continues after a plan usage limit reset. */
+export function improveLimitResumePrompt(): string {
+  return [
+    'The session was paused because the plan usage limit was reached; the limit has reset.',
+    'Continue exploring where you stopped. ' + END_WITH_REPORT,
+  ].join('\n');
+}
+
+/** IMD-17: the session continues after a transient error. */
+export function improveErrorRetryPrompt(error: string): string {
+  const shown = error.length > 200 ? `${error.slice(0, 200)}…` : error;
+  return [
+    `The session failed with a transient error: "${shown}"`,
+    'Continue exploring where you stopped. ' + END_WITH_REPORT,
+  ].join('\n');
+}
+
 /** IMD-13: sent once, in the same session, when it ended without `report_improvements`. */
 export function improveReminderPrompt(): string {
   return [

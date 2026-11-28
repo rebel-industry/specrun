@@ -40,7 +40,15 @@ export type RunPhase =
   | { kind: 'verify'; task: string; round: number; steps: string[] }
   /** A verify step finished; `next` runs now (null: verify is over). */
   | { kind: 'verify-step'; task: string; finished: VerifyStepResult; next: string | null }
-  | { kind: 'commit'; task: string };
+  | { kind: 'commit'; task: string }
+  /** IMD-13: the improve session on the finished specs; `deviations` it knows of, in total. */
+  | { kind: 'improve'; specs: string[]; deviations: number };
+
+/**
+ * The `task` of the improve session's activity and turn updates. Task ids can't contain spaces or
+ * parentheses, so it never clashes with one.
+ */
+export const IMPROVE_ACTIVITY = '(improve)';
 
 export interface RunPlan {
   /** The worktree's copy of the spec. */

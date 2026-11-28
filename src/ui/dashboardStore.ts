@@ -84,6 +84,8 @@ function phaseLabel(phase: RunPhase): string {
       return phase.next === null ? `${phase.task} verify` : `${phase.task} verify: ${phase.next}`;
     case 'commit':
       return `${phase.task} commit`;
+    case 'improve':
+      return 'improve';
   }
 }
 
