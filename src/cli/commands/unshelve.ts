@@ -10,6 +10,7 @@ import { runCommand, runInteractive } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
 import type { CliDeps } from '../cliDeps.js';
 import { conflictResolvers } from '../conflictSession.js';
+import { offerImprove } from '../offerImprove.js';
 import { archiveLines } from './archive.js';
 import {
   merged,
@@ -103,5 +104,10 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
         },
       );
       deps.stdout(`${unshelveLines(name, result).join('\n')}\n`);
+      if (result.closed === null) return;
+      await offerImprove({ repoRoot, config, archived: [name] }, deps, {
+        ...(overrides.run === undefined ? {} : { run: overrides.run }),
+        ...(overrides.launch === undefined ? {} : { launch: overrides.launch }),
+      });
     });
 }

@@ -15,6 +15,7 @@ import { isProcessAlive } from '../../runner/lock.js';
 import type { CliDeps } from '../cliDeps.js';
 import { conflictResolvers } from '../conflictSession.js';
 import { stepDuration } from '../eventLines.js';
+import { offerImprove } from '../offerImprove.js';
 import { archiveLines } from './archive.js';
 
 /** Seams for tests: git and the verify commands, the lock owner check and the Claude Code process. */
@@ -89,13 +90,14 @@ export async function runClose(
   };
   const into = target.into === undefined ? {} : { into: target.into };
 
-  const report = async (): Promise<{ into: string; lines: string[] }> => {
+  const report = async (): Promise<{ into: string; lines: string[]; archived: string[] }> => {
     if (target.spec === null) {
       const result = await closeAll({ force: target.force, ...into }, closeDeps);
       const worktree =
         result.removedWorktree === null ? '' : `worktree ${result.removedWorktree} and `;
       return {
         into: result.into,
+        archived: result.archived.map(({ spec }) => spec),
         lines: [
           ...warningLines(result.proposedAdrs),
           `Closed ${result.archived.length} spec(s): ${merged(result)}`,
@@ -107,6 +109,7 @@ export async function runClose(
     const result = await closeSpec({ spec: target.spec, force: target.force, ...into }, closeDeps);
     return {
       into: result.into,
+      archived: [target.spec],
       lines: [
         ...warningLines(result.proposedAdrs),
         `Closed ${target.spec}: ${merged(result)}`,
@@ -118,6 +121,10 @@ export async function runClose(
   const closed = await report();
   closed.lines.push(`Nothing was pushed — git push when ${closed.into} is ready.`);
   deps.stdout(`${closed.lines.join('\n')}\n`);
+  await offerImprove({ repoRoot, config, archived: closed.archived }, deps, {
+    ...(overrides.run === undefined ? {} : { run: overrides.run }),
+    ...(overrides.launch === undefined ? {} : { launch: overrides.launch }),
+  });
 }
 
 export function register(program: Command, deps: CliDeps, overrides: CloseOverrides = {}): void {

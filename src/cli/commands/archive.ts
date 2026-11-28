@@ -4,6 +4,8 @@ import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { runCommand } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
 import type { CliDeps } from '../cliDeps.js';
+import { offerImprove } from '../offerImprove.js';
+import type { ImproveOverrides } from './improve.js';
 
 /** The report of an archive, shared with `specrun close`. */
 export function archiveLines(name: string, result: ArchiveResult): string[] {
@@ -23,7 +25,11 @@ export function archiveLines(name: string, result: ArchiveResult): string[] {
   return lines;
 }
 
-export function register(program: Command, deps: CliDeps): void {
+export function register(
+  program: Command,
+  deps: CliDeps,
+  overrides: Pick<ImproveOverrides, 'launch'> = {},
+): void {
   program
     .command('archive')
     .description('Replace a finished spec by its README and run history under <specsDir>/archive')
@@ -37,5 +43,10 @@ export function register(program: Command, deps: CliDeps): void {
         { repoRoot, config, run: runCommand, now: deps.now, isAlive: isProcessAlive },
       );
       deps.stdout(`${archiveLines(name, result).join('\n')}\n`);
+      await offerImprove(
+        { repoRoot, config, archived: [name] },
+        deps,
+        overrides.launch === undefined ? {} : { launch: overrides.launch },
+      );
     });
 }

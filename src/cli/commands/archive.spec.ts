@@ -1,10 +1,14 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createScriptedPrompter } from '../../../test/fakes/fakePrompter.js';
+import { writeArchivedHistory } from '../../../test/fixtures/archive.js';
 import { captureDeps, makeTempRepo, writeDemoSpec } from '../../../test/fixtures/specRepo.js';
 import { doneTask } from '../../../test/fixtures/taskEvents.js';
 import { createProgram } from '../program.js';
+import { register } from './archive.js';
 
 let dir: string;
 beforeEach(() => {
@@ -51,5 +55,30 @@ describe('specrun archive', () => {
   it('fails on an unknown spec', async () => {
     writeDemoSpec(dir);
     await expect(archive('nope')).rejects.toMatchObject({ code: 'spec-missing' });
+  });
+
+  it('asks for an improve session when the tenth spec is archived', async () => {
+    for (let i = 0; i < 9; i++) {
+      writeArchivedHistory(dir, `${100 + i}-invoice-export`);
+    }
+    const specDir = writeDemoSpec(dir);
+    writeFileSync(
+      join(specDir, 'events.jsonl'),
+      doneTask('D-1', 10, 0.3) + doneTask('D-2', 5, 0.1),
+    );
+    writeFileSync(join(dir, '.gitignore'), '.test-home\n');
+    execFileSync('git', ['add', '-A'], { cwd: dir });
+    execFileSync('git', ['commit', '-q', '-m', 'spec'], { cwd: dir });
+
+    const scripted = createScriptedPrompter(['n']);
+    const deps = { ...captureDeps(dir), interactive: true, prompter: () => scripted.prompter };
+    const program = new Command('specrun');
+    register(program, deps);
+    await program.parseAsync(['node', 'specrun', 'archive', 'demo']);
+
+    const out = deps.out.join('');
+    expect(out.indexOf('Archived demo')).toBeLessThan(out.indexOf('10 specs merged.'));
+    expect(scripted.prompts).toEqual(['Run specrun improve focused on the last 10? [Y/n] ']);
+    expect(out).toContain('Later: specrun improve');
   });
 });
