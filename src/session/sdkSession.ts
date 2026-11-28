@@ -18,11 +18,20 @@ import type {
   SessionObserver,
   TurnUsage,
 } from './agentSession.js';
-import { SPECRUN_SERVER, createSpecrunTools, type ToolCall } from './specrunTools.js';
+import { createImproveTools } from './improveTools.js';
+import {
+  SPECRUN_SERVER,
+  createSpecrunTools,
+  type ToolCall,
+  type ToolsFactory,
+} from './specrunTools.js';
 import { createTranscriptWriter, type TranscriptWriter } from './transcript.js';
 
 /** Built-in tools of a task session (SRD-23); the specrun tools are added to `allowedTools`. */
 export const SESSION_TOOLS = ['Read', 'Edit', 'Write', 'Bash'] as const;
+
+/** Built-in tools of an improve session (IMD-13): it explores, it doesn't edit. */
+export const IMPROVE_SESSION_TOOLS = ['Read', 'Bash'] as const;
 
 // Wording of Claude Code's limit errors ("Claude AI usage limit reached|<epoch>",
 // "You've hit your limit · resets …"); only used when no rate_limit_event said `rejected`.
@@ -31,7 +40,9 @@ const LIMIT_EPOCH = /\|(\d{10})\b/;
 
 export type SdkSessionDeps = {
   query?: typeof sdkQuery;
-  createTools?: typeof createSpecrunTools;
+  /** Built-in tools of the session; the MCP tools of `createTools` are added to `allowedTools`. */
+  tools?: readonly string[];
+  createTools?: ToolsFactory;
   clock?: Clock;
 };
 
@@ -118,7 +129,7 @@ function classify(
 ): { outcome: SegmentOutcome; error: string | null } {
   // The agent's own verdict counts even if the stream ended badly afterwards: its work is done.
   if (toolCall)
-    return { outcome: toolCall.tool === 'complete_task' ? 'completed' : 'blocked', error: null };
+    return { outcome: toolCall.tool === 'block_task' ? 'blocked' : 'completed', error: null };
   if (aborted) return { outcome: 'interrupted', error: null };
   const { result, thrown } = state;
   const text = thrown
@@ -142,6 +153,7 @@ function classify(
 export function createSdkSession(deps: SdkSessionDeps = {}): AgentSession {
   const query = deps.query ?? sdkQuery;
   const createTools = deps.createTools ?? createSpecrunTools;
+  const builtInTools = deps.tools ?? SESSION_TOOLS;
   const clock = deps.clock ?? systemClock;
 
   async function run(input: SegmentInput, observer: SessionObserver): Promise<SegmentResult> {
@@ -160,8 +172,8 @@ export function createSdkSession(deps: SdkSessionDeps = {}): AgentSession {
       cwd: input.cwd,
       model: input.model,
       maxTurns: input.maxTurns,
-      tools: [...SESSION_TOOLS],
-      allowedTools: [...SESSION_TOOLS, ...tools.allowedTools],
+      tools: [...builtInTools],
+      allowedTools: [...builtInTools, ...tools.allowedTools],
       permissionMode: 'dontAsk',
       settingSources: ['project'],
       mcpServers: { [SPECRUN_SERVER]: tools.server },
@@ -294,4 +306,15 @@ export function createSdkSession(deps: SdkSessionDeps = {}): AgentSession {
   }
 
   return { run };
+}
+
+/** The improve session (IMD-13): `Read`, `Bash` and `report_improvements` only. */
+export function createImproveSdkSession(
+  deps: Omit<SdkSessionDeps, 'tools' | 'createTools'> = {},
+): AgentSession {
+  return createSdkSession({
+    ...deps,
+    tools: IMPROVE_SESSION_TOOLS,
+    createTools: createImproveTools,
+  });
 }

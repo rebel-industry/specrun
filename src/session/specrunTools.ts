@@ -4,7 +4,11 @@ import {
   type McpSdkServerConfigWithInstance,
 } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
-import { CompleteTaskPayloadSchema, type CompleteTaskPayload } from '../events/eventSchema.js';
+import {
+  CompleteTaskPayloadSchema,
+  type CompleteTaskPayload,
+  type Improvement,
+} from '../events/eventSchema.js';
 
 export const SPECRUN_SERVER = 'specrun';
 export const COMPLETE_TASK_TOOL = 'mcp__specrun__complete_task';
@@ -18,9 +22,13 @@ export const BlockTaskInputSchema = z.object({
 });
 export type BlockTaskInput = z.infer<typeof BlockTaskInputSchema>;
 
+/** IMD-15: an improvement as the improve session reports it, with the spec it belongs to. */
+export type ReportedImprovement = Improvement & { spec: string };
+
 export type ToolCall =
   | { tool: 'complete_task'; payload: CompleteTaskPayload }
-  | { tool: 'block_task'; reason: string; kind: BlockTaskInput['kind'] };
+  | { tool: 'block_task'; reason: string; kind: BlockTaskInput['kind'] }
+  | { tool: 'report_improvements'; improvements: ReportedImprovement[] };
 
 export const RECORDED_REPLY = 'Recorded — end your turn now.';
 
@@ -56,15 +64,15 @@ const CompleteTaskInputSchema = CompleteTaskPayloadSchema.superRefine((payload, 
   }
 });
 
-type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
+export type ToolResult = { content: { type: 'text'; text: string }[]; isError?: boolean };
 
-function reply(text: string, isError = false): ToolResult {
+export function reply(text: string, isError = false): ToolResult {
   return isError
     ? { content: [{ type: 'text', text }], isError }
     : { content: [{ type: 'text', text }] };
 }
 
-function invalid(error: z.ZodError): ToolResult {
+export function invalid(error: z.ZodError): ToolResult {
   const issues = error.issues.map(
     (issue) => `${issue.path.join('.') || '(input)'}: ${issue.message}`,
   );
@@ -73,7 +81,7 @@ function invalid(error: z.ZodError): ToolResult {
 
 /** What the specrun server registers; exposed because the SDK server hides its tool list. */
 export interface SpecrunToolDefinition {
-  name: 'complete_task' | 'block_task';
+  name: 'complete_task' | 'block_task' | 'report_improvements';
   description: string;
   /** Takes untrusted input: validates it before `onCall` sees it. */
   handler: (args: unknown) => Promise<ToolResult>;
@@ -84,6 +92,9 @@ export interface SpecrunTools {
   allowedTools: string[];
   tools: SpecrunToolDefinition[];
 }
+
+/** Builds the tools of one session; `onCall` receives every valid call. */
+export type ToolsFactory = (onCall: (call: ToolCall) => void) => SpecrunTools;
 
 /** The `specrun` MCP server; `onCall` receives every valid call, invalid input is rejected. */
 export function createSpecrunTools(onCall: (call: ToolCall) => void): SpecrunTools {

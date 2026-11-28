@@ -4,6 +4,7 @@ import {
   createSpecrunTools,
   type SpecrunToolDefinition,
   type SpecrunTools,
+  type ToolsFactory,
 } from '../../src/session/specrunTools.js';
 
 /** A scripted SDK message, or a control step that changes how the fake stream behaves. */
@@ -21,6 +22,8 @@ export type FakeQueryOptions = {
   usage?: unknown;
   /** `hang` keeps `initializationResult()` pending (an SDK that never finishes its handshake). */
   init?: 'ok' | 'hang';
+  /** The tools `createTools` builds (default: the task tools), e.g. `createImproveTools`. */
+  tools?: ToolsFactory;
 };
 
 export type FakeQueryCall = {
@@ -32,7 +35,7 @@ export type FakeQuery = {
   /** Drop-in for the SDK's `query`; each call plays the next script. */
   query: typeof query;
   /** Drop-in for `createSpecrunTools`: lets the fake run specrun tool calls like the SDK does. */
-  createTools: typeof createSpecrunTools;
+  createTools: ToolsFactory;
   calls: FakeQueryCall[];
   /** Number of `close()` / `interrupt()` / usage probe calls over all queries. */
   closed: number;
@@ -69,7 +72,7 @@ export function createFakeQuery(scripts: FakeStep[][], opts: FakeQueryOptions = 
     interrupted: 0,
     usageCalls: 0,
     createTools: (onCall): SpecrunTools => {
-      const created = createSpecrunTools(onCall);
+      const created = (opts.tools ?? createSpecrunTools)(onCall);
       tools = created.tools;
       return created;
     },
