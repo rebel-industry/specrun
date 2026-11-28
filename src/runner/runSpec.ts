@@ -2,7 +2,6 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
 import { z } from 'zod';
-import type { PreparedAccount } from '../accounts/prepare.js';
 import { describeDiff, type ConfigDiff } from '../config/configDiff.js';
 import type { Config } from '../config/configSchema.js';
 import { CONFIG_FILE } from '../config/loadConfig.js';
@@ -30,16 +29,7 @@ import { createGit } from '../git/git.js';
 import { SHARED_BRANCH, SHARED_ID } from '../git/workspace.js';
 import { ensureCheckout, ensureWorktree, type WorktreeStep } from '../git/worktree.js';
 import { isTransientError, TRANSIENT_WAITS_MS } from '../session/transientError.js';
-import { waitUntil, type Clock } from '../limits/clock.js';
-import {
-  chooseAccount,
-  limitHitTarget,
-  needsProbe,
-  switchReason,
-  waitTarget,
-  type AccountChoice,
-  type AccountUsage,
-} from '../limits/policy.js';
+import type { Clock } from '../limits/clock.js';
 import type { UsageSnapshot } from '../limits/usage.js';
 import { NO_USAGE_STORE, type UsageStore } from '../limits/usageStore.js';
 import type { ProcessRunner } from '../process/run.js';
@@ -74,7 +64,8 @@ import {
 } from './configChange.js';
 import { worktreeBuildValidator, type WorktreeConfigValidator } from './selfHosted.js';
 import { acquireLock, isProcessAlive, lockFile, type Lock } from './lock.js';
-import type { RunPhase, RunReporter, WaitingUpdate } from './reporter.js';
+import { createAccountPool, type RunAccount } from './accountPool.js';
+import type { RunPhase, RunReporter } from './reporter.js';
 import { NO_STOP, type StopRequest } from './stopRequest.js';
 
 export interface RunSpecOptions {
@@ -92,8 +83,7 @@ export interface RunSpecOptions {
   burn?: boolean;
 }
 
-/** An account the run may use, with its own usage probe. */
-export type RunAccount = PreparedAccount & { probe: () => Promise<UsageSnapshot | null> };
+export type { RunAccount } from './accountPool.js';
 
 export interface RunSpecDeps {
   /** Main checkout; the spec runs in its worktree. */
@@ -224,18 +214,6 @@ function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
 }
 
-function snapshotEvent(snapshot: UsageSnapshot, account: string): NewEvent {
-  return {
-    t: 'usage.snapshot',
-    account,
-    sessionLeft: snapshot.session?.leftPercent ?? null,
-    sessionResetsAt: snapshot.session?.resetsAt?.toISOString() ?? null,
-    weeklyLeft: snapshot.weekly?.leftPercent ?? null,
-    weeklyResetsAt: snapshot.weekly?.resetsAt?.toISOString() ?? null,
-    source: snapshot.source,
-  };
-}
-
 /** Totals a crashed session reached, summed from its recorded segments (the SDK's are cumulative). */
 function cumulativeOf(state: SpecState, task: string, sessionId: string): CumulativeTotals | null {
   const segments = state.sessions.filter((s) => s.task === task && s.sessionId === sessionId);
@@ -350,33 +328,24 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
     const validateWorktreeConfig = deps.validateWorktreeConfig ?? worktreeBuildValidator(deps.run);
     const protocol = loadProtocol();
     const accounts = deps.accounts;
-    const burn = options.burn ?? false;
     const single = accounts.length === 1;
-    const usageStore = deps.usageStore ?? NO_USAGE_STORE;
-    const snapshots = new Map<string, UsageSnapshot>();
-    const blockedUntil = new Map<string, Date>();
-    // Starts from what other commands learnt: a weekly-low account isn't probed again before
-    // its reset, an account blocked by another run is waited for instead of hit again.
-    // Logged when first used, so the log and the dashboard show what the decision was based on.
-    const unlogged = new Set<string>();
-    for (const [name, stored] of usageStore.read()) {
-      if (stored.snapshot !== null) {
-        snapshots.set(name, stored.snapshot);
-        unlogged.add(name);
-      }
-      if (stored.blockedUntil !== null) blockedUntil.set(name, stored.blockedUntil);
-    }
-    // Warn once per failure streak: a dead probe would otherwise warn before every segment.
-    const probeFailing = new Set<string>();
-    // The run starts on the priority account: leaving it at once is a switch too (MAD-12).
-    let lastAccount: string = accounts[0].name;
-    reporter.plan({ spec, events: store.read().events });
-
     const append = (event: NewEvent): SpecrunEvent => {
       const saved = store.append(event);
       reporter.event(saved);
       return saved;
     };
+    const pool = createAccountPool({
+      accounts,
+      burn: options.burn ?? false,
+      clock,
+      usageStore: deps.usageStore ?? NO_USAGE_STORE,
+      reporter,
+      stop,
+      signal,
+      append,
+    });
+    reporter.plan({ spec, events: store.read().events });
+
     const currentState = (): SpecState => deriveState(spec, store.read().events);
     const writeProgress = (state: SpecState): void =>
       writeFileSync(progressFile, renderProgress(spec, state));
@@ -390,103 +359,6 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         trailers: config.commitTrailers,
       };
       return git.commitPaths(message, logPaths);
-    };
-
-    const wait = async (
-      task: string,
-      account: string,
-      reason: WaitingUpdate['reason'],
-      until: Date,
-    ): Promise<'waited' | 'stopped'> => {
-      // Nothing runs while waiting, so a stop request ends the wait instead of outlasting it.
-      if (stop.requested) return 'stopped';
-      append({ t: 'limit.wait', task, account, reason, until: until.toISOString() });
-      reporter.waiting({ until, reason, account });
-      const waitAbort = new AbortController();
-      const forward = (): void => waitAbort.abort();
-      signal.addEventListener('abort', forward, { once: true });
-      const unsubscribe = stop.onRequest(forward);
-      // Either may have happened before the listeners were added (e.g. during `reporter.waiting`).
-      if (signal.aborted || stop.requested) forward();
-      try {
-        await waitUntil(until, {
-          clock,
-          signal: waitAbort.signal,
-          onTick: () => reporter.waiting({ until, reason, account }),
-        });
-        return 'waited';
-      } catch (error) {
-        if (signal.aborted || !stop.requested) throw error;
-        return 'stopped';
-      } finally {
-        signal.removeEventListener('abort', forward);
-        unsubscribe();
-      }
-    };
-
-    const usageOf = (account: RunAccount): AccountUsage => ({
-      name: account.name,
-      limits: account.limits,
-      snapshot: snapshots.get(account.name) ?? null,
-      blockedUntil: blockedUntil.get(account.name) ?? null,
-    });
-    const accountNamed = (name: string): RunAccount => {
-      const found = accounts.find((account) => account.name === name);
-      if (found === undefined) throw new Error(`unknown account ${name}`);
-      return found;
-    };
-    const choose = (current: string | null): AccountChoice =>
-      chooseAccount(accounts.map(usageOf), { burn, current }, clock.now());
-
-    const refreshUsage = async (account: RunAccount): Promise<void> => {
-      const known = snapshots.get(account.name) ?? null;
-      if (known !== null && !needsProbe(known, account.limits, clock.now())) {
-        if (unlogged.delete(account.name)) append(snapshotEvent(known, account.name));
-        return;
-      }
-      unlogged.delete(account.name);
-      reporter.phase({ kind: 'usage' });
-      const probed = await account.probe();
-      if (probed !== null) {
-        snapshots.set(account.name, probed);
-        usageStore.recordSnapshot(account.name, probed);
-        probeFailing.delete(account.name);
-        append(snapshotEvent(probed, account.name));
-      } else if (!probeFailing.has(account.name)) {
-        probeFailing.add(account.name);
-        const which = single ? '' : ` for ${account.name}`;
-        reporter.log('warn', `usage probe failed${which} — running without limit data`);
-      }
-    };
-
-    /** The waited-for account starts over: fresh usage, no block. */
-    const waitFor = async (
-      task: string,
-      choice: Extract<AccountChoice, { action: 'wait' }>,
-    ): Promise<'waited' | 'stopped'> => {
-      const waited = await wait(task, choice.account, choice.reason, choice.until);
-      if (waited === 'waited') {
-        snapshots.delete(choice.account);
-        blockedUntil.delete(choice.account);
-      }
-      return waited;
-    };
-
-    /**
-     * SRD-10 / MAD-9: before each segment. Picks the account (`current` stays while it can go),
-     * waits when none can go; 'stop' when every account is weekly-low.
-     */
-    const pauseCheck = async (
-      task: string,
-      current: string | null,
-    ): Promise<RunAccount | 'stop' | 'stopped'> => {
-      for (;;) {
-        for (const account of accounts) await refreshUsage(account);
-        const choice = choose(current);
-        if (choice.action === 'go') return accountNamed(choice.account);
-        if (choice.action === 'stop') return 'stop';
-        if ((await waitFor(task, choice)) === 'stopped') return 'stopped';
-      }
     };
 
     /** SRD-12: recorded only, never enforced. */
@@ -614,21 +486,6 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       message: single
         ? 'weekly usage left below the minimum'
         : 'weekly usage left below the minimum on every account',
-    };
-
-    /** MAD-12: recorded whenever a segment runs on another account than the one before. */
-    const switchTo = (task: string, account: RunAccount): void => {
-      if (account.name !== lastAccount) {
-        const from = accountNamed(lastAccount);
-        append({
-          t: 'account.switched',
-          task,
-          from: from.name,
-          to: account.name,
-          reason: switchReason(usageOf(from), clock.now()),
-        });
-      }
-      lastAccount = account.name;
     };
 
     /**
@@ -763,11 +620,11 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       let errorRetries = 0;
 
       for (;;) {
-        const pause = await pauseCheck(task.id, taskAccount);
+        const pause = await pool.pauseCheck(task.id, taskAccount);
         if (pause === 'stop') return pausedWeekly;
         if (pause === 'stopped') return stoppedWhileWaiting(task.id);
         const account = pause;
-        switchTo(task.id, account);
+        pool.switchTo(task.id, account);
         taskAccount = account.name;
         const current = currentState();
         let reason = next.reason;
@@ -884,11 +741,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
             reporter.log('warn', `analytics for ${task.id} failed: ${errorMessage(error)}`);
           }
         }
-        if (seen.snapshot !== null) {
-          snapshots.set(account.name, seen.snapshot);
-          usageStore.recordSnapshot(account.name, seen.snapshot);
-          append(snapshotEvent(seen.snapshot, account.name));
-        }
+        if (seen.snapshot !== null) pool.recordSnapshot(account.name, seen.snapshot);
         sessionId = result.sessionId ?? sessionId;
         previous = result.cumulative;
         segment += 1;
@@ -901,19 +754,9 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
           case 'interrupted':
             return { reason: 'interrupted' };
           case 'limit': {
-            const now = clock.now();
-            const until =
-              result.limitResetsAt === null
-                ? limitHitTarget(snapshots.get(account.name) ?? null, now)
-                : waitTarget(result.limitResetsAt, now);
-            blockedUntil.set(account.name, until);
-            usageStore.recordBlock(account.name, until);
-            // MAD-10: decided on what is known — no probe right after a limit hit.
-            const choice = choose(account.name);
-            if (choice.action === 'stop') return pausedWeekly;
-            if (choice.action === 'wait' && (await waitFor(task.id, choice)) === 'stopped') {
-              return stoppedWhileWaiting(task.id);
-            }
+            const hit = await pool.limitHit(task.id, account.name, result.limitResetsAt);
+            if (hit === 'stop') return pausedWeekly;
+            if (hit === 'stopped') return stoppedWhileWaiting(task.id);
             next = { reason: 'limit-resume', prompt: limitResumePrompt() };
             continue;
           }
@@ -953,7 +796,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
               `${task.id} session error (${shorten(error)}), retry ${errorRetries}/${config.transientRetries} in ${waitMs / 1000} s`,
             );
             const until = new Date(clock.now().getTime() + waitMs);
-            if ((await wait(task.id, account.name, 'error-retry', until)) === 'stopped') {
+            if ((await pool.wait(task.id, account.name, 'error-retry', until)) === 'stopped') {
               return stoppedWhileWaiting(task.id);
             }
             next = { reason: 'error-retry', prompt: errorRetryPrompt(error) };
