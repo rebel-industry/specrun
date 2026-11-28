@@ -168,7 +168,8 @@ projects: its own, else its qualified features' projects, else the spec's, else 
   file (module + its test, component, endpoint, schema), types it uses; each with a symbol or
   line range and why. 3–10 entries, paths only, never pasted code (it goes stale when earlier
   tasks change the files). Don't list files a dependency task creates — its notes will name
-  them.
+  them. Read first must not narrow a source that the Decisions require: if a decision says
+  "from X and Y", Read first names both.
 - **Changes:** concrete changes with real paths, names of new modules / functions / props,
   translation keys, docs to annotate ("superseded by <PX>-n").
   - A brief that uses an API, component or key created by an earlier task of the same spec names

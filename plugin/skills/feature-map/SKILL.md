@@ -53,6 +53,8 @@ Frontmatter (see `templates/feature.md`):
 - `code` (at least one), `tests`, `specs` (spec folder names that built or changed it).
 - `keywords` (3–8, chosen to be grepped: the words a later reader would search for) and `adrs`
   (ids of the ADRs that shape the feature; format: **adr** skill).
+- Quote keywords YAML would read as non-strings: numbers (`"409"`), `true`/`false`, or ones
+  starting with `@` (`"@bro/formula"`).
 - Paths are repo-relative files or folders, no globs.
 
 Sections, in this order:
