@@ -25,41 +25,21 @@ Decisions already made live in the ADRs (`adrDir`, listed in the generated index
 
 ## 1. Explore
 
-**Scope before you scan: YAGNI.** Deepening a module pays off by making future changes to it
-easier, so weight the parts of the codebase that change. Decide _where_ to look before you look:
+The exploration rules are in [EXPLORE.md](EXPLORE.md): scope (YAGNI), where to find hot spots,
+what to read first, the friction questions, the deletion test and the ADR and glossary rules.
+
+Decide _where_ to look before you look:
 
 - If the user named a direction (a module, a subsystem, a pain point), take it and skip the
-  inference below.
-- Otherwise find the hot spots: walk back a good stretch of `git log --oneline --stat` for the
-  files and areas that keep coming up. specrun's run data sharpens this when the repo has
-  finished runs: `specrun stats --json` (tasks with many `verifyRounds` or a high `fix` share)
-  and `specrun deviations --json` (`test-trap` and `spec-bug` deviations) point at code that is
-  hard to change or to test. Map them to files through the task briefs. Scattered changes with
-  no hot spot → widen the net.
-- In project mode (`projects` in `specrun.config.json`), scope to the projects the direction or
-  the hot spots fall in.
+  inference.
+- If specrun handed over a **focus hint** (a list of specs and a git range), start with what the
+  range touched. It says where to look first; it neither replaces the hot-spot search nor limits
+  it.
+- Otherwise find the hot spots, as `EXPLORE.md` describes.
 
-Read first, for the area you're touching:
-
-- the feature map (`featuresDir`, **feature-map** skill): the README, then the docs whose
-  `code:` covers the area — they name what the code does for the user;
-- the index and the matching ADRs (grep the index for the area's keywords);
-- the project's `CLAUDE.md` and test docs: the fakes and stand-ins they name decide the
-  dependency category of a candidate (codebase-design `DEEPENING.md`).
-
-Then spawn a sub-agent with a fresh context window to walk the code. Give it the scope, the
-codebase-design vocabulary and the glossary terms. Don't follow rigid heuristics; explore
-organically and note where you experience friction:
-
-- Where does understanding one concept require bouncing between many small modules?
-- Where are modules **shallow**, with an interface nearly as complex as the implementation?
-- Where have pure functions been extracted just for testability, but the real bugs hide in how
-  they're called (no **locality**)?
-- Where do tightly-coupled modules leak across their seams?
-- Which parts are untested, or hard to test through their current interface?
-
-Apply the **deletion test** to anything you suspect is shallow: would deleting it concentrate
-complexity, or just move it? "Yes, concentrates" is the signal you want.
+Then spawn a sub-agent with a fresh context window to walk the code. Hand it `EXPLORE.md`, the
+scope, the codebase-design vocabulary and the glossary terms. Don't follow rigid heuristics; it
+explores organically and notes where it experiences friction.
 
 ## 2. Present candidates as an HTML report
 

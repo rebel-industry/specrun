@@ -1,4 +1,12 @@
-import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -104,6 +112,15 @@ describe('plugin skills', () => {
     expect(skills).toEqual(
       expect.arrayContaining(['refine', 'write-spec', 'plan', 'feature-map', 'glossary']),
     );
+  });
+
+  it('splits the exploration rules of improve-codebase-architecture into EXPLORE.md', () => {
+    const dir = join(SKILLS_DIR, 'improve-codebase-architecture');
+    const skill = readFileSync(join(dir, 'SKILL.md'), 'utf8');
+
+    expect(existsSync(join(dir, 'EXPLORE.md'))).toBe(true);
+    expect(skill).toContain('(EXPLORE.md)');
+    expect(skill).toMatch(/focus hint/);
   });
 
   it.each(skills)('%s has a SKILL.md with name and description frontmatter', (skill) => {
