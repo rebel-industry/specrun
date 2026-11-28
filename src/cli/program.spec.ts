@@ -18,7 +18,16 @@ describe('createProgram', () => {
   it('lists all commands', () => {
     const names = createProgram().commands.map((command) => command.name());
     expect(names).toEqual(
-      expect.arrayContaining(['init', 'run', 'status', 'set', 'stats', 'deviations', 'analyze']),
+      expect.arrayContaining([
+        'init',
+        'run',
+        'status',
+        'set',
+        'stats',
+        'deviations',
+        'analyze',
+        'improve',
+      ]),
     );
   });
 });
