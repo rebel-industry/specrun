@@ -27,6 +27,8 @@ export interface ImproveSpecContext {
   deviations: {
     /** `deviationId` */
     id: string;
+    /** The task that reported the deviation. */
+    task: string;
     kind: string;
     what: string;
     why: string;
@@ -74,12 +76,13 @@ function taskLine({ id, title, commit, files }: ImproveSpecContext['tasks'][numb
 
 function deviationLine({
   id,
+  task,
   kind,
   what,
   why,
   question,
 }: ImproveSpecContext['deviations'][number]): string {
-  const line = `- \`${id}\` [${kind}] ${what} — ${why}`;
+  const line = `- \`${id}\` ${task} [${kind}] ${what} — ${why}`;
   return question === null ? line : `${line}\n  - ${formatQuestion(question)}`;
 }
 

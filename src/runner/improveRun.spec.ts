@@ -278,7 +278,7 @@ describe('improveRun', () => {
     expect(prompt).toMatch(
       /- BI-1 Add the bi-1 module — commit [0-9a-f]{40} — `src\/invoice\.ts`\n/,
     );
-    expect(prompt).toMatch(/- `[0-9a-f]{12}` \[ambiguity\] Rounded totals to cents — Unclear/);
+    expect(prompt).toMatch(/- `[0-9a-f]{12}` BI-1 \[ambiguity\] Rounded totals to cents — Unclear/);
     expect(session.inputs[0]?.model).toBe(config.models.strong);
     expect(phases).toContainEqual({ kind: 'improve', specs: ['billing'], deviations: 1 });
     expect(turns).toEqual([IMPROVE_ACTIVITY]);

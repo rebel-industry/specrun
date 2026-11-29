@@ -186,6 +186,7 @@ async function specContext(
   }
   const deviations = deviationEntries([{ name: log.name, spec, state, events }]).map((entry) => ({
     id: deviationId(entry),
+    task: entry.task,
     kind: entry.kind,
     what: entry.what,
     why: entry.why,

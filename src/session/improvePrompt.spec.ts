@@ -50,6 +50,7 @@ const CONTEXT: ImproveContext = {
       deviations: [
         {
           id: 'a1b2c3d4e5f6',
+          task: 'EV-1',
           kind: 'ambiguity',
           what: 'stats.tokens is a single count',
           why: 'the brief lists one tokens field',
@@ -61,6 +62,7 @@ const CONTEXT: ImproveContext = {
         },
         {
           id: '0f9e8d7c6b5a',
+          task: 'EV-1',
           kind: 'test-trap',
           what: 'fake clock needed for the wait',
           why: 'real timers made the spec flaky',
@@ -98,10 +100,10 @@ describe('buildImprovePrompt', () => {
 
   it('lists every deviation with id, kind, what, why and question', () => {
     expect(text).toContain(
-      '- `a1b2c3d4e5f6` [ambiguity] stats.tokens is a single count — the brief lists one tokens field',
+      '- `a1b2c3d4e5f6` EV-1 [ambiguity] stats.tokens is a single count — the brief lists one tokens field',
     );
     expect(text).toContain('Q: One total or split tokens? → one total (over split)');
-    expect(text).toContain('`0f9e8d7c6b5a` [test-trap]');
+    expect(text).toContain('`0f9e8d7c6b5a` EV-1 [test-trap]');
   });
 
   it('says a spec without deviations has none', () => {
