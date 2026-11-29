@@ -92,6 +92,9 @@ configured ranges before sizing.
   each phase is shippable on its own (the run doesn't stop between phases — they only order the
   work, lowest first).
 - Each task leaves the project's verify steps green.
+- When several tasks need the same test fixture or fake (e.g. a sample of a new event or
+  finding), the earliest task they all depend on creates it in `test/fixtures/` or
+  `test/fakes/` and names it in its brief; the later briefs list it under Read first.
 
 **Model:** `strong` for tasks that need the stronger model — core domain rules, security /
 permission rules, data model or migration changes, cross-cutting refactors shared by several
