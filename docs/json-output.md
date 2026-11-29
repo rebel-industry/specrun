@@ -29,7 +29,7 @@ summed over the `session.finished` events of the run log in the order accounts f
 without `account` count as `default` (MAD-12). Archived specs contribute nothing.
 `improve` has one entry per spec with improve sessions (IMD-20): every `improve.finished` event
 with `stats` is one session — failed and stopped ones included — summed into `sessions`, `turns`,
-`tokens` (one total, the session's stats are not split by token kind), `costUsd` and the max
+`inputTokens`, `outputTokens`, `cacheRead`, `cacheWrite`, `costUsd` and the max
 `peakContext`. Only the run's last spec carries the stats of an improve session over several specs,
 so its cost counts once. Archived specs take it from `history.json`. Improve sessions are no task
 samples: `samples`, `groups`, `calibration` and `accounts` do not include them.
@@ -84,7 +84,10 @@ samples: `samples`, `groups`, `calibration` and `accounts` do not include them.
       "spec": "demo",
       "sessions": 1,
       "turns": 24,
-      "tokens": 180000,
+      "inputTokens": 1000,
+      "outputTokens": 5000,
+      "cacheRead": 170000,
+      "cacheWrite": 4000,
       "peakContext": 90000,
       "costUsd": 2.4
     }

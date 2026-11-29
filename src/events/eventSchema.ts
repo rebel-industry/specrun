@@ -353,7 +353,10 @@ export const IMPROVE_OUTCOMES = ['reported', 'failed', 'stopped'] as const;
 export const ImproveStatsSchema = z.object({
   turns: Count,
   peakContext: Count,
-  tokens: Count,
+  inputTokens: Count,
+  outputTokens: Count,
+  cacheRead: Count,
+  cacheWrite: Count,
   costUsd: z.number().min(0),
   durationMs: z.number().min(0),
 });

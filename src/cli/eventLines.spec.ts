@@ -78,7 +78,16 @@ describe('eventLines improve', () => {
       stats: null,
       ...over,
     });
-  const stats = { turns: 10, peakContext: 1, tokens: 1, costUsd: 0.84, durationMs: 1 };
+  const stats = {
+    turns: 10,
+    peakContext: 1,
+    inputTokens: 1,
+    outputTokens: 1,
+    cacheRead: 1,
+    cacheWrite: 1,
+    costUsd: 0.84,
+    durationMs: 1,
+  };
 
   it('announces the improve phase', () => {
     const segments = createEventFormatter().phase({

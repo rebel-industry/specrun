@@ -252,7 +252,10 @@ describe('archiveSpec', () => {
     expect(history?.improve).toEqual({
       sessions: 1,
       turns: 24,
-      tokens: 180_000,
+      inputTokens: 1_000,
+      outputTokens: 5_000,
+      cacheRead: 170_000,
+      cacheWrite: 4_000,
       peakContext: 90_000,
       costUsd: 2.4,
     });

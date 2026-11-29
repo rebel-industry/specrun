@@ -166,13 +166,25 @@ describe('specrun stats', () => {
     );
     const after = StatsJsonSchema.parse(JSON.parse(await stats('--json', '--calibrate')));
     expect(after.improve).toEqual([
-      { spec: 'demo', sessions: 1, turns: 24, tokens: 180_000, peakContext: 90_000, costUsd: 2.4 },
+      {
+        spec: 'demo',
+        sessions: 1,
+        turns: 24,
+        inputTokens: 1_000,
+        outputTokens: 5_000,
+        cacheRead: 170_000,
+        cacheWrite: 4_000,
+        peakContext: 90_000,
+        costUsd: 2.4,
+      },
     ]);
     expect(after.samples).toEqual(before.samples);
     expect(after.groups).toEqual(before.groups);
     expect(after.calibration).toEqual(before.calibration);
     expect(after.accounts).toEqual(before.accounts);
-    expect(await stats()).toMatch(/IMPROVE\s+SESSIONS[\s\S]*demo\s+1\s+24\s+/);
+    expect(await stats()).toMatch(
+      /SPEC\s+SESSIONS\s+TURNS\s+IN\s+OUT\s+CACHE READ\s+PEAK CTX\s+COST[\s\S]*demo\s+1\s+24\s+/,
+    );
   });
 
   it('shows improve sessions of archived specs and when nothing is finished', async () => {
@@ -186,12 +198,21 @@ describe('specrun stats', () => {
       JSON.stringify({
         ...history,
         samples: [],
-        improve: { sessions: 2, turns: 30, tokens: 1, peakContext: 1, costUsd: 3 },
+        improve: {
+          sessions: 2,
+          turns: 30,
+          inputTokens: 1,
+          outputTokens: 1,
+          cacheRead: 1,
+          cacheWrite: 1,
+          peakContext: 1,
+          costUsd: 3,
+        },
       }),
     );
     const out = await stats();
     expect(out).toContain('No finished tasks yet.');
-    expect(out).toMatch(/IMPROVE[\s\S]*old\s+2\s+30\s+/);
+    expect(out).toMatch(/CACHE READ[\s\S]*old\s+2\s+30\s+/);
   });
 
   it('prints the Planning table only when there is planning data', async () => {

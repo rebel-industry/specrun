@@ -120,12 +120,10 @@ function addSegment(stats: ImproveStats, segment: SegmentResult['stats']): Impro
   return {
     turns: stats.turns + segment.turns,
     peakContext: Math.max(stats.peakContext, segment.peakContext),
-    tokens:
-      stats.tokens +
-      segment.inputTokens +
-      segment.outputTokens +
-      segment.cacheRead +
-      segment.cacheWrite,
+    inputTokens: stats.inputTokens + segment.inputTokens,
+    outputTokens: stats.outputTokens + segment.outputTokens,
+    cacheRead: stats.cacheRead + segment.cacheRead,
+    cacheWrite: stats.cacheWrite + segment.cacheWrite,
     costUsd: stats.costUsd + segment.costUsd,
     durationMs: stats.durationMs + segment.durationMs,
   };
@@ -282,7 +280,16 @@ async function improveIn(
     sessionId: null,
     segments: 0,
     account: null,
-    stats: { turns: 0, peakContext: 0, tokens: 0, costUsd: 0, durationMs: 0 },
+    stats: {
+      turns: 0,
+      peakContext: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      costUsd: 0,
+      durationMs: 0,
+    },
   };
   let end: SessionEnd;
   try {

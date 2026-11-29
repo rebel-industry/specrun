@@ -64,12 +64,14 @@ function planningTable(rows: StatsJson['planning']): string {
 
 function improveTable(rows: StatsJson['improve']): string {
   return table([
-    ['IMPROVE', 'SESSIONS', 'TURNS', 'TOKENS', 'PEAK CTX', 'COST'],
+    ['SPEC', 'SESSIONS', 'TURNS', 'IN', 'OUT', 'CACHE READ', 'PEAK CTX', 'COST'],
     ...rows.map((r) => [
       r.spec,
       String(r.sessions),
       String(r.turns),
-      formatTokens(r.tokens),
+      formatTokens(r.inputTokens),
+      formatTokens(r.outputTokens),
+      formatTokens(r.cacheRead),
       formatTokens(r.peakContext),
       formatUsd(r.costUsd),
     ]),

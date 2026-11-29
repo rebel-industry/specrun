@@ -50,7 +50,7 @@ evidence-backed proposals to improve specs, rules and sizes. Output format: [jso
 - With several accounts a user can see segments, turns and cost per account.
 - A user can read stats and deviations as machine-readable output, also during a run.
 - In project mode stats and deviations can be filtered with `--project`, and archived specs keep their projects.
-- A user can see sessions, turns, tokens, context and cost of improve sessions per spec, next to the task numbers and also for archived specs.
+- A user can see sessions, turns, input, output and cache tokens, context and cost of improve sessions per spec, next to the task numbers and also for archived specs.
 
 ## Expectations
 

@@ -38,12 +38,15 @@ export type PlanningSummary = z.infer<typeof PlanningSummarySchema>;
 
 /**
  * IMD-20: improve sessions of one spec, from its `improve.finished` events with stats (only the
- * run's owner spec carries them). The session's transcript totals are not split by token kind.
+ * run's owner spec carries them).
  */
 export const ImproveSummarySchema = z.object({
   sessions: z.number(),
   turns: z.number(),
-  tokens: z.number(),
+  inputTokens: z.number(),
+  outputTokens: z.number(),
+  cacheRead: z.number(),
+  cacheWrite: z.number(),
   peakContext: z.number(),
   costUsd: z.number(),
 });

@@ -170,7 +170,10 @@ describe('improveSummary', () => {
           ...IMPROVE_STATS,
           turns: 3,
           peakContext: 120_000,
-          tokens: 20_000,
+          inputTokens: 100,
+          outputTokens: 900,
+          cacheRead: 18_000,
+          cacheWrite: 1_000,
           costUsd: 0.6,
         }),
       ),
@@ -178,7 +181,10 @@ describe('improveSummary', () => {
     expect(s).toEqual({
       sessions: 2,
       turns: 27,
-      tokens: 200_000,
+      inputTokens: 1_100,
+      outputTokens: 5_900,
+      cacheRead: 188_000,
+      cacheWrite: 5_000,
       peakContext: 120_000,
       costUsd: 3,
     });

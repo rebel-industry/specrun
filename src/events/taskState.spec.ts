@@ -288,7 +288,10 @@ describe('deriveState with improve events', () => {
         stats: {
           turns: 12,
           peakContext: 50_000,
-          tokens: 90_000,
+          inputTokens: 500,
+          outputTokens: 2_500,
+          cacheRead: 80_000,
+          cacheWrite: 7_000,
           costUsd: 1.4,
           durationMs: 300_000,
         },

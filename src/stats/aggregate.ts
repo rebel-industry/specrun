@@ -98,12 +98,24 @@ export function planningSummary(events: readonly SpecrunEvent[]): PlanningSummar
  * Null when the log has none (no spec of an improve run but its owner carries stats).
  */
 export function improveSummary(events: readonly SpecrunEvent[]): ImproveSummary | null {
-  const total: ImproveSummary = { sessions: 0, turns: 0, tokens: 0, peakContext: 0, costUsd: 0 };
+  const total: ImproveSummary = {
+    sessions: 0,
+    turns: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    peakContext: 0,
+    costUsd: 0,
+  };
   for (const e of events) {
     if (e.t !== 'improve.finished' || e.stats === null) continue;
     total.sessions += 1;
     total.turns += e.stats.turns;
-    total.tokens += e.stats.tokens;
+    total.inputTokens += e.stats.inputTokens;
+    total.outputTokens += e.stats.outputTokens;
+    total.cacheRead += e.stats.cacheRead;
+    total.cacheWrite += e.stats.cacheWrite;
     total.peakContext = Math.max(total.peakContext, e.stats.peakContext);
     total.costUsd += e.stats.costUsd;
   }

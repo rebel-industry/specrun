@@ -64,7 +64,16 @@ describe('improve events', () => {
       {
         ...improveFinished('reported', [finding('Extract a pricing policy')]),
         account: 'work',
-        stats: { turns: 20, peakContext: 80_000, tokens: 150_000, costUsd: 2.1, durationMs: 9e5 },
+        stats: {
+          turns: 20,
+          peakContext: 80_000,
+          inputTokens: 1_000,
+          outputTokens: 4_000,
+          cacheRead: 140_000,
+          cacheWrite: 5_000,
+          costUsd: 2.1,
+          durationMs: 9e5,
+        },
       },
       improveFinished('failed', []),
       reviewed('a1b2c3d4e5f6'),

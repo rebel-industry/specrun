@@ -172,7 +172,16 @@ const report = (improvements: ReportedImprovement[]): FakeSegment => ({
   toolCall: { tool: 'report_improvements', improvements },
 });
 
-const STATS = { turns: 5, peakContext: 25_000, tokens: 25_500, costUsd: 0.1, durationMs: 60_000 };
+const STATS = {
+  turns: 5,
+  peakContext: 25_000,
+  inputTokens: 1000,
+  outputTokens: 500,
+  cacheRead: 20_000,
+  cacheWrite: 4000,
+  costUsd: 0.1,
+  durationMs: 60_000,
+};
 
 beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), 'specrun-'));
@@ -341,7 +350,10 @@ describe('improveRun', () => {
     expect(finished(worktree, 'billing')[0]?.stats).toEqual({
       ...STATS,
       turns: 10,
-      tokens: 51_000,
+      inputTokens: 2000,
+      outputTokens: 1000,
+      cacheRead: 40_000,
+      cacheWrite: 8000,
       costUsd: 0.2,
       durationMs: 120_000,
     });
