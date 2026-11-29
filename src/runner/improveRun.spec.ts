@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { createFakeClock, type FakeClock } from '../../test/fakes/fakeClock.js';
 import { createFakeSession, type FakeSegment } from '../../test/fakes/fakeSession.js';
-import { reportedImprovement } from '../../test/fixtures/improvements.js';
+import { reportedImprovement } from '../../test/fixtures/improve.js';
 import { ConfigSchema, type Config } from '../config/configSchema.js';
 import type { EventOf, SpecrunEvent } from '../events/eventSchema.js';
 import { readEvents } from '../events/eventStore.js';

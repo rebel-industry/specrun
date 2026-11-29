@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { reportedImprovement } from '../../test/fixtures/improvements.js';
+import { reportedImprovement } from '../../test/fixtures/improve.js';
 import { REPORT_IMPROVEMENTS_TOOL, createImproveTools } from './improveTools.js';
 import { RECORDED_REPLY, SPECRUN_SERVER, type ToolCall } from './specrunTools.js';
 

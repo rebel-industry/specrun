@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createFakeClock } from '../../test/fakes/fakeClock.js';
 import { createFakeQuery } from '../../test/fakes/fakeQuery.js';
-import { reportedImprovement } from '../../test/fixtures/improvements.js';
+import { reportedImprovement } from '../../test/fixtures/improve.js';
 import {
   assistantMessage,
   initMessage,
