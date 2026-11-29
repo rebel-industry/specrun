@@ -125,3 +125,31 @@ tasks:
         specs/format,
         setup/config,
       ]
+  - id: IM-16
+    phase: 2
+    title: 'Split the token counts of improve sessions'
+    needs: [IM-7]
+    model: default
+    size: S
+    features: [insights/stats, insights/run-log]
+  - id: IM-17
+    phase: 2
+    title: 'Name the task of each deviation in the improve prompt'
+    needs: [IM-9]
+    model: default
+    size: XS
+    features: [run/orchestration]
+  - id: IM-18
+    phase: 2
+    title: 'Print an improve failure once'
+    needs: [IM-10, IM-11]
+    model: default
+    size: XS
+    features: [run/orchestration, run/dashboard]
+  - id: IM-19
+    phase: 2
+    title: 'One fixture file for improvements'
+    needs: [IM-9, IM-16]
+    model: default
+    size: XS
+    features: [insights/stats]
