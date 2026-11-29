@@ -26,7 +26,7 @@ import {
   type RunSpecOptions,
 } from '../../runner/runSpec.js';
 import { probeUsage } from '../../session/probeUsage.js';
-import { createSdkSession } from '../../session/sdkSession.js';
+import { createImproveSdkSession, createSdkSession } from '../../session/sdkSession.js';
 import type { RunReporter } from '../../runner/reporter.js';
 import {
   planAll,
@@ -35,9 +35,15 @@ import {
   type RunAllOptions,
   type RunAllResult,
 } from '../../runner/runAll.js';
+import {
+  improveRun,
+  type ImproveRunDeps,
+  type ImproveRunOptions,
+  type ImproveRunResult,
+} from '../../runner/improveRun.js';
 import { listSpecs } from '../../spec/loadSpec.js';
 import { createInkReporter, type InkReporter } from '../../ui/createInkReporter.js';
-import { afterRun, allDone, type AfterRunInput } from '../afterRun.js';
+import { afterRun, allDone, openTasks, type AfterRunInput } from '../afterRun.js';
 import { planLines, summaryMarkdown, summaryRows } from '../allSummary.js';
 import type { CliDeps } from '../cliDeps.js';
 import { createLineReporter } from '../lineReporter.js';
@@ -60,6 +66,8 @@ export interface RunCommandOverrides {
   runAll?: (options: RunAllOptions, deps: RunAllDeps) => Promise<RunAllResult>;
   /** The questions after a complete run on a terminal. */
   afterRun?: (input: AfterRunInput, deps: CliDeps) => Promise<void>;
+  /** The improve session after a complete run (IMD-12). */
+  improveRun?: (options: ImproveRunOptions, deps: ImproveRunDeps) => Promise<ImproveRunResult>;
   setExitCode?: (code: number) => void;
   /** Registers the SIGINT and SIGTERM handlers; returns the unregister function. */
   onSignal?: (handlers: SignalHandlers) => () => void;
@@ -89,6 +97,8 @@ interface RunFlags {
   account?: string;
   /** `--chime` / `--no-chime`; unset → `chimeOnFinish` from the config. */
   chime?: boolean;
+  /** `--improve` / `--no-improve`; unset → `improveAfterRun` from the config. */
+  improve?: boolean;
   // commander turns `--no-ui` into `ui: false`.
   ui: boolean;
 }
@@ -237,6 +247,8 @@ export function register(
     .option('--account <name>', 'use only this account (no switching)')
     .option('--chime', 'repeat a sound when the run ends until a key is pressed')
     .option('--no-chime', 'no sound when the run ends')
+    .option('-i, --improve', 'after the last task, run an improve session on the finished specs')
+    .option('--no-improve', 'no improve session after the run')
     .option('--no-ui', 'plain log lines instead of the dashboard')
     .action(async (spec: string | undefined, flags: RunFlags) => {
       checkFlags(spec, flags);
@@ -273,13 +285,15 @@ export function register(
       const isTTY = overrides.isTTY ?? process.stdout.isTTY === true;
 
       /** One run with its own controls and dashboard; the questions afterwards may start another. */
-      const execute = async (): Promise<RunEnded> => {
+      const improveDefault = flags.improve ?? config.improveAfterRun;
+      const execute = async (mayImprove: boolean): Promise<RunEnded> => {
         const controller = new AbortController();
         // Bound late: the dashboard needs the controls, the controls log through the reporter.
         let reporter: RunReporter | null = null;
         const controls = createRunControls({
           abort: () => controller.abort(),
           log: (message) => reporter?.log('warn', message),
+          improve: mayImprove ? improveDefault : null,
         });
         const unregister = (overrides.onSignal ?? processSignals)({
           interrupt: () => controls.interrupt(),
@@ -334,12 +348,18 @@ export function register(
                   ),
                   runDeps,
                 );
+          let code = result.exitCode;
+          if (controls.improve() === true) {
+            const names = spec === undefined ? listSpecs(repoRoot, config) : [spec];
+            const improved = await improveAfter(result.exitCode, names, runDeps, controls);
+            if (improved === 'interrupted') code = 130;
+          }
           await ink?.unmount();
           if ('specs' in result) reportAll(result, repoRoot, flags.base, deps);
           if (result.message !== undefined && result.exitCode !== 0) {
             deps.stderr(`specrun: ${result.message}\n`);
           }
-          return { code: result.exitCode, blocked: counted.blocked() };
+          return { code, blocked: counted.blocked() };
         } catch (error) {
           if (controller.signal.aborted) throw error;
           // Printed here, not by main.ts, so the chime can call the user back to it.
@@ -351,6 +371,42 @@ export function register(
           await ink?.unmount();
           unregister();
           awake.stop();
+        }
+      };
+
+      /** IMD-12: once, after a complete run; skipping or failing never changes the exit code. */
+      const improveAfter = async (
+        exitCode: number,
+        names: readonly string[],
+        runDeps: RunSpecDeps,
+        controls: RunControls,
+      ): Promise<'done' | 'interrupted'> => {
+        const [first, ...rest] = names;
+        if (exitCode !== 0 || first === undefined || runDeps.signal.aborted) return 'done';
+        const log = (message: string): void => runDeps.reporter.log('warn', message);
+        if (controls.stop.requested) {
+          log('improve skipped — stop requested');
+          return 'done';
+        }
+        const open = openTasks(repoRoot, config, names);
+        if (open > 0) {
+          log(`improve skipped — ${open} task(s) not done`);
+          return 'done';
+        }
+        controls.lockImprove();
+        try {
+          const result = await (overrides.improveRun ?? improveRun)(
+            {
+              specs: [first, ...rest],
+              ...(flags.burn === true ? { burn: true } : {}),
+              ...(flags.model === undefined ? {} : { modelOverride: flags.model }),
+            },
+            { ...runDeps, config, session: createImproveSdkSession() },
+          );
+          return result.kind === 'interrupted' ? 'interrupted' : 'done';
+        } catch (error) {
+          log(`improve failed: ${error instanceof Error ? error.message : String(error)}`);
+          return 'done';
         }
       };
 
@@ -373,7 +429,7 @@ export function register(
         return end !== 'interrupt';
       };
 
-      const ended = await execute();
+      const ended = await execute(true);
       const { code } = ended;
       setExitCode(code);
       if (!(await callUser(ended))) return;
@@ -388,7 +444,7 @@ export function register(
           config,
           specs,
           rerun: async () => {
-            const again = await execute();
+            const again = await execute(false);
             setExitCode(again.code);
             if (!(await callUser(again))) return false;
             return again.code === 0 && allDone(repoRoot, config, specs);

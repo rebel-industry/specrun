@@ -6,6 +6,7 @@ import { createScriptedPrompter } from '../../../test/fakes/fakePrompter.js';
 import { captureDeps, makeTempRepo, writeDemoSpec } from '../../../test/fixtures/specRepo.js';
 import { doneTask } from '../../../test/fixtures/taskEvents.js';
 import { SpecrunError } from '../../errors.js';
+import type { ImproveRunOptions, ImproveRunResult } from '../../runner/improveRun.js';
 import { nullReporter } from '../../runner/reporter.js';
 import type { RunAllOptions } from '../../runner/runAll.js';
 import type { RunResult, RunSpecDeps, RunSpecOptions } from '../../runner/runSpec.js';
@@ -414,6 +415,162 @@ describe('specrun run', () => {
     await runCli(['demo', '--no-ui'], { exitCode: 0, reason: 'done' }, extra, terminal);
     await runCli(['demo'], { exitCode: 75, reason: 'paused-weekly' }, extra, terminal);
     expect(asked).toEqual([['demo', 'specrun close demo']]);
+  });
+
+  describe('improve', () => {
+    const allDoneLog = (): void =>
+      writeFileSync(
+        join(dir, 'specrun', 'specs', 'demo', 'events.jsonl'),
+        doneTask('D-1', 1, 0) + doneTask('D-2', 1, 0),
+      );
+    const writeConfig = (fields: Record<string, unknown> = {}): void =>
+      writeFileSync(
+        join(dir, 'specrun.config.json'),
+        JSON.stringify({ verify: [{ name: 't', command: 'true' }], ...fields }),
+      );
+    const improved: ImproveRunOptions[] = [];
+    const logs: string[] = [];
+    const base = (
+      result: ImproveRunResult = { kind: 'reported', improvements: [], costUsd: 0 },
+    ): RunCommandOverrides => ({
+      improveRun: (options, deps) => {
+        improved.push(options);
+        void deps;
+        return Promise.resolve(result);
+      },
+    });
+    const ink =
+      (calls: string[]): NonNullable<RunCommandOverrides['createInkReporter']> =>
+      () => ({
+        reporter: {
+          ...nullReporter,
+          log: (_level, message) => void logs.push(message),
+          phase: () => void calls.push('phase'),
+        },
+        unmount: () => Promise.resolve(),
+      });
+    const ok: RunResult = { exitCode: 0, reason: 'done' };
+    beforeEach(() => {
+      improved.length = 0;
+      logs.length = 0;
+    });
+
+    it('does not run without the flag or the config key', async () => {
+      allDoneLog();
+      await runCli(['demo'], ok, base());
+      expect(improved).toEqual([]);
+    });
+
+    it('runs with --improve and passes the spec, --model and --burn', async () => {
+      allDoneLog();
+      await runCli(['demo', '-i', '--model', 'opus', '-b'], ok, base());
+      expect(improved).toEqual([{ specs: ['demo'], burn: true, modelOverride: 'opus' }]);
+    });
+
+    it('runs by config default, and --no-improve overrides it', async () => {
+      allDoneLog();
+      writeConfig({ improveAfterRun: true });
+      await runCli(['demo'], ok, base());
+      await runCli(['demo', '--no-improve'], ok, base());
+      expect(improved).toHaveLength(1);
+    });
+
+    it('is not run after an exit code other than 0', async () => {
+      allDoneLog();
+      await runCli(['demo', '-i'], { exitCode: 75, reason: 'paused-weekly' }, base());
+      expect(improved).toEqual([]);
+    });
+
+    it('is skipped with a reason while tasks are open', async () => {
+      await runCli(['demo', '-i'], ok, { ...base(), isTTY: true, createInkReporter: ink([]) });
+      expect(improved).toEqual([]);
+      expect(logs).toEqual(['improve skipped — 2 task(s) not done']);
+    });
+
+    it('is skipped when a stop was requested', async () => {
+      allDoneLog();
+      let requestStop: (() => void) | undefined;
+      const mount = ink([]);
+      await runCli(
+        ['demo', '-i'],
+        () => {
+          requestStop?.();
+          return Promise.resolve(ok);
+        },
+        {
+          ...base(),
+          isTTY: true,
+          createInkReporter: (controls) => {
+            requestStop = () => controls.requestStop();
+            return mount(controls);
+          },
+        },
+      );
+      expect(improved).toEqual([]);
+      expect(logs).toContain('improve skipped — stop requested');
+    });
+
+    it('runs once, before the chime and the questions, and not after a rerun', async () => {
+      allDoneLog();
+      writeConfig({ chimeOnFinish: true, chimeSilentBetween: null });
+      const order: string[] = [];
+      const extra: RunCommandOverrides = {
+        isTTY: true,
+        createInkReporter: ink([]),
+        improveRun: () => {
+          order.push('improve');
+          return Promise.resolve({ kind: 'reported', improvements: [], costUsd: 0 });
+        },
+        chime: () => {
+          order.push('chime');
+          return Promise.resolve('key');
+        },
+        afterRun: async (input) => {
+          order.push('questions');
+          await input.rerun();
+        },
+      };
+      await runCli(['demo', '-i'], ok, extra, { ...captureDeps(dir), interactive: true });
+      expect(order).toEqual(['improve', 'chime', 'questions', 'chime']);
+    });
+
+    it('runs with --no-ui and without a terminal', async () => {
+      allDoneLog();
+      await runCli(['demo', '-i', '--no-ui'], ok, { ...base(), isTTY: true });
+      await runCli(['demo', '-i'], ok, base());
+      expect(improved).toHaveLength(2);
+    });
+
+    it('passes every spec with --all', async () => {
+      allDoneLog();
+      const program = new Command('specrun');
+      register(program, captureDeps(dir), {
+        ...base(),
+        isTTY: false,
+        keepAwake: false,
+        onSignal: () => () => undefined,
+        setExitCode: () => undefined,
+        runAll: () => Promise.resolve({ exitCode: 0, merged: 0, specs: [] }),
+      });
+      await program.parseAsync(['node', 'specrun', 'run', '--all', '-i']);
+      expect(improved).toEqual([{ specs: ['demo'] }]);
+    });
+
+    it('keeps exit code 0 when improve fails or throws', async () => {
+      allDoneLog();
+      const failed = await runCli(['demo', '-i'], ok, base({ kind: 'failed', why: 'boom' }));
+      const thrown = await runCli(['demo', '-i'], ok, {
+        improveRun: () => Promise.reject(new Error('crashed')),
+      });
+      expect(failed.exit).toEqual([0]);
+      expect(thrown.exit).toEqual([0]);
+    });
+
+    it('exits 130 when improve is interrupted', async () => {
+      allDoneLog();
+      const { exit } = await runCli(['demo', '-i'], ok, base({ kind: 'interrupted' }));
+      expect(exit).toEqual([130]);
+    });
   });
 
   describe('without specrun.config.json', () => {
