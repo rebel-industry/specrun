@@ -9,6 +9,7 @@ import {
   makeTempRepo,
   writeDemoSpec,
 } from '../../test/fixtures/specRepo.js';
+import { improveFinishedFields, improvementFinding } from '../../test/fixtures/improve.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema } from '../config/configSchema.js';
 import { SpecrunError } from '../errors.js';
@@ -115,11 +116,41 @@ async function answer(
 }
 
 describe('afterRun', () => {
+  it('offers the review for improvements alone, and counts both parts', async () => {
+    const report = eventLine(
+      improveFinishedFields('reported', [
+        improvementFinding('Extract pricing policy'),
+        improvementFinding('Split cart totals', { problem: 'Totals mix display and tax.' }),
+      ]),
+    );
+    writeFileSync(
+      join(specDir, 'events.jsonl'),
+      doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1) + report,
+    );
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'done');
+    const alone = await answer(['n']);
+    expect(alone.prompts).toEqual([
+      'Run specrun review on the finished specs? (2 improvements) [Y/n] ',
+    ]);
+
+    writeFileSync(
+      join(specDir, 'events.jsonl'),
+      doneTask('D-1', 5, 0.1, deviation) + doneTask('D-2', 5, 0.1) + report,
+    );
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'more');
+    const both = await answer(['n']);
+    expect(both.prompts).toEqual([
+      'Run specrun review on the finished specs? (1 deviation, 2 improvements) [Y/n] ',
+    ]);
+  });
+
   it('offers the review, then the close', async () => {
     finish(true);
     const { calls, prompts } = await answer(['', 'y']);
     expect(prompts).toEqual([
-      'Run specrun review on the finished specs? [Y/n] ',
+      'Run specrun review on the finished specs? (1 deviation) [Y/n] ',
       'Run specrun close on the finished specs? [Y/n] ',
     ]);
     expect(calls).toEqual(['review', 'close']);
@@ -173,7 +204,7 @@ tasks:
     const { calls, prompts } = await answer(['', '', '', ''], { review });
 
     expect(prompts).toEqual([
-      'Run specrun review on the finished specs? [Y/n] ',
+      'Run specrun review on the finished specs? (1 deviation) [Y/n] ',
       'Commit the review changes in the main checkout? [Y/n] ',
       'Run the 1 new task(s)? [Y/n] ',
       'Run specrun close on the finished specs? [Y/n] ',
@@ -199,7 +230,7 @@ tasks:
     };
     const { calls, prompts } = await answer([''], { review });
 
-    expect(prompts).toEqual(['Run specrun review on the finished specs? [Y/n] ']);
+    expect(prompts).toEqual(['Run specrun review on the finished specs? (1 deviation) [Y/n] ']);
     expect(calls.join('')).toContain('Not committing: the review left an invalid spec');
     expect(calls.join('')).toContain('tasks.2.size: ');
     expect(git(repo, 'log', '-1', '--format=%s')).toBe('done');

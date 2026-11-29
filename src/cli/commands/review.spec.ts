@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -11,6 +11,7 @@ import {
 import { createScriptedPrompter } from '../../../test/fakes/fakePrompter.js';
 import { writeAdrOfSpecs } from '../../../test/fixtures/adr.js';
 import { writeArchivedHistory } from '../../../test/fixtures/archive.js';
+import { improveFinishedFields, improvementFinding } from '../../../test/fixtures/improve.js';
 import { doneTask } from '../../../test/fixtures/taskEvents.js';
 import { readArchivedHistories } from '../../archive/history.js';
 import { ConfigSchema } from '../../config/configSchema.js';
@@ -170,7 +171,7 @@ describe('specrun review', () => {
     await expect(review([], { interactive: false })).rejects.toThrow('needs a terminal');
     const empty = await review(['--kind', 'constraint']);
     expect(empty.launches).toEqual([]);
-    expect(empty.out).toBe('No deviations or proposed ADRs — nothing to review.\n');
+    expect(empty.out).toBe('No deviations, improvements or proposed ADRs — nothing to review.\n');
   });
 
   describe('proposed ADRs', () => {
@@ -207,6 +208,72 @@ describe('specrun review', () => {
     });
   });
 
+  describe('improvements', () => {
+    const eventsFile = (): string => join(dir, 'specrun', 'specs', 'demo', 'events.jsonl');
+    const report = (): void =>
+      appendFileSync(
+        eventsFile(),
+        eventLine(
+          improveFinishedFields('reported', [improvementFinding('Extract pricing policy')]),
+        ),
+      );
+
+    it('starts on improvements alone, with --kind leaving them out', async () => {
+      report();
+      const both = await review(['demo'], { answers: ['n'] });
+      expect(both.out).toContain('Reviewing 2 deviation(s) and 1 improvement(s) with Claude');
+      expect(both.prompts.join('')).toContain(
+        'Mark the 2 deviation(s) and 1 improvement(s) as reviewed?',
+      );
+      const kind = await review(['demo', '--kind', 'scope'], { answers: ['n'] });
+      expect(kind.out).toContain('Reviewing 1 deviation(s) with Claude');
+
+      writeFileSync(eventsFile(), readFileSync(eventsFile(), 'utf8').split('\n')[0] + '\n');
+      writeFileSync(eventsFile(), doneTask('D-1', 10, 0.3));
+      report();
+      const alone = await review(['demo'], { answers: ['n'] });
+      expect(alone.out).toContain('Reviewing 1 improvement(s) with Claude');
+      expect(alone.prompts.join('')).toContain('Mark the 1 improvement(s) as reviewed?');
+    });
+
+    it('marks them in the log, so a second review skips them', async () => {
+      writeFileSync(eventsFile(), doneTask('D-1', 10, 0.3));
+      report();
+      await review(['demo'], { answers: [''] });
+      const { events } = readEvents(eventsFile());
+      expect(events.at(-1)).toMatchObject({
+        t: 'improvements.reviewed',
+        improvements: [expect.stringMatching(/^[0-9a-f]{12}$/)],
+      });
+      const done = await review(['demo']);
+      expect(done.launches).toEqual([]);
+      expect(done.out).toBe(
+        'All 1 finding(s) were reviewed before — --include-reviewed shows them again.\n',
+      );
+      const again = await review(['demo', '--include-reviewed'], { answers: ['n'] });
+      expect(again.out).toContain('Reviewing 1 improvement(s) with Claude');
+    });
+
+    it('rewrites history.json of archived specs once', async () => {
+      writeArchivedHistory(dir, 'old', []);
+      const file = join(dir, 'specrun', 'specs', 'archive', 'old', 'history.json');
+      const history = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+      writeFileSync(
+        file,
+        JSON.stringify({
+          ...history,
+          improvements: [
+            { ...improvementFinding('Extract pricing policy'), spec: 'old', id: 'abc123def456' },
+          ],
+        }),
+      );
+      const { out } = await review(['old'], { answers: [''] });
+      expect(out).toContain('Marked as reviewed in specrun/specs/archive/old/history.json');
+      const config = ConfigSchema.parse({ verify: [{ name: 'ok', command: 'true' }] });
+      expect(readArchivedHistories(dir, config)[0]?.improvements[0]?.reviewed).toBe(true);
+    });
+  });
+
   it('marks the reviewed deviations on yes, so the next review skips them', async () => {
     const first = await review(['demo', '--kind', 'scope'], { answers: [''] });
     expect(first.prompts).toEqual(['Mark the 1 deviation(s) as reviewed? [Y/n] ']);
@@ -229,7 +296,7 @@ describe('specrun review', () => {
     const done = await review([]);
     expect(done.launches).toEqual([]);
     expect(done.out).toBe(
-      'All 2 deviation(s) were reviewed before — --include-reviewed shows them again.\n',
+      'All 2 finding(s) were reviewed before — --include-reviewed shows them again.\n',
     );
   });
 

@@ -7,6 +7,7 @@ import { createGit } from '../git/git.js';
 import type { ProcessRunner } from '../process/run.js';
 import { loadSpec } from '../spec/loadSpec.js';
 import { activeSpecFiles, type CliDeps } from './cliDeps.js';
+import { selectImprovements } from '../improve/selectImprovements.js';
 import { selectDeviations } from './deviationListing.js';
 import { askYes } from './prompter.js';
 
@@ -73,8 +74,18 @@ export async function afterRun(input: AfterRunInput, deps: CliDeps): Promise<voi
     return found;
   };
 
-  if (selectDeviations(repoRoot, config, specs, undefined, false).entries.length > 0) {
-    if (!(await ask(deps, 'Run specrun review on the finished specs?'))) return;
+  const selection = selectDeviations(repoRoot, config, specs, undefined, false);
+  const deviationCount = selection.entries.length;
+  const improvementCount = selectImprovements(selection.history, undefined, false).length;
+  if (deviationCount > 0 || improvementCount > 0) {
+    const counts = [
+      deviationCount > 0 ? `${deviationCount} deviation${deviationCount === 1 ? '' : 's'}` : null,
+      improvementCount > 0
+        ? `${improvementCount} improvement${improvementCount === 1 ? '' : 's'}`
+        : null,
+    ].filter((part) => part !== null);
+    const question = `Run specrun review on the finished specs? (${counts.join(', ')})`;
+    if (!(await ask(deps, question))) return;
     const dirtyBefore = new Set(await dirty());
     await input.review();
 
