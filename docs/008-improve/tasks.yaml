@@ -153,3 +153,10 @@ tasks:
     model: default
     size: XS
     features: [insights/stats]
+  - id: IM-20
+    phase: 2
+    title: 'Test the single improve failure line'
+    needs: [IM-18]
+    model: default
+    size: XS
+    features: [run/orchestration]
