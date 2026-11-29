@@ -124,3 +124,4 @@
 {"v":1,"at":"2026-11-29T02:24:55.383Z","runId":"5820aefc-bece-4737-975c-1b68072ca152","t":"run.finished","reason":"done","message":"nothing runnable: IM-14, IM-15 wait for blocked tasks"}
 {"v":1,"at":"2026-11-29T10:03:00.271Z","runId":"cd9f30ac-c2f9-4f17-a025-4a66b5b7fd73","t":"run.started","spec":"008-improve","branch":"specrun/008-improve","base":"HEAD","version":"0.6.0","options":{"retryBlocked":false}}
 {"v":1,"at":"2026-11-29T10:03:00.279Z","runId":"cd9f30ac-c2f9-4f17-a025-4a66b5b7fd73","t":"run.finished","reason":"done","message":"nothing runnable: IM-14, IM-15 wait for blocked tasks"}
+{"v":1,"at":"2026-11-29T10:03:12.649Z","runId":"5da1b368-1cea-4a05-9f06-74ae5fda6a1b","t":"run.started","spec":"008-improve","branch":"specrun/008-improve","base":"HEAD","version":"0.6.0","options":{"retryBlocked":true}}
