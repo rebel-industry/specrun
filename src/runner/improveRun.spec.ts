@@ -400,7 +400,7 @@ describe('improveRun', () => {
     const { result, logs } = await improve({ segments: [{ ...segment, toolCall: null }] });
 
     expect(result).toEqual({ kind: 'failed', why });
-    expect(logs).toContain(`improve failed: ${why}`);
+    expect(logs.filter((line) => line.startsWith('improve failed:'))).toEqual([]);
     expect(finished(worktree, 'billing')).toMatchObject([
       { outcome: 'failed', error: why, improvements: [], stats: STATS },
     ]);

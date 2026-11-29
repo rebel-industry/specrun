@@ -344,9 +344,10 @@ async function improveIn(
       return { kind: 'reported', improvements, costUsd: progress.stats.costUsd };
     case 'weekly':
       if (!ran) return skipped(deps, 'weekly limit');
-      return failed(deps, WEEKLY_LOW);
+      // The owner's improve.finished event line is the only failure line (IMD-34).
+      return { kind: 'failed', why: WEEKLY_LOW };
     case 'failed':
-      return failed(deps, end.why);
+      return { kind: 'failed', why: end.why };
     case 'stopped':
     case 'interrupted':
       return { kind: end.kind };
@@ -356,11 +357,6 @@ async function improveIn(
 function skipped(deps: ImproveRunDeps, reason: string): ImproveRunResult {
   deps.reporter.log('warn', `improve skipped — ${reason}`);
   return { kind: 'skipped', reason };
-}
-
-function failed(deps: ImproveRunDeps, why: string): ImproveRunResult {
-  deps.reporter.log('warn', `improve failed: ${why}`);
-  return { kind: 'failed', why };
 }
 
 /** IMD-18: one per spec; only the owner's carries the stats, so the cost counts once. */
