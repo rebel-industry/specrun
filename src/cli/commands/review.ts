@@ -61,6 +61,7 @@ export async function runReview(
     inputs: history.inputs,
     archived: history.archived,
     entries,
+    improvements: [],
     run: overrides.run ?? runCommand,
   });
   const adrCount = context.specs.reduce((sum, spec) => sum + spec.proposedAdrs.length, 0);
