@@ -58,6 +58,46 @@ export function stepDuration(ms: number): string {
   return `${Math.floor(seconds / 60)}m ${String(seconds % 60).padStart(2, '0')}s`;
 }
 
+/** `exploring the code of a, b (3 deviations)`; shared by the log line and the dashboard. */
+export function improveText(phase: { specs: readonly string[]; deviations: number }): string {
+  const n = phase.deviations;
+  return `exploring the code of ${phase.specs.join(', ')} (${n} ${n === 1 ? 'deviation' : 'deviations'})`;
+}
+
+const STRENGTH_LABELS = [
+  ['strong', 'strong'],
+  ['worth-exploring', 'worth exploring'],
+  ['speculative', 'speculative'],
+] as const;
+
+type FinishedImprove = Extract<SpecrunEvent, { t: 'improve.finished' }>;
+
+function improveFinishedLine(event: FinishedImprove): Segment[] | null {
+  const { stats } = event;
+  switch (event.outcome) {
+    case 'reported': {
+      const count = event.improvements.length;
+      if (count === 0) return stats === null ? null : one('improve: no findings');
+      const parts = STRENGTH_LABELS.flatMap(([strength, label]) => {
+        const n = event.improvements.filter((item) => item.strength === strength).length;
+        return n === 0 ? [] : [`${n} ${label}`];
+      });
+      const found = `${count} ${count === 1 ? 'finding' : 'findings'} (${parts.join(', ')})`;
+      // Only the run's last spec carries the session's stats and cost.
+      return stats === null
+        ? one(`✔ improve ${found}`, 'green')
+        : [
+            { text: `✔ improve: ${found}`, tone: 'green' },
+            { text: ` · ${formatUsd(stats.costUsd)}` },
+          ];
+    }
+    case 'failed':
+      return stats === null ? null : one(`improve failed: ${event.error ?? 'unknown'}`, 'yellow');
+    case 'stopped':
+      return stats === null ? null : one('improve stopped');
+  }
+}
+
 const one = (text: string, tone?: Tone): Segment[] => [
   tone === undefined ? { text } : { text, tone },
 ];
@@ -92,6 +132,8 @@ export function createEventFormatter(): EventFormatter {
               : { text: `failed (${took})`, tone: 'red' },
           ];
         }
+        case 'improve':
+          return one(`improve · ${improveText(phase)}`);
         default:
           return null;
       }
@@ -188,6 +230,8 @@ export function createEventFormatter(): EventFormatter {
             event.propagation.status === 'skipped' ? 'yellow' : 'dim',
           );
         }
+        case 'improve.finished':
+          return improveFinishedLine(event);
         default:
           return null;
       }

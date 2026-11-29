@@ -1,7 +1,8 @@
 import { Box, Static, Text } from 'ink';
 import type { ReactElement } from 'react';
 import { clockTime, usageText, type Segment, type Tone } from '../cli/eventLines.js';
-import type { DashboardView, LogLine } from './dashboardStore.js';
+import { formatTokens } from '../progress/renderProgress.js';
+import type { DashboardView, ImproveView, LogLine } from './dashboardStore.js';
 import { TaskRow } from './TaskRow.js';
 
 export const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'] as const;
@@ -83,6 +84,8 @@ export interface ControlState {
   /** The dashboard reads keys (stdin supports raw mode); else Ctrl+C arrives as SIGINT. */
   keys: boolean;
   stopRequested: boolean;
+  /** "Improve after run" while its toggle is open; null or absent: no hint. */
+  improve?: boolean | null;
 }
 
 /** Hint while running; once a stop was asked for, a prominent line that it is pending. */
@@ -99,12 +102,40 @@ function controlLine(
     const cancel = control.keys ? ' · c cancel' : '';
     return { text: `⏹ ${what}${cancel} · Ctrl+C interrupt now`, pending: true };
   }
+  const improve =
+    control.keys && control.improve !== undefined && control.improve !== null
+      ? ` · i improve after run: ${control.improve ? 'on' : 'off'}`
+      : '';
   return {
     text: control.keys
-      ? 's / Ctrl+C stop after this task · Ctrl+C twice interrupt now'
+      ? `s / Ctrl+C stop after this task${improve} · Ctrl+C twice interrupt now`
       : 'Ctrl+C stop after this task · twice interrupt now',
     pending: false,
   };
+}
+
+function ImproveLine({ improve }: { improve: ImproveView }): ReactElement {
+  const progress = [
+    improve.turns > 0 ? `turn ${improve.turns}` : null,
+    improve.context > 0 ? formatTokens(improve.context) : null,
+  ].filter((part) => part !== null);
+  return (
+    <Box>
+      <Box flexShrink={1}>
+        <Text wrap="truncate-end">{`▸ improve · ${improve.label}`}</Text>
+      </Box>
+      {progress.length === 0 ? null : (
+        <Box flexShrink={0}>
+          <Text dimColor>{`   ${progress.join(' · ')}`}</Text>
+        </Box>
+      )}
+      {improve.tool === null ? null : (
+        <Box flexShrink={1}>
+          <Text dimColor wrap="truncate-start">{` · ${improve.tool}`}</Text>
+        </Box>
+      )}
+    </Box>
+  );
 }
 
 export interface DashboardProps {
@@ -146,6 +177,7 @@ export function Dashboard({ view, control, now, frame, width }: DashboardProps):
             ) : null}
           </Box>
         ))}
+        {view.improve === null ? null : <ImproveLine improve={view.improve} />}
         <Text dimColor>{'─'.repeat(Math.max(0, boxWidth - 4))}</Text>
         {bottom.map((line, i) => (
           <Text
