@@ -4,22 +4,23 @@
 
 ## Features
 
-- `insights/review` Deviation review [review, deviations, verdict, overturn, proposed ADR, specrun review] — Settle agents' reported deviations with Claude Code
-- `insights/run-log` Run log and analytics [run log, events.jsonl, PROGRESS.md, analytics, task status, transcript] — See task status, progress and session analytics derived from the run log
-- `insights/stats` Stats, deviations and feedback [stats, cost, deviations, feedback, history, calibration, projects] — See cost and deviations of finished runs and get improvement proposals
+- `insights/improve` Improve sessions [improve, improve session, improvement, improveEvery, improveAfterRun, architecture, specrun improve] — Look for refactorings after specs finish and settle them in the review
+- `insights/review` Deviation review [review, deviations, verdict, overturn, proposed ADR, specrun review, improvement] — Settle agents' reported deviations with Claude Code
+- `insights/run-log` Run log and analytics [run log, events.jsonl, PROGRESS.md, analytics, task status, transcript, improve.finished] — See task status, progress and session analytics derived from the run log
+- `insights/stats` Stats, deviations and feedback [stats, cost, deviations, feedback, history, calibration, projects, improve] — See cost and deviations of finished runs and get improvement proposals
 - `knowledge/adrs` Architecture decision records [ADR, decision record, adrDir, proposed, superseded, close refusal, projects] — Record decisions that outlive a spec and keep them findable
 - `knowledge/feature-map` Feature map [feature map, feature doc, specrun check, specrun features, keywords, bootstrap, projects, qualified id] — Check, bootstrap and update the map of what the product does
 - `knowledge/index` Generated index [index, specrun index, INDEX.md, indexFile, keywords, merge conflict, projects, monorepo] — Find features and decisions by keyword in one generated file
 - `run/accounts` Multiple Claude accounts [accounts, token, fallback, priority, global config, CLAUDE_CODE_OAUTH_TOKEN] — Spread runs over several Claude accounts with priority and fallback
-- `run/dashboard` Run dashboard and controls [dashboard, Ink, run controls, live view, line reporter, retry blocked] — Watch a run live and steer it
-- `run/limits` Usage limits [usage limits, plan window, pause, weekly limit, wait, keep awake] — Let runs wait out plan usage limits
-- `run/orchestration` Run orchestration [run, orchestration, session, resume, all-specs, exit code, lock] — Run a spec's tasks unattended, one agent session each
+- `run/dashboard` Run dashboard and controls [dashboard, Ink, run controls, live view, line reporter, retry blocked, improve] — Watch a run live and steer it
+- `run/limits` Usage limits [usage limits, plan window, pause, weekly limit, wait, keep awake, improve] — Let runs wait out plan usage limits
+- `run/orchestration` Run orchestration [run, orchestration, session, resume, all-specs, exit code, lock, improve] — Run a spec's tasks unattended, one agent session each
 - `run/verify-commit` Verify, fix and commit [verify, commit, parked work, fix rounds, trailers, config change, projects] — Verify each task's work and commit it when green
 - `run/workspace` Run workspace [worktree, branch, workspace, isolated run, setup command, copy files] — Run in an isolated worktree and branch
-- `setup/config` Configuration and init [specrun.config.json, init, config, verify steps, adrDir, indexFile, projects, monorepo] — Configure specrun for a repo
+- `setup/config` Configuration and init [specrun.config.json, init, verify steps, adrDir, indexFile, projects, monorepo, improveEvery] — Configure specrun for a repo
 - `specs/authoring` Planning and writing specs [plan, specrun plan, write-spec, refine, spec folder, planning session, projects] — Plan and write a spec with Claude Code
 - `specs/format` Spec format and status [tasks.yaml, spec format, task brief, status, phases, needs, projects, monorepo] — Describe tasks in a spec and see their status
-- `specs/lifecycle` Spec lifecycle: archive, close, shelve [close, archive, shelve, unshelve, merge, merge conflict, proposed ADR] — Finish, merge, archive or shelve a spec
+- `specs/lifecycle` Spec lifecycle: archive, close, shelve [close, archive, shelve, unshelve, merge, merge conflict, proposed ADR, improve offer] — Finish, merge, archive or shelve a spec
 
 ## Decisions
 

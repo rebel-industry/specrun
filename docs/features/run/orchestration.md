@@ -14,6 +14,8 @@ code:
   - src/runner/
   - src/session/
   - src/cli/commands/run.ts
+  - src/runner/improveRun.ts
+  - src/runner/accountPool.ts
 tests:
   - src/runner/runSpec.spec.ts
   - src/runner/runAll.spec.ts
@@ -21,11 +23,15 @@ tests:
   - src/session/buildPrompt.spec.ts
   - src/session/specrunTools.spec.ts
   - src/session/followUps.spec.ts
+  - src/runner/improveRun.spec.ts
+  - src/runner/accountPool.spec.ts
+  - src/cli/commands/run.spec.ts
 specs:
   - 004-multi-account
   - 005-retry-blocked
   - 006-epics
   - 007-monorepo-support
+  - 008-improve
 adrs:
   - monorepo-projects
 keywords:
@@ -36,6 +42,7 @@ keywords:
   - all-specs
   - exit code
   - lock
+  - improve
 ---
 
 # Run orchestration
@@ -62,6 +69,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - A user can run with several Claude accounts; each session uses the account the run chose, see [run/accounts](accounts.md).
 - A task that ends a session without a result gets a follow-up prompt asking for one before it is blocked.
 - In project mode the task prompt lists the projects, so an agent knows where each lives.
+- A run with the improve option explores the code of its specs unattended after the last task; see [insights/improve](../insights/improve.md).
 
 ## Expectations
 
@@ -74,6 +82,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - Without a global configuration the run uses one implicit account and behaves as before.
 - A blocked task is recovered by a plain run (red check) or by a run with the retry option (all other causes); starting over without the parked work is a deliberate status override.
 - Exit codes are stable: 0 done or stopped on request, 1 failure, 75 weekly limit, 130 interrupted.
+- The improve step runs only after a complete run with exit code 0, once, and never changes the run's exit code, except an abort (130).
 
 ## Pitfalls
 

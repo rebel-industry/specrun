@@ -14,9 +14,11 @@ tests:
   - src/cli/commands/stats.spec.ts
   - src/archive/history.spec.ts
   - src/cli/commands/deviations.spec.ts
+  - src/archive/archiveSpec.spec.ts
 specs:
   - 004-multi-account
   - 007-monorepo-support
+  - 008-improve
 adrs:
   - monorepo-projects
 keywords:
@@ -27,6 +29,7 @@ keywords:
   - history
   - calibration
   - projects
+  - improve
 ---
 
 # Stats, deviations and feedback
@@ -47,6 +50,7 @@ evidence-backed proposals to improve specs, rules and sizes. Output format: [jso
 - With several accounts a user can see segments, turns and cost per account.
 - A user can read stats and deviations as machine-readable output, also during a run.
 - In project mode stats and deviations can be filtered with `--project`, and archived specs keep their projects.
+- A user can see sessions, turns, tokens, context and cost of improve sessions per spec, next to the task numbers and also for archived specs.
 
 ## Expectations
 
@@ -54,7 +58,9 @@ evidence-backed proposals to improve specs, rules and sizes. Output format: [jso
 - Verify timings count every round, also of tasks that did not reach done; specs archived before timings were kept get them from their run log in git.
 - Feedback never changes anything without the user's OK, and never edits the run log or the task list.
 - With very few tasks the numbers are reported but few proposals are made.
+- Improve sessions are no task samples: groups, calibration and the account table stay as they are.
 
 ## Out of scope
 
-- Reviewing and settling single deviations — see [insights/review](review.md).
+- Reviewing and settling single deviations and improvements — see [insights/review](review.md).
+- Running improve sessions — see [insights/improve](improve.md).

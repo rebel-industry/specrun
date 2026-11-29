@@ -19,6 +19,7 @@ tests:
   - src/cli/commands/analyze.spec.ts
 specs:
   - 005-retry-blocked
+  - 008-improve
 keywords:
   - run log
   - events.jsonl
@@ -26,6 +27,7 @@ keywords:
   - analytics
   - task status
   - transcript
+  - improve.finished
 ---
 
 # Run log and analytics
@@ -46,6 +48,7 @@ table and per-session analytics from it. Design: [SRD-2, SRD-5](../../v1/README.
 - A user can see in the log when parked work was restored for a retry; the status still derives from the log, and older logs keep their statuses.
 - A user can see in the log a new session's id as soon as it is known, before the session ends, so a crash mid-session still knows which session to resume; it doesn't count as an extra session.
 - A user can read the status and analytics as machine-readable output.
+- A user can see in the log the findings and the outcome of an unattended improve session per spec, and which improvements were reviewed.
 
 ## Expectations
 
@@ -53,6 +56,7 @@ table and per-session analytics from it. Design: [SRD-2, SRD-5](../../v1/README.
 - Task status is always derived from the log, never stored elsewhere.
 - Events written by a newer specrun version do not break reading by an older one.
 - Analytics come from transcripts kept outside the repository; a missing transcript lowers detail, not correctness of status.
+- An improve session writes its events without a task; findings of a reported result replace the earlier ones, failed and stopped results do not.
 
 ## Pitfalls
 

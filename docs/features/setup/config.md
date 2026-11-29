@@ -9,6 +9,7 @@ code:
   - src/cli/configWizard.ts
   - src/config/globalConfig.ts
   - src/cli/wizard/
+  - src/cli/wizard/afterRun.ts
 tests:
   - src/config/configSchema.spec.ts
   - src/config/loadConfig.spec.ts
@@ -22,17 +23,18 @@ specs:
   - 005-retry-blocked
   - 006-epics
   - 007-monorepo-support
+  - 008-improve
 adrs:
   - monorepo-projects
 keywords:
   - specrun.config.json
   - init
-  - config
   - verify steps
   - adrDir
   - indexFile
   - projects
   - monorepo
+  - improveEvery
 ---
 
 # Configuration and init
@@ -54,16 +56,18 @@ Lets a user set up a repository for specrun and tune how runs behave from one fi
 - An invalid configuration fails with a message naming the key.
 - A user can declare `projects` (name, root, optional summary, feature map folder and index file) to put a monorepo in project mode; without them the repo stays in single-map mode.
 - A check step can be limited to some projects with the step key `projects`; a step without it always runs.
-- Re-running init shows a section menu (workspace, verify steps, docs, projects, limits) and changes only the section picked.
+- Re-running init shows a section menu (workspace, verify steps, docs, projects, limits, after a run) and changes only the section picked.
 - A user can add, edit, reorder and remove check steps in init, including final steps that run once per spec.
 - A user can add projects in init: folders that look like apps are detected and proposed with their check commands, and each project's feature map is scaffolded.
 - A user can switch the feature map and the glossary on or off in init; scaffolding is created and deleting it is confirmed.
+- A user can set `improveEvery` (merged specs between improve offers, or never) and `improveAfterRun`, and ask for them and the finish chime in the init section "After a run".
 
 ## Expectations
 
 - Only the check steps are required; every other key has a default.
 - init never overwrites an existing file without being forced.
 - Task-size ranges only record overruns; they are never enforced.
+- The after-a-run keys are written only when they differ from the default or are already in the file.
 
 ## Pitfalls
 

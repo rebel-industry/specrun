@@ -19,9 +19,13 @@ tests:
   - src/archive/closeAll.spec.ts
   - src/archive/shelveSpec.spec.ts
   - src/archive/unshelveSpec.spec.ts
+  - src/cli/commands/unshelve.spec.ts
+  - src/cli/commands/archive.spec.ts
+  - src/cli/commands/close.spec.ts
 specs:
   - 006-epics
   - 007-monorepo-support
+  - 008-improve
 adrs:
   - monorepo-projects
 keywords:
@@ -32,6 +36,7 @@ keywords:
   - merge
   - merge conflict
   - proposed ADR
+  - improve offer
 ---
 
 # Spec lifecycle: archive, close, shelve
@@ -50,6 +55,8 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 - A user can unshelve a spec, which restores, merges and archives it as merged, or only restores it to continue.
 - Shelved specs are listed separately in status and marked in stats and deviations.
 - In project mode the merge check of close, shelve and unshelve covers the projects of the merged specs.
+- After closing, unshelving with a merge or archiving, a user is offered an improve session once enough specs have merged; see [insights/improve](../insights/improve.md).
+- Archives keep the improvements and the improve summary of the run; unshelve carries the reviewed ones back.
 
 ## Expectations
 

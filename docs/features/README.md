@@ -22,6 +22,7 @@ flowchart LR
     insights_run_log["Run log and analytics"]
     insights_stats["Stats, deviations and feedback"]
     insights_review["Deviation review"]
+    insights_improve["Improve sessions"]
   end
   subgraph knowledge
     knowledge_adrs["Architecture decision records"]
@@ -59,6 +60,10 @@ flowchart LR
   insights_review --> insights_run_log
   insights_review --> insights_stats
   insights_review --> knowledge_adrs
+  insights_improve --> insights_run_log
+  insights_improve --> insights_review
+  insights_improve --> specs_lifecycle
+  insights_improve --> run_orchestration
   knowledge_adrs --> knowledge_feature_map
   knowledge_index --> knowledge_feature_map
   knowledge_index --> knowledge_adrs
@@ -72,6 +77,7 @@ flowchart LR
 
 | ID                                                | Title                                  | Summary                                                                  |
 | ------------------------------------------------- | -------------------------------------- | ------------------------------------------------------------------------ |
+| [insights/improve](insights/improve.md)           | Improve sessions                       | Look for refactorings after specs finish and settle them in the review   |
 | [insights/review](insights/review.md)             | Deviation review                       | Settle agents' reported deviations with Claude Code                      |
 | [insights/run-log](insights/run-log.md)           | Run log and analytics                  | See task status, progress and session analytics derived from the run log |
 | [insights/stats](insights/stats.md)               | Stats, deviations and feedback         | See cost and deviations of finished runs and get improvement proposals   |

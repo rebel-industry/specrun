@@ -18,6 +18,7 @@ tests:
   - src/limits/usageStore.spec.ts
 specs:
   - 004-multi-account
+  - 008-improve
 keywords:
   - usage limits
   - plan window
@@ -25,6 +26,7 @@ keywords:
   - weekly limit
   - wait
   - keep awake
+  - improve
 ---
 
 # Usage limits
@@ -54,6 +56,7 @@ and stops cleanly on the weekly one. Design: [SRD-10, SRD-25, SRD-43](../../v1/R
 - A stored reading decides alone for at most 10 minutes; only a weekly-low reading stays valid until the weekly reset.
 - A broken usage store file is ignored with a warning and never stops work.
 - Accounts whose token cannot read the plan usage directly are measured with a one-word request at start, so the run has limit data before the first task.
+- An improve session after a run uses the same account choice, waiting and switching as a task; with every account below the weekly minimum it is skipped.
 
 ## Pitfalls
 
