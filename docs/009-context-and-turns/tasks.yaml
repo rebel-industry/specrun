@@ -87,3 +87,9 @@ tasks:
     needs: [CT-9]
     size: M
     features: [setup/config, insights/run-log, knowledge/index]
+  - id: CT-12
+    phase: 3
+    title: "Ignore the project index files in init's Prettier option"
+    needs: [CT-11]
+    size: S
+    features: [setup/config]
