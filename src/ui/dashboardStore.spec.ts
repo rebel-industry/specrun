@@ -138,6 +138,15 @@ describe('createDashboardStore', () => {
     ]);
   });
 
+  it('shows the wait for another verify (CTD-10)', () => {
+    const { store } = setup();
+    store.phase({ kind: 'verify-wait', task: 'TR-1', pid: 51234 });
+    expect(store.snapshot().activity?.label).toBe('TR-1 waiting to verify (pid 51234)');
+    expect(store.snapshot().log.at(-1)?.segments).toEqual([
+      { text: 'verify TR-1 waits for another specrun verify (pid 51234) …' },
+    ]);
+  });
+
   it('builds rows from the earlier log and the live updates of the running task', () => {
     const { store } = setup();
     store.plan({ spec, events: [started(1, 'TR-1'), finished(2, 'TR-1', 10, 0.4)] });

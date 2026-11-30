@@ -16,6 +16,7 @@ import { runCommand } from '../process/run.js';
 import { nullReporter, type RunReporter } from './reporter.js';
 import { runSpec, SNAPSHOT_MAX_AGE_MS, type RunAccount, type RunSpecOptions } from './runSpec.js';
 import type { WorktreeConfigValidator } from './selfHosted.js';
+import { createVerifyLock, verifyLockFile, type VerifyLock } from '../verify/verifyLock.js';
 import { createStopRequest, type StopRequest } from './stopRequest.js';
 
 const env = {
@@ -100,6 +101,7 @@ interface Harness {
   stop?: StopRequest;
   validateWorktreeConfig?: WorktreeConfigValidator;
   usageStore?: UsageStore;
+  verifyLock?: VerifyLock;
 }
 
 async function start(h: Harness) {
@@ -134,6 +136,7 @@ async function start(h: Harness) {
         ? {}
         : { validateWorktreeConfig: h.validateWorktreeConfig }),
       ...(h.usageStore === undefined ? {} : { usageStore: h.usageStore }),
+      ...(h.verifyLock === undefined ? {} : { verifyLock: h.verifyLock }),
     },
   );
   return { result, session };
@@ -1616,5 +1619,45 @@ describe('runSpec with parked work (RBD-3 … RBD-9)', () => {
     expect(ofType('task.restored')).toEqual([]);
     expect(logs).toContain('↻ A-1 interrupted after complete_task → verify');
     expect(filesIn(commitOf('A-1'))).toContain('a.txt');
+  });
+
+  it('ends the run interrupted on an abort while waiting to verify, then verifies without a session (CTD-10)', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    const lockFile = verifyLockFile(join(dir, 'home'));
+    mkdirSync(join(dir, 'home', '.specrun', 'locks'), { recursive: true });
+    writeFileSync(lockFile, '4242\n');
+    const verifyLock = createVerifyLock({ file: lockFile, pid: 4243, isAlive: () => true, clock });
+    const controller = new AbortController();
+    const phases: string[] = [];
+    const first = await start({
+      segments: [{ edits: { 'a.txt': 'a' } }],
+      verifyLock,
+      controller,
+      reporter: {
+        ...nullReporter,
+        phase: (phase) => {
+          phases.push(phase.kind);
+          if (phase.kind === 'verify-wait') {
+            expect(phase).toEqual({ kind: 'verify-wait', task: 'A-1', pid: 4242 });
+            controller.abort();
+          }
+        },
+      },
+    });
+    expect(first.result).toEqual({ exitCode: 130, reason: 'interrupted' });
+    expect(phases).toContain('verify-wait');
+    expect(phases).not.toContain('verify');
+    expect(ofType('verify.finished')).toEqual([]);
+    expect(git(worktree, 'diff', '--cached', '--name-only')).toBe('');
+    expect(readFileSync(lockFile, 'utf8')).toBe('4242\n');
+
+    rmSync(lockFile);
+    const { result, session } = await start({ segments: [], verifyLock });
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    expect(session.inputs).toHaveLength(0);
+    expect(ofType('session.started')).toHaveLength(1);
+    expect(ofType('verify.finished').map((e) => e.ok)).toEqual([true]);
+    expect(filesIn(commitOf('A-1'))).toContain('a.txt');
+    expect(existsSync(lockFile)).toBe(false);
   });
 });

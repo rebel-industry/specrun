@@ -122,6 +122,8 @@ export function createEventFormatter(): EventFormatter {
         // A check can take minutes; without this line the log sits on "reported complete".
         case 'verify':
           return one(`verify ${phase.task} round ${phase.round}: ${phase.steps.join(' → ')} …`);
+        case 'verify-wait':
+          return one(`verify ${phase.task} waits for another specrun verify (pid ${phase.pid}) …`);
         case 'verify-step': {
           const { name, ok, durationMs, rerun } = phase.finished;
           const took = stepDuration(durationMs);

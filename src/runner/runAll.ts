@@ -119,7 +119,7 @@ async function mergeBase(
   names: readonly string[],
   deps: Pick<
     RunSpecDeps,
-    'repoRoot' | 'config' | 'run' | 'reporter' | 'session' | 'accounts' | 'signal'
+    'repoRoot' | 'config' | 'run' | 'reporter' | 'session' | 'accounts' | 'signal' | 'verifyLock'
   >,
 ): Promise<number> {
   const git = createGit(workspace, deps.run);
@@ -173,6 +173,7 @@ async function mergeBase(
       cwd: workspace,
       logFile: join(deps.repoRoot, '.specrun', 'logs', 'all', 'merge-verify.log'),
       run: deps.run,
+      ...lockOption(deps),
     });
     if (!verify.ok) {
       await git.resetHard(before);
@@ -184,6 +185,23 @@ async function mergeBase(
     }
   }
   return commits;
+}
+
+/** CTD-10: the merge verify takes turns with the other verifies on the machine, too. */
+function lockOption(deps: Pick<RunSpecDeps, 'verifyLock' | 'reporter' | 'signal'>): {
+  lock?: () => Promise<Lock>;
+} {
+  const { verifyLock, reporter, signal } = deps;
+  if (verifyLock === undefined) return {};
+  return {
+    lock: () =>
+      verifyLock.acquire({
+        signal,
+        onWait: (pid) =>
+          reporter.log('info', `merge verify waits for another specrun verify (pid ${pid}) …`),
+        onWarning: (message) => reporter.log('warn', `merge verify: ${message}`),
+      }),
+  };
 }
 
 function acquireAll(names: readonly string[], deps: RunSpecDeps): Lock[] {

@@ -183,7 +183,9 @@ For each runnable task (dependencies done, lowest open phase first):
    before it counts as red. Red: the same session gets the failure summary and
    tries again, up to `verifyFixRounds` times; still red → the task is blocked. The spec's last
    task (every other task done) also runs the `verifyFinal` steps, e.g. the full test suite when
-   `verify` tests only what the change touches.
+   `verify` tests only what the change touches. Runs on one machine take turns verifying
+   (`~/.specrun/locks/verify.lock`, also for merge verifies), so test suites don't slow each
+   other into timeouts; agents keep working in parallel.
 4. **Commit** — green: one commit on the spec branch, message from the agent plus
    `Specrun-Task` / `Specrun-Session` trailers.
 

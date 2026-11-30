@@ -54,6 +54,7 @@ import { loadSpec, specDir } from '../spec/loadSpec.js';
 import type { SpecTask } from '../spec/specSchema.js';
 import { specProjects, taskProjects } from '../spec/specProjects.js';
 import { finalVerifySteps, runVerify, verifySteps, type VerifyResult } from '../verify/verify.js';
+import type { VerifyLock } from '../verify/verifyLock.js';
 import {
   configDeviation,
   invalidConfigResult,
@@ -109,6 +110,8 @@ export interface RunSpecDeps {
   validateWorktreeConfig?: WorktreeConfigValidator;
   /** Usage known from other commands, and where this run's readings go. Default: none. */
   usageStore?: UsageStore;
+  /** CTD-11: one verify at a time on the machine. Default: none, nothing is locked. */
+  verifyLock?: VerifyLock;
 }
 
 export type RunReason = EventOf<'run.finished'>['reason'];
@@ -559,18 +562,34 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
             final: isLastOpenTask(spec, currentState(), task.id) ? specProjects(spec) : 'skip',
           }),
         ];
-        reporter.phase({
+        const verifyPhase: RunPhase = {
           kind: 'verify',
           task: task.id,
           round,
           steps: steps.map((step) => step.name),
-        });
+        };
+        const verifyLock = deps.verifyLock;
+        if (verifyLock === undefined) reporter.phase(verifyPhase);
         try {
           verify = await runVerify({
             steps,
             cwd: worktree,
             logFile,
             run: deps.run,
+            // CTD-10: inside the try, so an abort while waiting still resets the index.
+            ...(verifyLock === undefined
+              ? {}
+              : {
+                  lock: async () => {
+                    const lock = await verifyLock.acquire({
+                      signal,
+                      onWait: (pid) => reporter.phase({ kind: 'verify-wait', task: task.id, pid }),
+                      onWarning: (message) => reporter.log('warn', `${task.id}: ${message}`),
+                    });
+                    reporter.phase(verifyPhase);
+                    return lock;
+                  },
+                }),
             onStep: (finished, next) =>
               reporter.phase({ kind: 'verify-step', task: task.id, finished, next }),
           });

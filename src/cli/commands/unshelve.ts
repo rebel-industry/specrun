@@ -8,7 +8,7 @@ import {
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { runCommand, runInteractive } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
-import type { CliDeps } from '../cliDeps.js';
+import { machineVerifyLock, type CliDeps } from '../cliDeps.js';
 import { conflictResolvers } from '../conflictSession.js';
 import { offerImprove } from '../offerImprove.js';
 import { archiveLines } from './archive.js';
@@ -99,6 +99,7 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
           run: overrides.run ?? runCommand,
           now: deps.now,
           isAlive: overrides.isAlive ?? isProcessAlive,
+          verifyLock: machineVerifyLock(deps),
           onProgress: (step) => deps.stdout(`${progressLine(step)}\n`),
           ...conflictResolvers(repoRoot, config, deps, overrides.launch ?? runInteractive),
         },

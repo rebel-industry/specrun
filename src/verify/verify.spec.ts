@@ -2,7 +2,8 @@ import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { runCommand } from '../process/run.js';
+import { runCommand, type ProcessRunner } from '../process/run.js';
+import type { Lock } from '../runner/lock.js';
 import { finalVerifySteps, runVerify, summarizeFailure, verifySteps } from './verify.js';
 
 let dir: string;
@@ -92,6 +93,67 @@ describe('runVerify', () => {
     expect(result.summary).toContain('error TS2322');
     expect(result.summary).toContain(logFile);
     expect(readFileSync(logFile, 'utf8')).not.toContain('never');
+  });
+
+  describe('with a lock (CTD-10)', () => {
+    /** Records the lock's life next to the steps that ran while it was held. */
+    function recordingLock(events: string[]): () => Promise<Lock> {
+      return () => {
+        events.push('acquire');
+        return Promise.resolve({ release: () => void events.push('release') });
+      };
+    }
+
+    const recordingRunner =
+      (events: string[], code: number): ProcessRunner =>
+      (_command, args) => {
+        events.push(`step ${args.join(' ')}`);
+        return Promise.resolve({ code, stdout: '', stderr: '', durationMs: 5 });
+      };
+
+    it('holds it around every step and releases it after green', async () => {
+      const events: string[] = [];
+      const result = await runVerify({
+        steps: [
+          { name: 'types', command: 'tsc' },
+          { name: 'tests', command: 'vitest' },
+        ],
+        cwd: dir,
+        logFile,
+        run: recordingRunner(events, 0),
+        lock: recordingLock(events),
+      });
+      expect(result.ok).toBe(true);
+      expect(events).toEqual(['acquire', 'step -c tsc', 'step -c vitest', 'release']);
+    });
+
+    it('releases it after red, the rerun included', async () => {
+      const events: string[] = [];
+      const result = await runVerify({
+        steps: [{ name: 'tests', command: 'vitest' }],
+        cwd: dir,
+        logFile,
+        run: recordingRunner(events, 1),
+        lock: recordingLock(events),
+      });
+      expect(result.ok).toBe(false);
+      expect(events).toEqual(['acquire', 'step -c vitest', 'step -c vitest', 'release']);
+    });
+
+    it('releases it when the runner throws', async () => {
+      const events: string[] = [];
+      const failing: ProcessRunner = () => Promise.reject(new Error('spawn sh ENOENT'));
+      await expect(
+        runVerify({
+          steps: [{ name: 'tests', command: 'vitest' }],
+          cwd: dir,
+          logFile,
+          run: failing,
+          lock: recordingLock(events),
+        }),
+      ).rejects.toThrow('spawn sh ENOENT');
+      expect(events).toEqual(['acquire', 'release']);
+    });
   });
 });
 

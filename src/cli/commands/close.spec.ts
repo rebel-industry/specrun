@@ -13,7 +13,7 @@ import {
 } from '../../../test/fixtures/specRepo.js';
 import { blockedTask, doneTask } from '../../../test/fixtures/taskEvents.js';
 import { runCommand, type InteractiveRunner, type ProcessRunner } from '../../process/run.js';
-import { register } from './close.js';
+import { progressLine, register } from './close.js';
 
 const env = {
   ...process.env,
@@ -308,5 +308,16 @@ describe('specrun close', () => {
       expect(out).toContain('11 specs merged.');
       expect(out).toContain('Later: specrun improve');
     });
+  });
+});
+
+describe('progressLine', () => {
+  it('names the wait for another verify without a task (CTD-10)', () => {
+    expect(progressLine({ step: 'verify-wait', pid: 51234 })).toBe(
+      'verify waits for another specrun verify (pid 51234) …',
+    );
+    expect(
+      progressLine({ step: 'verify-unlocked', message: 'waited 60 minutes for the verify lock' }),
+    ).toBe('warning: waited 60 minutes for the verify lock');
   });
 });

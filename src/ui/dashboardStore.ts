@@ -98,6 +98,8 @@ function phaseLabel(phase: RunPhase): string {
       return `${phase.task} agent`;
     case 'verify':
       return `${phase.task} verify: ${phase.steps[0] ?? ''}`;
+    case 'verify-wait':
+      return `${phase.task} waiting to verify (pid ${phase.pid})`;
     case 'verify-step':
       return phase.next === null ? `${phase.task} verify` : `${phase.task} verify: ${phase.next}`;
     case 'commit':

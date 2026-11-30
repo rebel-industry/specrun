@@ -16,6 +16,7 @@ import { SPEC_FILE, specDir } from '../spec/loadSpec.js';
 import { specProjects } from '../spec/specProjects.js';
 import { SpecSchema } from '../spec/specSchema.js';
 import { deviationId } from '../stats/aggregate.js';
+import type { VerifyLock } from '../verify/verifyLock.js';
 import { archiveSpec, type ArchiveDeps, type ArchiveResult } from './archiveSpec.js';
 import {
   mergeInto,
@@ -47,6 +48,8 @@ export interface UnshelveDeps extends ArchiveDeps {
   onProgress?: (step: UnshelveStep) => void;
   /** As for close: resolves a conflicted merge; without it a conflict aborts the merge. */
   resolveConflicts?: NonNullable<CloseDeps['resolveConflicts']>;
+  /** As for close: the merge verify takes turns with the other verifies on the machine. */
+  verifyLock?: VerifyLock;
 }
 
 /** How the local branch relates to the one the remote has. */

@@ -3,7 +3,10 @@ import { join } from 'node:path';
 import type { Config } from '../config/configSchema.js';
 import { EVENTS_FILE } from '../events/eventStore.js';
 import { specWorkspace, type SpecWorkspace } from '../git/workspace.js';
+import { systemClock } from '../limits/clock.js';
+import { isProcessAlive } from '../runner/lock.js';
 import { specDir } from '../spec/loadSpec.js';
+import { createVerifyLock, verifyLockFile, type VerifyLock } from '../verify/verifyLock.js';
 import { createTerminalPrompter, type Prompter } from './prompter.js';
 
 /** What every command needs from its surroundings; tests pass temp dirs and capturing writers. */
@@ -31,6 +34,16 @@ export function defaultCliDeps(): CliDeps {
     prompter: () => createTerminalPrompter(),
     homedir,
   };
+}
+
+/** CTD-11: the machine-wide verify lock under the home folder; only the CLI builds it. */
+export function machineVerifyLock(deps: Pick<CliDeps, 'homedir'>): VerifyLock {
+  return createVerifyLock({
+    file: verifyLockFile(deps.homedir()),
+    pid: process.pid,
+    isAlive: isProcessAlive,
+    clock: systemClock,
+  });
 }
 
 export interface ActiveSpecFiles {

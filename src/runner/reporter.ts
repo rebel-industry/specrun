@@ -38,6 +38,8 @@ export type RunPhase =
   | { kind: 'agent'; task: string }
   /** `steps`: the verify step names, in order. */
   | { kind: 'verify'; task: string; round: number; steps: string[] }
+  /** CTD-10: the verify waits for another specrun's verify (`pid`) on the machine. */
+  | { kind: 'verify-wait'; task: string; pid: number }
   /** A verify step finished; `next` runs now (null: verify is over). */
   | { kind: 'verify-step'; task: string; finished: VerifyStepResult; next: string | null }
   | { kind: 'commit'; task: string }

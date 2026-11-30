@@ -24,7 +24,7 @@ import {
   type ProcessRunner,
 } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
-import type { CliDeps } from '../cliDeps.js';
+import { machineVerifyLock, type CliDeps } from '../cliDeps.js';
 import { openTasks } from '../afterRun.js';
 import { conflictResolvers } from '../conflictSession.js';
 import { stepDuration } from '../eventLines.js';
@@ -57,6 +57,10 @@ export function progressLine(step: CloseStep): string {
       );
     case 'verify':
       return `verify after the merge: ${step.steps.join(' → ')} …`;
+    case 'verify-wait':
+      return `verify waits for another specrun verify (pid ${step.pid}) …`;
+    case 'verify-unlocked':
+      return `warning: ${step.message}`;
     case 'verify-step': {
       const { name, ok, durationMs, rerun } = step.finished;
       const verdict = ok ? (rerun ? 'ok on rerun' : 'ok') : rerun ? 'failed twice' : 'failed';
@@ -104,6 +108,7 @@ function closeDepsOf(
     run: overrides.run ?? runCommand,
     now: deps.now,
     isAlive: overrides.isAlive ?? isProcessAlive,
+    verifyLock: machineVerifyLock(deps),
     onProgress: (step: CloseStep) => deps.stdout(`${progressLine(step)}\n`),
     ...conflictResolvers(repoRoot, config, deps, overrides.launch ?? runInteractive),
   };

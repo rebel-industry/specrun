@@ -16,6 +16,7 @@ import {
   type VerifyResult,
   type VerifyStepResult,
 } from '../verify/verify.js';
+import type { VerifyLock } from '../verify/verifyLock.js';
 import { archiveSpec, type ArchiveDeps, type ArchiveResult } from './archiveSpec.js';
 import { refuseShelved } from './history.js';
 import {
@@ -42,6 +43,8 @@ export interface CloseDeps extends ArchiveDeps {
    * session on this terminal). Without it a conflicting merge is aborted.
    */
   resolveConflicts?: (conflict: MergeConflict) => Promise<void>;
+  /** CTD-11: the merge verify takes turns with the other verifies on the machine. Default: none. */
+  verifyLock?: VerifyLock;
 }
 
 export interface MergeConflict {
@@ -60,6 +63,9 @@ export type CloseStep =
   | { step: 'merge'; branch: string; into: string; commits: number; fastForward: boolean }
   | { step: 'resolve'; branch: string; into: string; conflicts: string[] }
   | { step: 'verify'; steps: string[] }
+  /** CTD-10: the merge verify waits for another specrun's verify (`pid`). */
+  | { step: 'verify-wait'; pid: number }
+  | { step: 'verify-unlocked'; message: string }
   | { step: 'verify-step'; finished: VerifyStepResult }
   | { step: 'archive'; spec: string };
 
@@ -289,6 +295,7 @@ export async function mergeInto(
     // Only a real merge makes a tree no task verified.
     if (!fastForward) {
       const steps = finalVerifySteps(config, projects);
+      const verifyLock = deps.verifyLock;
       deps.onProgress?.({ step: 'verify', steps: steps.map((step) => step.name) });
       verify = await runVerify({
         steps,
@@ -296,6 +303,15 @@ export async function mergeInto(
         logFile: join(repoRoot, '.specrun', 'logs', logName, 'close-verify.log'),
         run: deps.run,
         onStep: (finished) => deps.onProgress?.({ step: 'verify-step', finished }),
+        ...(verifyLock === undefined
+          ? {}
+          : {
+              lock: () =>
+                verifyLock.acquire({
+                  onWait: (pid) => deps.onProgress?.({ step: 'verify-wait', pid }),
+                  onWarning: (message) => deps.onProgress?.({ step: 'verify-unlocked', message }),
+                }),
+            }),
       });
       if (!verify.ok) {
         throw new SpecrunError(

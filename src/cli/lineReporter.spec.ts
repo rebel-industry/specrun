@@ -145,6 +145,14 @@ describe('createLineReporter', () => {
     ]);
   });
 
+  it('prints the wait for another verify once (CTD-10)', () => {
+    const { lines, reporter } = setup();
+    reporter.phase({ kind: 'verify-wait', task: 'SR-2', pid: 51234 });
+    expect(lines.map((line) => line.slice(9))).toEqual([
+      'verify SR-2 waits for another specrun verify (pid 51234) …\n',
+    ]);
+  });
+
   it('ignores events without a line and throttles waiting to every 10 minutes', () => {
     const { lines, reporter, advance } = setup();
     reporter.event(

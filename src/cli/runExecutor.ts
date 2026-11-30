@@ -44,7 +44,7 @@ import { createInkReporter, type InkReporter } from '../ui/createInkReporter.js'
 import { accountsFor } from './accountsFor.js';
 import { openTasks } from './afterRun.js';
 import { summaryMarkdown, summaryRows } from './allSummary.js';
-import type { CliDeps } from './cliDeps.js';
+import { machineVerifyLock, type CliDeps } from './cliDeps.js';
 import { createLineReporter } from './lineReporter.js';
 import { createRunControls, type RunControls } from './runControls.js';
 import { table } from './table.js';
@@ -275,6 +275,7 @@ export async function createRunExecutor(
           now: deps.now,
           onWarning: (message) => reporter?.log('warn', message),
         }),
+        verifyLock: machineVerifyLock(deps),
         reporter,
         signal: controller.signal,
         stop: controls.stop,
