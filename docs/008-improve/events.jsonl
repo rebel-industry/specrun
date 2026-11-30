@@ -194,3 +194,4 @@
 {"v":1,"at":"2026-11-29T23:08:51.230Z","runId":"158a99a2-ab17-489c-beb4-19202d5f443d","t":"run.finished","reason":"done"}
 {"v":1,"at":"2026-11-29T23:54:52.200Z","runId":"facd9e99-ff96-4966-8aff-f4ea66d3bff5","t":"run.started","spec":"008-improve","branch":"specrun/008-improve","base":"HEAD","version":"0.6.0","options":{"retryBlocked":false}}
 {"v":1,"at":"2026-11-29T23:54:52.209Z","runId":"facd9e99-ff96-4966-8aff-f4ea66d3bff5","t":"run.finished","reason":"done"}
+{"v":1,"at":"2026-11-30T00:06:16.137Z","runId":"review-9178c2bb-72ab-44d9-b8a7-e1a926242d8c","t":"deviations.reviewed","deviations":[{"task":"IM-18","id":"741ce8b3f824"}]}
