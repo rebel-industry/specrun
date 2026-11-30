@@ -25,12 +25,13 @@ import {
   type MergeResult,
 } from './closeSpec.js';
 import { archiveRoot, isShelved, readArchivedHistory } from './history.js';
+import { refuseUnreviewed, type Unreviewed } from './remainingWork.js';
 
 export interface UnshelveOptions {
   spec: string;
   /** Branch to revive the spec on and merge into; default the main checkout's current one. */
   into?: string;
-  /** Merge and archive although tasks are unfinished. */
+  /** Merge and archive although tasks are unfinished or findings unreviewed. */
   force: boolean;
   /** False (`--no-merge`): only make the spec live again, for `specrun run`. */
   merge: boolean;
@@ -73,6 +74,8 @@ export interface UnshelveResult {
         deletedBranch: string | null;
         /** Still-proposed ADRs of the spec; only non-empty with `force` (IXD-14). */
         proposedAdrs: string[];
+        /** Findings no review settled; only non-zero with `force`. */
+        unreviewed: Unreviewed;
       })
     | null;
 }
@@ -269,6 +272,19 @@ export async function unshelveSpec(
       ]);
     }
   }
+  // Reviews of a shelved spec mark history.json, so it knows better than the branch's log.
+  const unreviewed = options.merge
+    ? refuseUnreviewed(
+        [
+          {
+            spec: name,
+            deviations: history.deviations.filter((d) => !d.reviewed).length,
+            improvements: history.improvements.filter((i) => !i.reviewed).length,
+          },
+        ],
+        { force: options.force, otherwise: 'use --no-merge, or unshelve with --force' },
+      )
+    : { deviations: 0, improvements: 0 };
   const proposedAdrs = options.merge
     ? refuseProposedAdrs(
         [{ spec: name, ids: await proposedAdrsOnBranch(git, config, branch, name) }],
@@ -359,7 +375,7 @@ export async function unshelveSpec(
     await git.deleteBranch(branch, true);
     deletedBranch = branch;
   }
-  return { ...result, closed: { ...merged, archive, deletedBranch, proposedAdrs } };
+  return { ...result, closed: { ...merged, archive, deletedBranch, proposedAdrs, unreviewed } };
 }
 
 /** Names what the review-marks commit carries back. */

@@ -61,7 +61,7 @@ export function unshelveLines(name: string, result: UnshelveResult): string[] {
     return lines;
   }
   lines.push(
-    ...warningLines(closed.proposedAdrs),
+    ...warningLines(closed),
     `Closed ${name}: ${merged(closed)}`,
     ...archiveLines(name, closed.archive),
   );
@@ -81,7 +81,7 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
     .description('Bring a shelved spec back, merge it and archive it as merged')
     .argument('<spec>', 'spec folder name')
     .option('--into <branch>', 'revive and merge on this branch instead of the checked-out one')
-    .option('--force', 'merge although tasks are unfinished or ADRs proposed')
+    .option('--force', 'merge although tasks are unfinished, findings unreviewed or ADRs proposed')
     .option('--no-merge', 'only bring the spec back, to finish it with specrun run')
     .action(async (name: string, flags: { into?: string; force?: boolean; merge: boolean }) => {
       const repoRoot = findRepoRoot(deps.cwd);

@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { proposedAdrsWarning } from '../../adr/proposedAdrs.js';
 import { closeAll } from '../../archive/closeAll.js';
 import { closeSpec, type CloseStep, type MergeResult } from '../../archive/closeSpec.js';
+import { unreviewedWarning, type Unreviewed } from '../../archive/remainingWork.js';
 import type { Config } from '../../config/configSchema.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { SpecrunError } from '../../errors.js';
@@ -58,10 +59,11 @@ export function merged(result: MergeResult): string {
   );
 }
 
-/** The IXD-14 warning of a forced close, as report lines; shared with `specrun unshelve`. */
-export function warningLines(proposedAdrs: string[]): string[] {
-  const warning = proposedAdrsWarning(proposedAdrs);
-  return warning === null ? [] : [warning];
+/** The warnings of a forced close, as report lines; shared with `specrun unshelve`. */
+export function warningLines(forced: { proposedAdrs: string[]; unreviewed: Unreviewed }): string[] {
+  return [unreviewedWarning(forced.unreviewed), proposedAdrsWarning(forced.proposedAdrs)].filter(
+    (line) => line !== null,
+  );
 }
 
 export interface CloseTarget {
@@ -99,7 +101,7 @@ export async function runClose(
         into: result.into,
         archived: result.archived.map(({ spec }) => spec),
         lines: [
-          ...warningLines(result.proposedAdrs),
+          ...warningLines(result),
           `Closed ${result.archived.length} spec(s): ${merged(result)}`,
           ...result.archived.flatMap(({ spec, archive }) => archiveLines(spec, archive)),
           `  removed ${worktree}branch ${result.branch}`,
@@ -111,7 +113,7 @@ export async function runClose(
       into: result.into,
       archived: [target.spec],
       lines: [
-        ...warningLines(result.proposedAdrs),
+        ...warningLines(result),
         `Closed ${target.spec}: ${merged(result)}`,
         ...archiveLines(target.spec, result.archive),
         ...(result.deletedBranch === null ? [] : [`  deleted branch ${result.deletedBranch}`]),
@@ -134,7 +136,7 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
     .argument('[spec]', 'spec folder name')
     .option('--all', 'close every spec of specrun run --all (its shared branch)')
     .option('--into <branch>', 'merge into this branch instead of the checked-out one')
-    .option('--force', 'close although tasks are unfinished or ADRs proposed')
+    .option('--force', 'close although tasks are unfinished, findings unreviewed or ADRs proposed')
     .action(
       async (
         name: string | undefined,

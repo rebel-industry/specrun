@@ -70,9 +70,11 @@ afterEach(() => {
   rmSync(remote, { recursive: true, force: true });
 });
 
+const withDeviation = doneTask('D-1', 5, 0.1, completed) + doneTask('D-2', 5, 0.1);
+
 /** Work on the spec branch, then shelved; main moves on meanwhile. */
 async function shelved(
-  events = doneTask('D-1', 5, 0.1, completed) + doneTask('D-2', 5, 0.1),
+  events = doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1),
   adrStatus?: 'proposed' | 'accepted',
 ) {
   writeFileSync(join(worktree, 'specrun', 'specs', 'demo', 'events.jsonl'), events);
@@ -125,6 +127,18 @@ describe('unshelveSpec', () => {
 
     const { result } = await unshelve({ force: true });
     expect(result.closed?.proposedAdrs).toEqual(['quest-state-machine']);
+  });
+
+  it('refuses unreviewed deviations before touching anything; --no-merge revives', async () => {
+    await shelved(withDeviation);
+    const head = git(repo, 'rev-parse', 'HEAD');
+
+    await expect(unshelve()).rejects.toMatchObject({
+      summary: 'Cannot close demo: 1 unreviewed deviation',
+      details: ['Run `specrun review demo` first, use --no-merge, or unshelve with --force.'],
+    });
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
+    expect((await unshelve({ merge: false })).result.closed).toBeNull();
   });
 
   it('is not blocked by an accepted ADR', async () => {
@@ -234,7 +248,7 @@ describe('unshelveSpec', () => {
   });
 
   it('carries review marks of history.json into the branch log and the new archive', async () => {
-    await shelved();
+    await shelved(withDeviation);
     const file = join(repo, 'specrun', 'specs', 'archive', 'demo', HISTORY_FILE);
     const history = JSON.parse(readFileSync(file, 'utf8')) as History;
     history.deviations = history.deviations.map((d) => ({ ...d, reviewed: true }));
@@ -270,7 +284,8 @@ describe('unshelveSpec', () => {
     writeFileSync(file, JSON.stringify(history));
     git(repo, 'commit', '-q', '-am', 'review');
 
-    const { result } = await unshelve();
+    const { result } = await unshelve({ force: true });
+    expect(result.closed?.unreviewed).toEqual({ deviations: 1, improvements: 1 });
     expect(result.carriedReviewed).toBe(1);
     expect(git(repo, 'log', '--format=%s').split('\n')).toContain(
       'chore(specrun): demo reviewed improvements',

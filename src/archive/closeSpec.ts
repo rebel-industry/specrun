@@ -1,9 +1,7 @@
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { SpecrunError } from '../errors.js';
-import { EVENTS_FILE, readEvents } from '../events/eventStore.js';
-import { deriveState } from '../events/taskState.js';
-import { refuseProposedAdrs, proposedAdrsOf } from '../adr/proposedAdrs.js';
+import { refuseProposedAdrs } from '../adr/proposedAdrs.js';
 import { createGit } from '../git/git.js';
 import { runsShared, SHARED_BRANCH } from '../git/workspace.js';
 import { PROTECTED_BRANCHES, worktreePath } from '../git/worktree.js';
@@ -20,12 +18,19 @@ import {
 } from '../verify/verify.js';
 import { archiveSpec, type ArchiveDeps, type ArchiveResult } from './archiveSpec.js';
 import { refuseShelved } from './history.js';
+import {
+  refuseUnreviewed,
+  remainingWork,
+  unfinishedCount,
+  type RemainingWork,
+  type Unreviewed,
+} from './remainingWork.js';
 
 export interface CloseOptions {
   spec: string;
   /** Branch to merge into; default the main checkout's current one. */
   into?: string;
-  /** Passed to archive: close although tasks are unfinished. */
+  /** Passed to archive: close although tasks are unfinished or findings unreviewed. */
   force: boolean;
 }
 
@@ -76,6 +81,8 @@ export interface CloseResult extends MergeResult {
   deletedBranch: string | null;
   /** Ids of ADRs of the spec that were still proposed; only non-empty with `force` (IXD-14). */
   proposedAdrs: string[];
+  /** Findings no review settled; only non-zero with `force`. */
+  unreviewed: Unreviewed;
 }
 
 /** `--into`, else the main checkout's branch, else (checkout on the spec branch) main / master. */
@@ -94,12 +101,17 @@ export async function targetBranch(
   ]);
 }
 
-/** Merges the spec branch into the main checkout's branch, verifies a real merge, archives. */
-export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise<CloseResult> {
-  const { repoRoot, config } = deps;
-  const name = options.spec;
-  const git = createGit(repoRoot, deps.run);
+/** Where a closable spec lives. */
+interface ClosableSpec {
+  branch: string;
+  /** Root of the live copy: the worktree while it exists (SRD-4), else the checkout. */
+  base: string;
+  worktree: string | null;
+}
 
+/** What no run or review can fix: a live run, the shared branch, a missing branch. */
+async function locateClosable(name: string, deps: CloseDeps): Promise<ClosableSpec> {
+  const { repoRoot, config } = deps;
   refuseShelved(repoRoot, config, name);
   const pid = readLockPid(lockFile(repoRoot, name));
   if (pid !== null && deps.isAlive(pid)) {
@@ -113,45 +125,84 @@ export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise
       'close them together with specrun close --all',
     ]);
   }
-  // The worktree has the live copy of the spec and its log (SRD-4).
-  const worktree = worktreePath(repoRoot, name);
-  const base = existsSync(worktree) ? worktree : repoRoot;
-  const loaded = loadSpec(base, config, name);
-  const branch = loaded.spec.branch ?? `specrun/${name}`;
-  if (!(await git.branchExists(branch))) {
+  const path = worktreePath(repoRoot, name);
+  const worktree = existsSync(path) ? path : null;
+  const base = worktree ?? repoRoot;
+  const branch = loadSpec(base, config, name).spec.branch ?? `specrun/${name}`;
+  if (!(await createGit(repoRoot, deps.run).branchExists(branch))) {
     throw new SpecrunError('git-failed', `Branch ${branch} does not exist`, [
       'nothing to merge — use specrun archive if the spec is already merged',
     ]);
   }
+  return { branch, base, worktree };
+}
 
+async function refuseDirtyWorktree(worktree: string, deps: CloseDeps): Promise<void> {
+  if (await createGit(worktree, deps.run).isClean()) return;
+  throw new SpecrunError('git-failed', `Worktree ${worktree} has uncommitted changes`, [
+    'commit or discard them first — only committed work is merged',
+  ]);
+}
+
+async function refuseDirtyCheckout(deps: CloseDeps): Promise<void> {
+  if (await createGit(deps.repoRoot, deps.run).isClean()) return;
+  throw new SpecrunError('checkout-dirty', `The main checkout ${deps.repoRoot} has changes`, [
+    'commit or stash them before merging',
+  ]);
+}
+
+/** Only committed work is merged; shared with `close --all`. */
+export async function refuseDirty(worktree: string | null, deps: CloseDeps): Promise<void> {
+  if (worktree !== null) await refuseDirtyWorktree(worktree, deps);
+  await refuseDirtyCheckout(deps);
+}
+
+/**
+ * The dirty checks before a run or review is offered. A workspace with unfinished tasks may hold
+ * an interrupted task's work, which the offered run continues; everything else must be clean.
+ */
+export async function refuseDirtyBeforeOffer(
+  worktree: string | null,
+  works: readonly RemainingWork[],
+  deps: CloseDeps,
+): Promise<void> {
+  if (unfinishedCount(works) === 0) return refuseDirty(worktree, deps);
+  if (worktree !== null) await refuseDirtyCheckout(deps);
+}
+
+/** Throws what no run or review can fix; returns what is left to do before the close. */
+export async function remainingBeforeClose(
+  name: string,
+  deps: CloseDeps,
+): Promise<RemainingWork[]> {
+  const { base, worktree } = await locateClosable(name, deps);
+  const works = [remainingWork(base, deps.config, name)];
+  await refuseDirtyBeforeOffer(worktree, works, deps);
+  return works;
+}
+
+/** Merges the spec branch into the main checkout's branch, verifies a real merge, archives. */
+export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise<CloseResult> {
+  const { repoRoot, config } = deps;
+  const name = options.spec;
+  const git = createGit(repoRoot, deps.run);
+
+  const { branch, base, worktree } = await locateClosable(name, deps);
+  const loaded = loadSpec(base, config, name);
   // Checked before merging, so a refusal leaves nothing half done.
-  if (!options.force) {
-    const state = deriveState(loaded.spec, readEvents(join(loaded.dir, EVENTS_FILE)).events);
-    const open = loaded.spec.tasks
-      .map((task) => ({ id: task.id, status: state.tasks.get(task.id)?.status ?? 'todo' }))
-      .filter((task) => task.status !== 'done')
-      .map((task) => `${task.id} (${task.status})`);
-    if (open.length > 0) {
-      throw new SpecrunError('spec-invalid', `Spec "${name}" has unfinished tasks`, [
-        ...open,
-        'finish them (specrun run), or close with --force',
-      ]);
-    }
-  }
-  const proposedAdrs = refuseProposedAdrs(
-    [{ spec: name, ids: proposedAdrsOf(base, config, [name]) }],
-    options.force,
-  );
-  if (base === worktree && !(await createGit(worktree, deps.run).isClean())) {
-    throw new SpecrunError('git-failed', `Worktree ${worktree} has uncommitted changes`, [
-      'commit or discard them first — only committed work is merged',
+  const work = remainingWork(base, config, name);
+  if (!options.force && work.unfinished.length > 0) {
+    throw new SpecrunError('spec-invalid', `Spec "${name}" has unfinished tasks`, [
+      ...work.unfinished.map((task) => `${task.id} (${task.status})`),
+      'finish them (specrun run), or close with --force',
     ]);
   }
-  if (!(await git.isClean())) {
-    throw new SpecrunError('checkout-dirty', `The main checkout ${repoRoot} has changes`, [
-      'commit or stash them before merging',
-    ]);
-  }
+  const unreviewed = refuseUnreviewed([work], {
+    force: options.force,
+    otherwise: 'or close with --force',
+  });
+  const proposedAdrs = refuseProposedAdrs([{ spec: name, ids: work.proposedAdrs }], options.force);
+  await refuseDirty(worktree, deps);
 
   const merged = await mergeInto(
     { branch, into: options.into, again: `specrun close ${name}`, logName: name },
@@ -167,7 +218,7 @@ export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise
     await git.deleteBranch(branch, true);
     deletedBranch = branch;
   }
-  return { ...merged, archive, deletedBranch, proposedAdrs };
+  return { ...merged, archive, deletedBranch, proposedAdrs, unreviewed };
 }
 
 export interface MergeTarget {

@@ -7,7 +7,7 @@ import { eventLine, makeTempRepo, writeDemoSpec } from '../../test/fixtures/spec
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema } from '../config/configSchema.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
-import { closeAll } from './closeAll.js';
+import { closeAll, remainingBeforeCloseAll } from './closeAll.js';
 import { closeSpec } from './closeSpec.js';
 
 const env = {
@@ -85,6 +85,28 @@ describe('closeAll', () => {
       details: ['demo: D-2 (todo)', expect.stringContaining('--force')],
     });
     expect(existsSync(join(repo, 'feature.txt'))).toBe(false);
+  });
+
+  it('refuses unreviewed deviations of a member, and reports what is left', async () => {
+    const completed = eventLine({
+      t: 'task.completed',
+      task: 'D-1',
+      sessionId: null,
+      payload: {
+        summary: 'Added the order export',
+        commitMessage: 'feat: order export',
+        notes: [],
+        deviations: [{ kind: 'scope', what: 'added a CSV header', why: 'importers need it' }],
+      },
+    });
+    ranShared(doneTask('D-1', 5, 0.1, completed) + doneTask('D-2', 5, 0.1));
+    const all = { ...deps, repoRoot: repo };
+
+    expect(await remainingBeforeCloseAll(all)).toMatchObject([{ spec: 'demo', deviations: 1 }]);
+    await expect(closeAll({ force: false }, all)).rejects.toMatchObject({
+      summary: 'Cannot close demo: 1 unreviewed deviation',
+    });
+    expect((await closeAll({ force: true }, all)).unreviewed.deviations).toBe(1);
   });
 
   it('refuses a proposed ADR of a member spec before merging, unless forced', async () => {
