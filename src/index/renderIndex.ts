@@ -2,6 +2,7 @@ import type { AdrSet } from '../adr/loadAdrs.js';
 import type { Config } from '../config/configSchema.js';
 import type { ResolvedProject } from '../config/projects.js';
 import type { FeatureMap } from '../features/loadFeatureMap.js';
+import { prettierInline as text } from '../markdown/inlineText.js';
 
 const NONE = '_None._';
 
@@ -10,7 +11,9 @@ function byId<T extends { id: string }>(items: T[]): T[] {
 }
 
 function keywordSuffix(keywords: readonly string[] | undefined): string {
-  return keywords === undefined || keywords.length === 0 ? '' : ` [${keywords.join(', ')}]`;
+  return keywords === undefined || keywords.length === 0
+    ? ''
+    : ` [${keywords.map(text).join(', ')}]`;
 }
 
 function featureLines(map: FeatureMap | null): string[] {
@@ -18,7 +21,7 @@ function featureLines(map: FeatureMap | null): string[] {
   const lines = byId(rows).map((row) => {
     const doc = map?.docs.find((candidate) => candidate.idFromPath === row.id);
     const keywords = doc?.frontmatter?.keywords;
-    return `- \`${row.id}\` ${row.title}${keywordSuffix(keywords)} — ${row.summary}`;
+    return `- \`${row.id}\` ${text(row.title)}${keywordSuffix(keywords)} — ${text(row.summary)}`;
   });
   return lines.length === 0 ? [NONE] : lines;
 }
@@ -28,7 +31,7 @@ function decisionLines(adrs: AdrSet | null): string[] {
     adr.frontmatter === null ? [] : [adr.frontmatter],
   );
   const lines = byId(entries).map(
-    (adr) => `- \`${adr.id}\` ${adr.status}${keywordSuffix(adr.keywords)} — ${adr.title}`,
+    (adr) => `- \`${adr.id}\` ${adr.status}${keywordSuffix(adr.keywords)} — ${text(adr.title)}`,
   );
   return lines.length === 0 ? [NONE] : lines;
 }
@@ -98,7 +101,7 @@ export interface OverviewProject {
 
 function projectLine(project: OverviewProject): string {
   const summary =
-    project.summary === null || project.summary.trim() === '' ? '' : ` — ${project.summary}`;
+    project.summary === null || project.summary.trim() === '' ? '' : ` — ${text(project.summary)}`;
   const index = project.indexFile === null ? '' : ` · index: ${project.indexFile}`;
   return `- \`${project.name}\` ${project.root}${summary}${index}`;
 }

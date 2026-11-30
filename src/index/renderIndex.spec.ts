@@ -1,3 +1,4 @@
+import { format } from 'prettier';
 import { describe, expect, it } from 'vitest';
 import type { AdrDoc, AdrSet } from '../adr/loadAdrs.js';
 import type { FeatureDoc, FeatureMap } from '../features/loadFeatureMap.js';
@@ -219,5 +220,26 @@ describe('renderOverviewIndex', () => {
       config,
     );
     expect(text).toContain('## Decisions\n\n_None._\n');
+  });
+
+  it('keeps copied free text Prettier-stable', async () => {
+    const map = mapOf(
+      [['run/limits', 'Usage *limits*', 'Wait out __plan__ limits, a*b*c and `*x*`']],
+      [doc('run/limits', ['*limits*', 'snake_case'])],
+    );
+    const adrs: AdrSet = {
+      adrs: [
+        {
+          ...adr('yaml-export', 'accepted'),
+          frontmatter: { ...adr('yaml-export', 'accepted').frontmatter!, title: 'Export *all*' },
+        },
+      ],
+      problems: [],
+    };
+    const markdown = renderIndex(map, adrs, config);
+    expect(markdown).toContain('Usage _limits_');
+    expect(await format(markdown, { parser: 'markdown', singleQuote: true, printWidth: 100 })).toBe(
+      markdown,
+    );
   });
 });

@@ -1,6 +1,7 @@
 import type { TaskState, SpecState, TaskStatus } from '../events/taskState.js';
 import { formatQuestion } from '../events/formatQuestion.js';
 import type { Spec } from '../spec/specSchema.js';
+import { prettierInline } from '../markdown/inlineText.js';
 import { topologicalOrder } from '../spec/taskOrder.js';
 
 export const PROGRESS_FILE = 'PROGRESS.md';
@@ -33,9 +34,11 @@ export function renderProgress(spec: Spec, state: SpecState): string {
 
   const deviations = order.flatMap((task) =>
     (state.tasks.get(task.id)?.lastCompleted?.deviations ?? []).map((d) => {
-      const decision = d.decision === undefined ? '' : `${inline(d.decision)}: `;
-      const line = `- **${task.id}** [${d.kind}] ${decision}${inline(d.what)} — ${inline(d.why)}`;
-      return d.question === undefined ? line : `${line}\n  - ${formatQuestion(d.question)}`;
+      const decision = d.decision === undefined ? '' : `${prettierInline(d.decision)}: `;
+      const line = `- **${task.id}** [${d.kind}] ${decision}${prettierInline(d.what)} — ${prettierInline(d.why)}`;
+      return d.question === undefined
+        ? line
+        : `${line}\n  - ${prettierInline(formatQuestion(d.question))}`;
     }),
   );
 
@@ -56,7 +59,7 @@ export function renderProgress(spec: Spec, state: SpecState): string {
   return [
     GENERATED_MARKER,
     '',
-    `# ${inline(spec.title)} — Progress`,
+    `# ${prettierInline(spec.title)} — Progress`,
     '',
     table(
       [
@@ -111,14 +114,9 @@ export function formatDuration(ms: number): string {
   return `${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, '0')}m`;
 }
 
-/** Agent-written text on one line, safe inside a table cell. */
-function inline(text: string): string {
-  return text.replace(/\s*\n\s*/g, ' ').trim();
-}
-
 // Padded like Prettier formats markdown tables, so `format:check` stays green on the file.
 function table(header: string[], rows: string[][]): string {
-  const cell = (text: string): string => inline(text).replace(/\|/g, '\\|');
+  const cell = (text: string): string => prettierInline(text).replace(/\|/g, '\\|');
   const all = [header, ...rows].map((row) => row.map(cell));
   const widths = header.map((_, i) => Math.max(3, ...all.map((row) => (row[i] ?? '').length)));
   const line = (row: string[]): string =>

@@ -168,6 +168,48 @@ describe('renderProgress', () => {
     expect(await format(markdown, { parser: 'markdown', printWidth: 100 })).toBe(markdown);
   });
 
+  it('keeps copied free text Prettier-stable', async () => {
+    const events = log(
+      ...session('D-1', 's1', 5, 0.2),
+      {
+        t: 'task.completed',
+        task: 'D-1',
+        sessionId: 's1',
+        payload: {
+          summary: 'Parsed a|b with *care* and __force__',
+          commitMessage: 'feat: x',
+          notes: [],
+          deviations: [
+            {
+              kind: 'scope',
+              what: 'Moved the code *above* the loader',
+              why: 'a*b*c and snake_case',
+            },
+            {
+              kind: 'ambiguity',
+              what: 'Kept `*x*` as is',
+              why: 'simplest',
+              question: { text: 'Use *this*?', options: ['yes', '__no__'], chosen: 'yes' },
+            },
+          ],
+        },
+      },
+      {
+        t: 'task.committed',
+        task: 'D-1',
+        commit: '0123456789abcdef',
+        filesChanged: 1,
+        insertions: 1,
+        deletions: 0,
+      },
+    );
+    const markdown = renderProgress(spec, deriveState(spec, events));
+    expect(markdown).toContain('_above_');
+    expect(await format(markdown, { parser: 'markdown', singleQuote: true, printWidth: 100 })).toBe(
+      markdown,
+    );
+  });
+
   it('formats durations like the run stats', () => {
     expect(formatDuration(9 * 60_000)).toBe('9m');
     expect(formatDuration(65 * 60_000)).toBe('1h 05m');
