@@ -79,7 +79,8 @@ configured ranges before sizing.
 - **L** — only when splitting would make two tasks share almost all of their Read-first list
   (e.g. a component with several states and its test suite).
 - **XL** — rare: work that must land in one commit and can't be split, such as a mechanical
-  rename or migration across many files. Anything bigger is split.
+  rename or migration across many files. Anything bigger is split. Its Read first gives line
+  ranges or symbols for large files (§ 5).
 - **Merge** tasks that would each be S and share most of their Read-first list (same folder or
   layer) — e.g. two pure-logic modules in one folder, a module and its wiring into the caller,
   a follow-up that only adds translations / docs.
@@ -173,14 +174,19 @@ projects: its own, else its qualified features' projects, else the spec's, else 
   tasks change the files). Don't list files a dependency task creates — its notes will name
   them. Read first must not narrow a source that the Decisions require: if a decision says
   "from X and Y", Read first names both.
+  - An XL brief gives line ranges or symbols for every file over 300 lines, so whole-file reads
+    don't stay in the context for the rest of the session.
 - **Changes:** concrete changes with real paths, names of new modules / functions / props,
   translation keys, docs to annotate ("superseded by <PX>-n").
   - A brief that uses an API, component or key created by an earlier task of the same spec names
     it by role ("the delete mutation from <PX>-n"), never by an exact identifier — the earlier
     task may have had to name it differently. A new endpoint name is checked against the
     endpoints already injected into the same API (a duplicate injection is silently ignored).
+  - A brief that deletes or moves files lists the feature docs naming them (`grep` in the
+    features folder) as docs to update. Only in repos with a feature map.
 - **Done when:** tests that must exist and what they assert; behaviour that must stay unchanged
   and the existing tests guarding it.
+  - XL briefs and briefs that delete or move files include "`specrun check` is green".
   - A claim about a command's current output in this repo ("prints only warnings X", "no
     warnings") is checked by running the command while writing the spec; pre-existing problems
     are listed in the brief or fixed by a task.

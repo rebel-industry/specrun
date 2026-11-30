@@ -5,8 +5,8 @@
 | Phase | Task | Title                                           | Size | Model   | Status | Sessions | Turns | Peak ctx | Cost  | Commit  | Summary                                                                                                                                    |
 | ----- | ---- | ----------------------------------------------- | ---- | ------- | ------ | -------- | ----- | -------- | ----- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
 | 1     | CT-1 | Count turns per segment                         | M    | default | done   | 1        | 13    | 39k      | $0.24 | 691c501 | Turns are now counted per segment from unique main-agent message ids; synthetic messages are excluded and ANALYZER_VERSION is 3.           |
-| 1     | CT-2 | Spike: auto-compaction in Agent SDK sessions    | S    | strong  | done   | 1        | 12    | 38k      | $0.58 | —       | Added and ran the auto-compaction spike with haiku; P1–P4 all passed and the measured numbers are written up in docs/spikes/compaction.md. |
-| 1     | CT-4 | write-spec rules for XL tasks and deleted files | XS   | default | todo   | —        | —     | —        | —     | —       |                                                                                                                                            |
+| 1     | CT-2 | Spike: auto-compaction in Agent SDK sessions    | S    | strong  | done   | 1        | 12    | 38k      | $0.58 | dd02769 | Added and ran the auto-compaction spike with haiku; P1–P4 all passed and the measured numbers are written up in docs/spikes/compaction.md. |
+| 1     | CT-4 | write-spec rules for XL tasks and deleted files | XS   | default | done   | 1        | 7     | 15k      | $0.08 | —       | Added the CTD-7 rules to the write-spec skill and formatted the generated PROGRESS.md so the format step passes.                           |
 | 1     | CT-6 | Rerun a red verify step once                    | M    | default | todo   | —        | —     | —        | —     | —       |                                                                                                                                            |
 | 1     | CT-7 | One verify at a time on the machine             | M    | strong  | todo   | —        | —     | —        | —     | —       |                                                                                                                                            |
 | 2     | CT-3 | Compact the context of XL tasks                 | M    | strong  | todo   | —        | —     | —        | —     | —       |                                                                                                                                            |
@@ -16,8 +16,9 @@
 
 - **CT-1** [scope] Placed the CTD-3 note in docs/json-output.md as a blockquote before the stats section heading — The brief gave no exact position.
 - **CT-2** [spec-bug] The brief asks how far *above* the window compaction starts. It actually starts 20–35k tokens *below* autoCompactWindow, and the document says so. — Measured: pre_tokens 64.6k–79.8k with a 100k window. No turn's context got near the window.
+- **CT-4** [scope] Ran prettier --write on docs/009-context-and-turns/PROGRESS.md. — The format verify step failed on this generated file, which is outside the task's files.
 
 ## Totals
 
-- Tasks: 7 (2 done · 0 blocked · 0 interrupted · 5 todo)
-- Sessions: 2 · Turns: 25 · Cost: $0.82 · Time: 8m
+- Tasks: 7 (3 done · 0 blocked · 0 interrupted · 4 todo)
+- Sessions: 3 · Turns: 32 · Cost: $0.90 · Time: 10m
