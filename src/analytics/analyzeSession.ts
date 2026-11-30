@@ -1,4 +1,5 @@
 import type { SDKMessage } from '@anthropic-ai/claude-agent-sdk';
+import { SYNTHETIC_MODEL } from '../session/agentSession.js';
 import { bashFileAccess } from './bashFiles.js';
 import type { SessionMetrics } from './metricsSchema.js';
 import { COMMON_FILES } from './readFirst.js';
@@ -158,6 +159,7 @@ export function analyzeSession(
     if (message.parent_tool_use_id != null) continue;
     const body = message.message;
     if (!isRec(body)) continue;
+    if (message.type === 'assistant' && body.model === SYNTHETIC_MODEL) continue;
     if (message.type === 'assistant' && typeof body.id === 'string') {
       const turn = turns.get(body.id) ?? { usage: {}, tools: [] };
       if (isRec(body.usage)) turn.usage = body.usage;

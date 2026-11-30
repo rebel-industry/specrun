@@ -8,15 +8,16 @@ import {
 } from '@anthropic-ai/claude-agent-sdk';
 import { systemClock, type Clock } from '../limits/clock.js';
 import { fromRateLimitEvent, type UsageSnapshot } from '../limits/usage.js';
-import type {
-  AgentSession,
-  CumulativeTotals,
-  SegmentInput,
-  SegmentOutcome,
-  SegmentResult,
-  SegmentStats,
-  SessionObserver,
-  TurnUsage,
+import {
+  SYNTHETIC_MODEL,
+  type AgentSession,
+  type CumulativeTotals,
+  type SegmentInput,
+  type SegmentOutcome,
+  type SegmentResult,
+  type SegmentStats,
+  type SessionObserver,
+  type TurnUsage,
 } from './agentSession.js';
 import { createImproveTools } from './improveTools.js';
 import {
@@ -47,7 +48,6 @@ export type SdkSessionDeps = {
 };
 
 const ZERO_TOTALS: CumulativeTotals = {
-  turns: 0,
   inputTokens: 0,
   outputTokens: 0,
   cacheRead: 0,
@@ -56,7 +56,7 @@ const ZERO_TOTALS: CumulativeTotals = {
 };
 
 function totalsOf(result: SDKResultMessage): CumulativeTotals {
-  const totals = { ...ZERO_TOTALS, turns: result.num_turns, costUsd: result.total_cost_usd };
+  const totals = { ...ZERO_TOTALS, costUsd: result.total_cost_usd };
   for (const usage of Object.values(result.modelUsage)) {
     totals.inputTokens += usage.inputTokens;
     totals.outputTokens += usage.outputTokens;
@@ -68,7 +68,6 @@ function totalsOf(result: SDKResultMessage): CumulativeTotals {
 
 function addTotals(a: CumulativeTotals, b: CumulativeTotals): CumulativeTotals {
   return {
-    turns: a.turns + b.turns,
     inputTokens: a.inputTokens + b.inputTokens,
     outputTokens: a.outputTokens + b.outputTokens,
     cacheRead: a.cacheRead + b.cacheRead,
@@ -81,7 +80,6 @@ function addTotals(a: CumulativeTotals, b: CumulativeTotals): CumulativeTotals {
 function deltaTotals(current: CumulativeTotals, previous: CumulativeTotals): CumulativeTotals {
   const delta = (a: number, b: number): number => Math.max(0, a - b);
   return {
-    turns: delta(current.turns, previous.turns),
     inputTokens: delta(current.inputTokens, previous.inputTokens),
     outputTokens: delta(current.outputTokens, previous.outputTokens),
     cacheRead: delta(current.cacheRead, previous.cacheRead),
@@ -218,6 +216,8 @@ export function createSdkSession(deps: SdkSessionDeps = {}): AgentSession {
         if (message.error === 'rate_limit') state.limitHit = true;
         // Subagent turns have their own context; the curve is the main agent's.
         if (message.parent_tool_use_id !== null) return;
+        // Placeholders for errors are no API turns (CTD-2).
+        if (message.message.model === SYNTHETIC_MODEL) return;
         const u = message.message.usage;
         const input = u.input_tokens;
         const cacheRead = u.cache_read_input_tokens ?? 0;
@@ -270,7 +270,7 @@ export function createSdkSession(deps: SdkSessionDeps = {}): AgentSession {
       delta = deltaTotals(cumulative, previous);
     } else {
       // No totals from the SDK (crash, abort): count the turns seen, cost unknown.
-      delta = { ...ZERO_TOTALS, turns: state.turns.size };
+      delta = { ...ZERO_TOTALS };
       for (const turn of state.turns.values()) {
         delta.inputTokens += turn.input;
         delta.outputTokens += turn.output;
@@ -281,6 +281,7 @@ export function createSdkSession(deps: SdkSessionDeps = {}): AgentSession {
     }
     const stats: SegmentStats = {
       ...delta,
+      turns: state.turns.size,
       peakContext: state.peakContext,
       durationMs: Math.max(0, clock.now().getTime() - started),
     };

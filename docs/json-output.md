@@ -13,6 +13,9 @@ specs. The output shapes don't change. `specrun status --json` (not a versioned 
 `unreviewed: { deviations, improvements, proposedAdrs }` and `readyToClose`; `history.json` keeps
 `projects` (default `[]`).
 
+> Turns recorded before this change (CTD-3) miss most turns of resumed segments: `result.num_turns`
+> counts only the current `query()`. Recorded events and archived histories are not rewritten.
+
 ## `specrun stats [spec...] [--by task|model|size|spec] [--calibrate] --json`
 
 One sample per task that reached `done` (totals over all its segments), archived specs included

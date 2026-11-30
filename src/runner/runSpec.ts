@@ -221,14 +221,13 @@ function cumulativeOf(state: SpecState, task: string, sessionId: string): Cumula
   if (segments.length === 0) return null;
   return segments.reduce<CumulativeTotals>(
     (sum, s) => ({
-      turns: sum.turns + s.turns,
       inputTokens: sum.inputTokens + s.inputTokens,
       outputTokens: sum.outputTokens + s.outputTokens,
       cacheRead: sum.cacheRead + s.cacheRead,
       cacheWrite: sum.cacheWrite + s.cacheWrite,
       costUsd: sum.costUsd + s.costUsd,
     }),
-    { turns: 0, inputTokens: 0, outputTokens: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 },
+    { inputTokens: 0, outputTokens: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 },
   );
 }
 

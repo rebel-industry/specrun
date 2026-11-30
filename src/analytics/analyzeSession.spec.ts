@@ -33,6 +33,19 @@ describe('analyzeSession', () => {
     expect(m.brief).toBeNull();
   });
 
+  it('counts no turn for a synthetic message', () => {
+    const m = analyzeSession(
+      [
+        initMessage(),
+        assistantMessage({ id: 'a', usage: { input: 10 } }),
+        assistantMessage({ id: 's', model: '<synthetic>', usage: { input: 999 } }),
+      ],
+      { readFirst: null },
+    );
+    expect(m.turns).toHaveLength(1);
+    expect(m.peakContext).toBe(10);
+  });
+
   it('aggregates tools and files, counts re-reads, relativizes paths, ranks Bash', () => {
     const m = analyzeSession(
       [

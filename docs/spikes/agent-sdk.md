@@ -24,6 +24,7 @@ stream-json? **Yes — every requirement passed.**
 - **Costs are cumulative across a resumed session.** `total_cost_usd` and `modelUsage` on a
   resumed query include the earlier turns (run 2 reported $0.00233 vs $0.00213 after run 1).
   Per-session-segment cost = difference to the previous result of the same session.
+- **`num_turns` is per `query()`**, unlike the costs: a resumed segment reports only its own turns.
 - **Cache writes are 1h (`cacheCreationEphemeral1hInputTokens`).** A resume within an hour reads
   the cache; after a 5h limit wait the context is written again — measure it, don't assume.
 - **Project settings are opt-in.** `settingSources: []` loads no CLAUDE.md; task sessions will

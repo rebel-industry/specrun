@@ -313,7 +313,6 @@ describe('createSdkSession stats', () => {
 
   it('computes per-segment deltas from the previous cumulative totals', async () => {
     const previous = {
-      turns: 4,
       inputTokens: 600,
       outputTokens: 300,
       cacheRead: 15_000,
@@ -321,11 +320,15 @@ describe('createSdkSession stats', () => {
       costUsd: 0.25,
     };
     const { result } = await runScript(
-      [initMessage(), resultSuccess({ turns: 10, costUsd: 0.75, models })],
+      [
+        initMessage(),
+        assistantMessage({ id: 'a' }),
+        assistantMessage({ id: 'b' }),
+        resultSuccess({ turns: 10, costUsd: 0.75, models }),
+      ],
       { previous, resumeSessionId: SESSION_ID },
     );
     expect(result.cumulative).toEqual({
-      turns: 10,
       inputTokens: 1100,
       outputTokens: 550,
       cacheRead: 20_000,
@@ -333,7 +336,7 @@ describe('createSdkSession stats', () => {
       costUsd: 0.75,
     });
     expect(result.stats).toMatchObject({
-      turns: 6,
+      turns: 2,
       inputTokens: 500,
       outputTokens: 250,
       cacheRead: 5000,
@@ -345,9 +348,72 @@ describe('createSdkSession stats', () => {
   it('a first segment reports the totals themselves', async () => {
     const { result } = await runScript([
       initMessage(),
+      assistantMessage({ id: 'a' }),
+      assistantMessage({ id: 'b' }),
+      assistantMessage({ id: 'c' }),
       resultSuccess({ turns: 3, costUsd: 0.1, models }),
     ]);
     expect(result.stats).toMatchObject({ turns: 3, inputTokens: 1100, costUsd: 0.1 });
+  });
+
+  it('counts turns per segment of a resumed session, with cumulative costs', async () => {
+    const turnsOf = (n: number, prefix: string): SDKMessage[] =>
+      Array.from({ length: n }, (_, i) => assistantMessage({ id: `${prefix}${i}` }));
+    const fake = createFakeQuery([
+      [initMessage(), ...turnsOf(5, 'a'), resultSuccess({ turns: 5, costUsd: 0.1, models })],
+      [initMessage(), ...turnsOf(2, 'b'), resultSuccess({ turns: 2, costUsd: 0.3, models })],
+      [initMessage(), ...turnsOf(7, 'c'), resultSuccess({ turns: 7, costUsd: 0.6, models })],
+    ]);
+    const clock = createFakeClock(new Date('2026-11-09T00:00:00Z'));
+    const session = createSdkSession({ query: fake.query, createTools: fake.createTools, clock });
+    const first = await session.run(segmentInput(), {});
+    const second = await session.run(
+      segmentInput({ resumeSessionId: SESSION_ID, previous: first.cumulative }),
+      {},
+    );
+    const third = await session.run(
+      segmentInput({ resumeSessionId: SESSION_ID, previous: second.cumulative }),
+      {},
+    );
+    expect([first, second, third].map((r) => r.stats.turns)).toEqual([5, 2, 7]);
+    expect(second.stats.costUsd).toBeCloseTo(0.2);
+    expect(third.stats.costUsd).toBeCloseTo(0.3);
+  });
+
+  it('ignores num_turns of the result: the seen messages count', async () => {
+    const { result } = await runScript([
+      initMessage(),
+      assistantMessage({ id: 'a' }),
+      resultSuccess({ turns: 42 }),
+    ]);
+    expect(result.stats.turns).toBe(1);
+  });
+
+  it('a synthetic rate_limit message is a limit, but no turn and no onTurn', async () => {
+    const turns: TurnUsage[] = [];
+    const { result } = await runScript(
+      [
+        initMessage(),
+        assistantMessage({ id: 'a' }),
+        assistantMessage({ id: 's', model: '<synthetic>', error: 'rate_limit', text: 'limit' }),
+        resultSuccess({ isError: true, result: 'Rate limited' }),
+      ],
+      {},
+      { onTurn: (t) => turns.push(t) },
+    );
+    expect(result.outcome).toBe('limit');
+    expect(result.stats.turns).toBe(1);
+    expect(turns).toHaveLength(1);
+  });
+
+  it('a subagent message is no turn', async () => {
+    const { result } = await runScript([
+      initMessage(),
+      assistantMessage({ id: 'a' }),
+      assistantMessage({ id: 'sub', parentToolUseId: 'toolu_9' }),
+      resultSuccess(),
+    ]);
+    expect(result.stats.turns).toBe(1);
   });
 
   it('peak context is the largest main-agent turn, duration from the clock', async () => {
@@ -370,7 +436,6 @@ describe('createSdkSession stats', () => {
 
   it('without a result, counts the turns seen on top of previous', async () => {
     const previous = {
-      turns: 2,
       inputTokens: 10,
       outputTokens: 10,
       cacheRead: 10,
@@ -402,7 +467,6 @@ describe('createSdkSession stats', () => {
       costUsd: 0,
     });
     expect(result.cumulative).toEqual({
-      turns: 3,
       inputTokens: 11,
       outputTokens: 17,
       cacheRead: 110,

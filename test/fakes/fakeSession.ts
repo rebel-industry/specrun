@@ -74,7 +74,6 @@ function defaultToolCall(step: FakeSegment): ToolCall | null {
 
 function add(previous: CumulativeTotals | null, stats: SegmentStats): CumulativeTotals {
   const p = previous ?? {
-    turns: 0,
     inputTokens: 0,
     outputTokens: 0,
     cacheRead: 0,
@@ -82,7 +81,6 @@ function add(previous: CumulativeTotals | null, stats: SegmentStats): Cumulative
     costUsd: 0,
   };
   return {
-    turns: p.turns + stats.turns,
     inputTokens: p.inputTokens + stats.inputTokens,
     outputTokens: p.outputTokens + stats.outputTokens,
     cacheRead: p.cacheRead + stats.cacheRead,

@@ -4,7 +4,6 @@ import type { ToolCall } from './specrunTools.js';
 
 /** Running totals of a (possibly resumed) session as the SDK reports them on `result`. */
 export type CumulativeTotals = {
-  turns: number;
   inputTokens: number;
   outputTokens: number;
   cacheRead: number;
@@ -12,8 +11,13 @@ export type CumulativeTotals = {
   costUsd: number;
 };
 
+/** Model of the placeholder messages Claude Code makes up for errors: not an API turn. */
+export const SYNTHETIC_MODEL = '<synthetic>';
+
 /** The numeric fields of `session.finished`, for one segment only. */
 export type SegmentStats = CumulativeTotals & {
+  /** Unique main-agent API messages of this segment; `result.num_turns` counts per query only. */
+  turns: number;
   peakContext: number;
   durationMs: number;
 };

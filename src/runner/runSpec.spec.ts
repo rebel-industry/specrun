@@ -355,7 +355,7 @@ describe('runSpec', () => {
     expect(result.exitCode).toBe(0);
     expect(ofType('session.started').map((e) => e.reason)).toEqual(['start', 'verify-fix']);
     expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
-    expect(session.inputs[1]?.previous?.turns).toBe(5);
+    expect(session.inputs[1]?.previous?.costUsd).toBe(0.1);
     expect(session.inputs[1]?.prompt).toContain('fix round 1 of 2');
     expect(session.inputs[1]?.prompt).toContain('Error: round 1');
     expect(ofType('verify.finished').map((e) => [e.round, e.ok])).toEqual([
@@ -686,7 +686,7 @@ describe('runSpec', () => {
     expect(second.result.exitCode).toBe(0);
     const input = second.session.inputs[0];
     expect(input?.resumeSessionId).toBe('session-1');
-    expect(input?.previous?.turns).toBe(5);
+    expect(input?.previous?.costUsd).toBe(0.1);
     expect(input?.prompt).toContain('was interrupted');
     const started = ofType('session.started').at(-1);
     expect(started).toMatchObject({ reason: 'crash-resume', segment: 1, attempt: 1 });

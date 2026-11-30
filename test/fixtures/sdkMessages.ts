@@ -56,6 +56,7 @@ export function assistantMessage(
     toolUses?: ToolUseInput[];
     error?: SDKAssistantMessageError;
     parentToolUseId?: string | null;
+    model?: string;
   } = {},
 ): SDKMessage {
   const usage = opts.usage ?? {};
@@ -74,7 +75,7 @@ export function assistantMessage(
       id: opts.id ?? `msg_${uuid()}`,
       type: 'message',
       role: 'assistant',
-      model: 'claude-sonnet-5-5',
+      model: opts.model ?? 'claude-sonnet-5-5',
       content,
       stop_reason: null,
       usage: {
