@@ -160,3 +160,17 @@ tasks:
     model: default
     size: XS
     features: [run/orchestration]
+  - id: IM-21
+    phase: 2
+    title: 'List runnable specs on a bare specrun run'
+    needs: []
+    model: default
+    size: S
+    features: [run/orchestration]
+  - id: IM-22
+    phase: 2
+    title: 'Spec name as the positional argument of specrun plan'
+    needs: []
+    model: default
+    size: S
+    features: [specs/authoring]
