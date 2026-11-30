@@ -24,6 +24,7 @@ import {
   type ProcessRunner,
 } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
+import { withAbortOnSignal, type SignalSource } from '../abortOnSignal.js';
 import { machineVerifyLock, type CliDeps } from '../cliDeps.js';
 import { openTasks } from '../afterRun.js';
 import { conflictResolvers } from '../conflictSession.js';
@@ -40,6 +41,8 @@ export interface CloseOverrides {
   isAlive?: (pid: number) => boolean;
   launch?: InteractiveRunner;
   setExitCode?: (code: number) => void;
+  /** Registers the SIGINT and SIGTERM handlers; returns the unregister function. */
+  onSignal?: SignalSource;
   /** Runs the spec's open tasks; resolves to whether it ended without a failure. */
   runTasks?: (spec: string, options: { retryBlocked: boolean }) => Promise<boolean>;
 }
@@ -101,6 +104,7 @@ function closeDepsOf(
   config: Config,
   deps: CliDeps,
   overrides: CloseOverrides,
+  signal?: AbortSignal,
 ): CloseDeps {
   return {
     repoRoot,
@@ -109,6 +113,7 @@ function closeDepsOf(
     now: deps.now,
     isAlive: overrides.isAlive ?? isProcessAlive,
     verifyLock: machineVerifyLock(deps),
+    ...(signal === undefined ? {} : { signal }),
     onProgress: (step: CloseStep) => deps.stdout(`${progressLine(step)}\n`),
     ...conflictResolvers(repoRoot, config, deps, overrides.launch ?? runInteractive),
   };
@@ -187,10 +192,11 @@ export async function runClose(
   deps: CliDeps,
   overrides: CloseOverrides = {},
 ): Promise<void> {
-  const closeDeps = closeDepsOf(repoRoot, config, deps, overrides);
   const into = target.into === undefined ? {} : { into: target.into };
 
-  const report = async (): Promise<{ into: string; lines: string[]; archived: string[] }> => {
+  const report = async (
+    closeDeps: CloseDeps,
+  ): Promise<{ into: string; lines: string[]; archived: string[] }> => {
     if (target.spec === null) {
       const result = await closeAll({ force: target.force, ...into }, closeDeps);
       const worktree =
@@ -218,7 +224,10 @@ export async function runClose(
       ],
     };
   };
-  const closed = await report();
+  const closed = await withAbortOnSignal(
+    (signal) => report(closeDepsOf(repoRoot, config, deps, overrides, signal)),
+    overrides.onSignal,
+  );
   closed.lines.push(`Nothing was pushed — git push when ${closed.into} is ready.`);
   deps.stdout(`${closed.lines.join('\n')}\n`);
   await offerImprove({ repoRoot, config, archived: closed.archived }, deps, {

@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createScriptedPrompter } from '../../../test/fakes/fakePrompter.js';
@@ -11,6 +11,7 @@ import { doneTask } from '../../../test/fixtures/taskEvents.js';
 import { shelveSpec } from '../../archive/shelveSpec.js';
 import { ConfigSchema } from '../../config/configSchema.js';
 import { runCommand, type ProcessRunner } from '../../process/run.js';
+import { verifyLockFile } from '../../verify/verifyLock.js';
 import { register } from './unshelve.js';
 
 const env = {
@@ -82,6 +83,31 @@ async function unshelve(
 }
 
 describe('specrun unshelve', () => {
+  it('aborts the wait for the verify lock on an interrupt and unregisters the handlers', async () => {
+    writeFileSync(join(repo, 'other.txt'), 'meanwhile\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'meanwhile');
+    const deps = captureDeps(repo);
+    const lockFile = verifyLockFile(deps.homedir());
+    mkdirSync(dirname(lockFile), { recursive: true });
+    writeFileSync(lockFile, `${process.ppid}\n`);
+    let unregistered = false;
+    const program = new Command('specrun');
+    register(program, deps, {
+      run,
+      isAlive: () => false,
+      onSignal: (handlers) => {
+        setTimeout(handlers.interrupt, 50);
+        return () => void (unregistered = true);
+      },
+    });
+
+    await expect(program.parseAsync(['node', 'specrun', 'unshelve', 'demo'])).rejects.toThrow(
+      'verify wait interrupted — nothing merged',
+    );
+    expect(unregistered).toBe(true);
+  });
+
   it('does not offer an improve session after --no-merge', async () => {
     // Nine merged specs plus the shelved one: merging it would be the tenth.
     for (let i = 0; i < 9; i++) {

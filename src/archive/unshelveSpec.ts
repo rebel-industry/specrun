@@ -50,6 +50,8 @@ export interface UnshelveDeps extends ArchiveDeps {
   resolveConflicts?: NonNullable<CloseDeps['resolveConflicts']>;
   /** As for close: the merge verify takes turns with the other verifies on the machine. */
   verifyLock?: VerifyLock;
+  /** CTD-13: as for close, aborts the wait for the verify lock. */
+  signal?: AbortSignal;
 }
 
 /** How the local branch relates to the one the remote has. */

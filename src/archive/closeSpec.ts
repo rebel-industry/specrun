@@ -16,6 +16,7 @@ import {
   type VerifyResult,
   type VerifyStepResult,
 } from '../verify/verify.js';
+import type { Lock } from '../runner/lock.js';
 import type { VerifyLock } from '../verify/verifyLock.js';
 import { archiveSpec, type ArchiveDeps, type ArchiveResult } from './archiveSpec.js';
 import { refuseShelved } from './history.js';
@@ -45,6 +46,8 @@ export interface CloseDeps extends ArchiveDeps {
   resolveConflicts?: (conflict: MergeConflict) => Promise<void>;
   /** CTD-11: the merge verify takes turns with the other verifies on the machine. Default: none. */
   verifyLock?: VerifyLock;
+  /** CTD-13: aborts the wait for the verify lock (Ctrl-C); a running verify step is not aborted. */
+  signal?: AbortSignal;
 }
 
 export interface MergeConflict {
@@ -262,71 +265,90 @@ export async function mergeInto(
   const commits = await git.countCommits('HEAD', branch);
   let verify: VerifyResult | null = null;
   let resolved: string[] = [];
-  if (commits > 0) {
-    const fastForward = await git.isAncestor('HEAD', branch);
-    deps.onProgress?.({ step: 'merge', branch, into, commits, fastForward });
-    // Kept even without a resolver: a conflict in the generated index alone needs none (IXD-12).
-    const merged = await git.merge(branch, fastForward ? 'ff-only' : 'merge', 'keep');
-    const byHand = `merge it by hand (git merge ${branch}), then run ${again} again`;
-    if (!merged.ok && !merged.kept) {
-      throw new SpecrunError('git-failed', `Merging ${branch} into ${into} failed (aborted)`, [
-        ...merged.error.split('\n').slice(-10),
-        byHand,
-      ]);
-    }
-    if (!merged.ok) {
-      const left = await resolveIndexConflict(repoRoot, config, git, merged.conflicts);
-      if (left.length > 0 && deps.resolveConflicts === undefined) {
-        await git.abortMerge();
+  let held: Lock | null = null;
+  try {
+    if (commits > 0) {
+      const fastForward = await git.isAncestor('HEAD', branch);
+      // CTD-13: the wait comes before the merge, so an interrupt leaves the repo untouched.
+      held = fastForward ? null : await acquireMergeVerifyLock(deps);
+      deps.onProgress?.({ step: 'merge', branch, into, commits, fastForward });
+      // Kept even without a resolver: a conflict in the generated index alone needs none (IXD-12).
+      const merged = await git.merge(branch, fastForward ? 'ff-only' : 'merge', 'keep');
+      const byHand = `merge it by hand (git merge ${branch}), then run ${again} again`;
+      if (!merged.ok && !merged.kept) {
         throw new SpecrunError('git-failed', `Merging ${branch} into ${into} failed (aborted)`, [
-          `conflicted: ${left.join(', ')}`,
+          ...merged.error.split('\n').slice(-10),
           byHand,
         ]);
       }
-      if (left.length > 0 && deps.resolveConflicts !== undefined) {
-        const conflict = { branch, into, conflicts: left, cwd: repoRoot, again, projects };
-        deps.onProgress?.({ step: 'resolve', branch, into, conflicts: left });
-        await resolveMerge(conflict, deps.resolveConflicts, deps);
-        resolved = left;
+      if (!merged.ok) {
+        const left = await resolveIndexConflict(repoRoot, config, git, merged.conflicts);
+        if (left.length > 0 && deps.resolveConflicts === undefined) {
+          await git.abortMerge();
+          throw new SpecrunError('git-failed', `Merging ${branch} into ${into} failed (aborted)`, [
+            `conflicted: ${left.join(', ')}`,
+            byHand,
+          ]);
+        }
+        if (left.length > 0 && deps.resolveConflicts !== undefined) {
+          const conflict = { branch, into, conflicts: left, cwd: repoRoot, again, projects };
+          deps.onProgress?.({ step: 'resolve', branch, into, conflicts: left });
+          await resolveMerge(conflict, deps.resolveConflicts, deps);
+          resolved = left;
+        }
       }
-    }
-    merge = fastForward ? 'fast-forward' : 'merge-commit';
+      merge = fastForward ? 'fast-forward' : 'merge-commit';
 
-    // Only a real merge makes a tree no task verified.
-    if (!fastForward) {
-      const steps = finalVerifySteps(config, projects);
-      const verifyLock = deps.verifyLock;
-      deps.onProgress?.({ step: 'verify', steps: steps.map((step) => step.name) });
-      verify = await runVerify({
-        steps,
-        cwd: repoRoot,
-        logFile: join(repoRoot, '.specrun', 'logs', logName, 'close-verify.log'),
-        run: deps.run,
-        onStep: (finished) => deps.onProgress?.({ step: 'verify-step', finished }),
-        ...(verifyLock === undefined
-          ? {}
-          : {
-              lock: () =>
-                verifyLock.acquire({
-                  onWait: (pid) => deps.onProgress?.({ step: 'verify-wait', pid }),
-                  onWarning: (message) => deps.onProgress?.({ step: 'verify-unlocked', message }),
-                }),
-            }),
-      });
-      if (!verify.ok) {
-        throw new SpecrunError(
-          'spec-invalid',
-          `Verify failed after merging ${branch} into ${into}`,
-          [
-            ...verify.summary.split('\n'),
-            `the merge is kept and nothing is archived — fix and commit, then run ${again} again`,
-          ],
-        );
+      // Only a real merge makes a tree no task verified.
+      if (!fastForward) {
+        const steps = finalVerifySteps(config, projects);
+        const takenLock = held;
+        held = null;
+        deps.onProgress?.({ step: 'verify', steps: steps.map((step) => step.name) });
+        verify = await runVerify({
+          steps,
+          cwd: repoRoot,
+          logFile: join(repoRoot, '.specrun', 'logs', logName, 'close-verify.log'),
+          run: deps.run,
+          onStep: (finished) => deps.onProgress?.({ step: 'verify-step', finished }),
+          ...(takenLock === null ? {} : { lock: () => Promise.resolve(takenLock) }),
+        });
+        if (!verify.ok) {
+          throw new SpecrunError(
+            'spec-invalid',
+            `Verify failed after merging ${branch} into ${into}`,
+            [
+              ...verify.summary.split('\n'),
+              `the merge is kept and nothing is archived — fix and commit, then run ${again} again`,
+            ],
+          );
+        }
       }
     }
+
+    return { branch, into, merge, commits, resolved, verify };
+  } finally {
+    // Only set when the merge or the conflict resolution ended before the verify took it over.
+    held?.release();
   }
+}
 
-  return { branch, into, merge, commits, resolved, verify };
+/** Waits for the machine's verify lock; an abort ends the close before anything is merged. */
+async function acquireMergeVerifyLock(deps: CloseDeps): Promise<Lock | null> {
+  const { verifyLock, signal, onProgress } = deps;
+  if (verifyLock === undefined) return null;
+  try {
+    return await verifyLock.acquire({
+      ...(signal === undefined ? {} : { signal }),
+      onWait: (pid) => onProgress?.({ step: 'verify-wait', pid }),
+      onWarning: (message) => onProgress?.({ step: 'verify-unlocked', message }),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') {
+      throw new SpecrunError('cancelled', 'verify wait interrupted — nothing merged');
+    }
+    throw error;
+  }
 }
 
 /**

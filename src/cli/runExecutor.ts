@@ -1,3 +1,4 @@
+import { processSignals } from './abortOnSignal.js';
 import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -93,15 +94,6 @@ export interface RunFlags {
   improve?: boolean;
   // commander turns `--no-ui` into `ui: false`.
   ui: boolean;
-}
-
-function processSignals({ interrupt, terminate }: SignalHandlers): () => void {
-  process.on('SIGINT', interrupt);
-  process.on('SIGTERM', terminate);
-  return () => {
-    process.off('SIGINT', interrupt);
-    process.off('SIGTERM', terminate);
-  };
 }
 
 const CHIME_HEADLINES: Readonly<Record<ChimeOutcome, string>> = {

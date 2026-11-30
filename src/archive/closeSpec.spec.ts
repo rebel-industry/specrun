@@ -1,13 +1,15 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { createFakeClock } from '../../test/fakes/fakeClock.js';
 import { writeAdr, writeAdrOfSpecs } from '../../test/fixtures/adr.js';
 import { improveFinishedFields, improvementFinding } from '../../test/fixtures/improve.js';
 import { eventLine, makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema, type Config } from '../config/configSchema.js';
 import { generateIndex, writeIndexes } from '../index/syncIndex.js';
+import { createVerifyLock, verifyLockFile } from '../verify/verifyLock.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
 import {
   closeSpec,
@@ -171,6 +173,46 @@ describe('closeSpec', () => {
       'typecheck',
       'storefront-e2e',
     ]);
+  });
+
+  it('ends without a merge when the wait for the verify lock is aborted (CTD-13)', async () => {
+    finishTasks(worktree);
+    writeFileSync(join(repo, 'other.txt'), 'meanwhile\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'meanwhile');
+    const lockFile = verifyLockFile(join(repo, '.test-home'));
+    mkdirSync(dirname(lockFile), { recursive: true });
+    writeFileSync(lockFile, '4242\n');
+    const before = { head: git(repo, 'rev-parse', 'HEAD'), branches: branches() };
+    const controller = new AbortController();
+
+    const closing = closeSpec(
+      { spec: 'demo', force: false },
+      {
+        repoRoot: repo,
+        config: indexConfig,
+        run,
+        now: () => new Date('2026-11-13T10:00:00.000Z'),
+        isAlive: () => false,
+        verifyLock: createVerifyLock({
+          file: lockFile,
+          pid: 1,
+          isAlive: (pid) => pid === 4242,
+          clock: createFakeClock(new Date('2026-11-13T10:00:00.000Z')),
+        }),
+        signal: controller.signal,
+        onProgress: (step) => {
+          if (step.step === 'verify-wait') controller.abort();
+        },
+      },
+    );
+
+    await expect(closing).rejects.toThrow('verify wait interrupted — nothing merged');
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(before.head);
+    expect(branches()).toBe(before.branches);
+    expect(existsSync(worktree)).toBe(true);
+    expect(archived()).toBe(false);
+    expect(readFileSync(lockFile, 'utf8')).toBe('4242\n');
   });
 
   it('keeps the merge but does not archive when verify is red', async () => {

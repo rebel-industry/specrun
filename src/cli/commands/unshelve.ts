@@ -8,6 +8,7 @@ import {
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { runCommand, runInteractive } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
+import { withAbortOnSignal } from '../abortOnSignal.js';
 import { machineVerifyLock, type CliDeps } from '../cliDeps.js';
 import { conflictResolvers } from '../conflictSession.js';
 import { offerImprove } from '../offerImprove.js';
@@ -86,23 +87,28 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
     .action(async (name: string, flags: { into?: string; force?: boolean; merge: boolean }) => {
       const repoRoot = findRepoRoot(deps.cwd);
       const config = loadConfig(repoRoot);
-      const result = await unshelveSpec(
-        {
-          spec: name,
-          force: flags.force === true,
-          merge: flags.merge,
-          ...(flags.into === undefined ? {} : { into: flags.into }),
-        },
-        {
-          repoRoot,
-          config,
-          run: overrides.run ?? runCommand,
-          now: deps.now,
-          isAlive: overrides.isAlive ?? isProcessAlive,
-          verifyLock: machineVerifyLock(deps),
-          onProgress: (step) => deps.stdout(`${progressLine(step)}\n`),
-          ...conflictResolvers(repoRoot, config, deps, overrides.launch ?? runInteractive),
-        },
+      const result = await withAbortOnSignal(
+        (signal) =>
+          unshelveSpec(
+            {
+              spec: name,
+              force: flags.force === true,
+              merge: flags.merge,
+              ...(flags.into === undefined ? {} : { into: flags.into }),
+            },
+            {
+              repoRoot,
+              config,
+              run: overrides.run ?? runCommand,
+              now: deps.now,
+              isAlive: overrides.isAlive ?? isProcessAlive,
+              verifyLock: machineVerifyLock(deps),
+              signal,
+              onProgress: (step) => deps.stdout(`${progressLine(step)}\n`),
+              ...conflictResolvers(repoRoot, config, deps, overrides.launch ?? runInteractive),
+            },
+          ),
+        overrides.onSignal,
       );
       deps.stdout(`${unshelveLines(name, result).join('\n')}\n`);
       if (result.closed === null) return;

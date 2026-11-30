@@ -1,6 +1,6 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, rmSync, writeFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createScriptedPrompter } from '../../../test/fakes/fakePrompter.js';
@@ -13,6 +13,7 @@ import {
 } from '../../../test/fixtures/specRepo.js';
 import { blockedTask, doneTask } from '../../../test/fixtures/taskEvents.js';
 import { runCommand, type InteractiveRunner, type ProcessRunner } from '../../process/run.js';
+import { verifyLockFile } from '../../verify/verifyLock.js';
 import { progressLine, register } from './close.js';
 
 const env = {
@@ -61,6 +62,34 @@ describe('specrun close', () => {
     expect(out).toContain('Archived demo → specrun/specs/archive/demo');
     expect(out).toContain('removed worktree .specrun/worktrees/demo and branch specrun/demo');
     expect(out).toContain('Nothing was pushed');
+  });
+
+  it('aborts the wait for the verify lock on an interrupt and unregisters the handlers', async () => {
+    writeFileSync(join(repo, 'other.txt'), 'meanwhile\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'meanwhile');
+    const deps = captureDeps(repo);
+    const lockFile = verifyLockFile(deps.homedir());
+    mkdirSync(dirname(lockFile), { recursive: true });
+    // The parent process is alive for as long as this test runs.
+    writeFileSync(lockFile, `${process.ppid}\n`);
+    const head = git(repo, 'rev-parse', 'HEAD');
+    let unregistered = false;
+    const program = new Command('specrun');
+    register(program, deps, {
+      run,
+      isAlive: () => false,
+      onSignal: (handlers) => {
+        setTimeout(handlers.interrupt, 50);
+        return () => void (unregistered = true);
+      },
+    });
+
+    await expect(program.parseAsync(['node', 'specrun', 'close', 'demo'])).rejects.toThrow(
+      'verify wait interrupted — nothing merged',
+    );
+    expect(unregistered).toBe(true);
+    expect(git(repo, 'rev-parse', 'HEAD')).toBe(head);
   });
 
   describe('with work left', () => {

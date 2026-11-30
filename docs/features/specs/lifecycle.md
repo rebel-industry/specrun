@@ -69,6 +69,7 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 - A merging unshelve refuses unreviewed findings too; archive does not.
 - A declined offer, or a run that leaves tasks open, ends the close with exit code 1 and the command to continue with.
 - A fast-forward is used when possible; otherwise a merge commit is followed by the configured check, and a red check stops before archiving.
+- The wait for the machine-wide verify lock before a real merge can be interrupted (Ctrl-C): close and unshelve then end with `verify wait interrupted — nothing merged`, exit code 1, and the repo untouched.
 - On a terminal, a merge conflict while closing or unshelving starts a Claude Code session that resolves and commits it; then the check runs and the spec is archived. Exiting the session with the merge unresolved, or a conflict without a terminal, aborts the merge.
 - Nothing is pushed except by shelve.
 - Archiving keeps run history so stats still cover the spec.
