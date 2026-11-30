@@ -14,6 +14,7 @@
 | 3     | CT-8  | Describe compactAt as the compaction window                   | XS   | default | done               | 1        | 6     | 18k      | $0.10 | 2fbea8c | Documented compactAt as the compaction window (SDK compacts 20–35k tokens earlier) in README, configSchema comment and the config feature doc.                                                                                                                                                                                                                                                  |
 | 3     | CT-9  | Keep copied text in PROGRESS.md and the index Prettier-stable | S    | default | done               | 1        | 10    | 31k      | $0.23 | 26a7212 | Added prettierInline in src/markdown/inlineText.ts, used it for all free text copied by renderProgress and renderIndex, and regenerated PROGRESS.md with the new renderer.                                                                                                                                                                                                                      |
 | 3     | CT-11 | specrun's Prettier style for generated docs, offered by init  | M    | default | done               | 1        | 26    | 66k      | $0.61 | a074c87 | Added SPECRUN_PRETTIER_STYLE, a Prettier question in init (first run and re-run menu) with .prettierrc / .prettierignore changes, Prettier assertions for every document renderer, and docs; PROGRESS.md regenerated through the renderer.                                                                                                                                                      |
+| 3     | CT-12 | Ignore the project index files in init's Prettier option      | S    | default | done               | 1        | 19    | 27k      | $0.20 | —       | Init's Prettier option 2 now ignores the root and every project's index file outside specsDir (deduplicated), and the option 1/3 line names all index files.                                                                                                                                                                                                                                    |
 | 3     | CT-5  | Update the feature map                                        | S    | default | done               | 1        | 6     | 30k      | $0.16 | 2d3d079 | Updated seven feature docs for compaction, per-segment turns, verify rerun and verify lock; added this spec to specs: of all touched docs; formatted generated PROGRESS.md.                                                                                                                                                                                                                     |
 
 ## Deviations
@@ -39,9 +40,10 @@
 - **CT-11** [ambiguity] In project mode the ignore option lists only the root indexFile (existing config value or default). — The brief names only `indexFile`.
   - Q: Should option 2 also ignore the per-project index files? → only the root indexFile (over also every project's indexFile)
 - **CT-11** [scope] Regenerated docs/009-context-and-turns/PROGRESS.md by calling renderProgress from a throwaway script (deleted afterwards). — The runner's copy came from the old renderer and failed the format step; the content comes from the renderer, not hand edits.
+- **CT-12** [scope] Regenerated docs/009-context-and-turns/PROGRESS.md with renderProgress via a throwaway script (deleted afterwards). — verify:format failed only on that file, as the spec rules anticipate.
 - **CT-5** [scope] Ran prettier --write on the generated docs/009-context-and-turns/PROGRESS.md. — The format verify step failed on this file, which is outside the task's files.
 
 ## Totals
 
-- Tasks: 11 (11 done · 0 blocked · 0 interrupted · 0 todo)
-- Sessions: 11 · Turns: 187 · Cost: $5.35 · Time: 37m
+- Tasks: 12 (12 done · 0 blocked · 0 interrupted · 0 todo)
+- Sessions: 12 · Turns: 206 · Cost: $5.55 · Time: 39m

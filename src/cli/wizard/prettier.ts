@@ -1,5 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
+import { ProjectSchema } from '../../config/configSchema.js';
+import { resolveProjects } from '../../config/projects.js';
 import { SPECRUN_PRETTIER_STYLE } from '../../config/prettierStyle.js';
 import type { PlannedFileChange, WizardAnswers } from '../configWizard.js';
 import type { Prompter } from '../prompter.js';
@@ -39,10 +41,25 @@ function sameStyle(text: string): boolean {
   }
 }
 
-/** Generated files outside specsDir that a Prettier ignore of specsDir does not cover. */
+/** Index files of the wizard's projects; entries that are not valid projects are skipped. */
+function projectIndexFiles(answers: WizardAnswers): string[] {
+  const projects = (answers.projects ?? []).flatMap((entry) => {
+    const parsed = ProjectSchema.safeParse(entry);
+    return parsed.success ? [parsed.data] : [];
+  });
+  return resolveProjects({ projects }).map((project) => project.indexFile);
+}
+
+function allIndexFiles(answers: WizardAnswers, indexFile: string): string[] {
+  return [...new Set([indexFile, ...projectIndexFiles(answers)])];
+}
+
+/** Generated index files outside specsDir, which a Prettier ignore of specsDir does not cover. */
 function outsideFiles(answers: WizardAnswers, indexFile: string): string[] {
   const specs = posix.normalize(answers.specsDir).replace(/\/+$/, '');
-  return posix.normalize(indexFile).startsWith(`${specs}/`) ? [] : [indexFile];
+  return allIndexFiles(answers, indexFile).filter(
+    (file) => !posix.normalize(file).startsWith(`${specs}/`),
+  );
 }
 
 export function prettierSummary(answers: WizardAnswers): string {
@@ -91,5 +108,6 @@ export async function askPrettier(
     });
     return;
   }
-  write(`${indexFile} and the scaffolds: formatted with your Prettier config.\n`);
+  const files = allIndexFiles(answers, indexFile);
+  write(`${[...files, 'the scaffolds'].join(', ')}: formatted with your Prettier config.\n`);
 }

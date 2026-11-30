@@ -704,6 +704,43 @@ describe('specrun init: Prettier (CTD-18)', () => {
     expect(exists('specrun/specs/.prettierrc')).toBe(false);
   });
 
+  describe('with projects', () => {
+    const writeProjectConfig = (): void =>
+      writeFileSync(
+        join(dir, 'specrun.config.json'),
+        JSON.stringify({
+          specsDir: 'specrun/specs',
+          worktree: false,
+          setup: null,
+          verify: [{ name: 'check', command: 'npm run check' }],
+          projects: [
+            { name: 'billing-api', root: 'apps/billing' },
+            { name: 'web-shop', root: 'apps/shop', indexFile: 'docs/shop/INDEX.md' },
+            { name: 'inner', root: 'apps/inner', indexFile: 'specrun/specs/inner/INDEX.md' },
+          ],
+        }),
+      );
+
+    it('ignores every index file outside specsDir once, also on a re-run', async () => {
+      usePrettier();
+      writeProjectConfig();
+      await initInteractive(['p', '2', '7']);
+      await initInteractive(['p', '2', '7']);
+      expect(read('.prettierignore')).toBe(
+        'specrun/specs/\nspecrun/INDEX.md\napps/billing/specrun/INDEX.md\ndocs/shop/INDEX.md\n',
+      );
+    });
+
+    it('names all index files in the line of option 3', async () => {
+      usePrettier();
+      writeProjectConfig();
+      const { deps } = await initInteractive(['p', '3', '7']);
+      const output = deps.out.join('');
+      expect(output).toContain('apps/billing/specrun/INDEX.md');
+      expect(output).toContain('docs/shop/INDEX.md');
+    });
+  });
+
   it('writes nothing on option 3', async () => {
     usePrettier();
     writeConfig();
