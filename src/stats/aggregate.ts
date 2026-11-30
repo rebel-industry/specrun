@@ -3,7 +3,12 @@ import { SIZE_NAMES, type Size, type SizeName } from '../config/configSchema.js'
 import type { Deviation, EventOf, PlanMetrics, SpecrunEvent } from '../events/eventSchema.js';
 import type { SpecState } from '../events/taskState.js';
 import { IMPLICIT_ACCOUNT } from '../accounts/accounts.js';
-import type { AccountSummary, PlanningSummary, VerifySummary } from './jsonOutput.js';
+import type {
+  AccountSummary,
+  ImproveSummary,
+  PlanningSummary,
+  VerifySummary,
+} from './jsonOutput.js';
 import type { Spec } from '../spec/specSchema.js';
 
 /** SRD-11: fewer samples than this give no suggestion. */
@@ -86,6 +91,35 @@ export function planningSummary(events: readonly SpecrunEvent[]): PlanningSummar
     total.subagentTokens += s.inputTokens + s.outputTokens + s.cacheRead + s.cacheWrite;
   }
   return total;
+}
+
+/**
+ * IMD-20: every `improve.finished` with stats is one session — failed and stopped ones cost too.
+ * Null when the log has none (no spec of an improve run but its owner carries stats).
+ */
+export function improveSummary(events: readonly SpecrunEvent[]): ImproveSummary | null {
+  const total: ImproveSummary = {
+    sessions: 0,
+    turns: 0,
+    inputTokens: 0,
+    outputTokens: 0,
+    cacheRead: 0,
+    cacheWrite: 0,
+    peakContext: 0,
+    costUsd: 0,
+  };
+  for (const e of events) {
+    if (e.t !== 'improve.finished' || e.stats === null) continue;
+    total.sessions += 1;
+    total.turns += e.stats.turns;
+    total.inputTokens += e.stats.inputTokens;
+    total.outputTokens += e.stats.outputTokens;
+    total.cacheRead += e.stats.cacheRead;
+    total.cacheWrite += e.stats.cacheWrite;
+    total.peakContext = Math.max(total.peakContext, e.stats.peakContext);
+    total.costUsd += e.stats.costUsd;
+  }
+  return total.sessions === 0 ? null : total;
 }
 
 export interface DeviationEntry {

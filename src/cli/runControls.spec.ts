@@ -33,4 +33,35 @@ describe('createRunControls', () => {
     controls.interrupt();
     expect(calls).toEqual(['⏹ stop requested', 'stop cancelled', '⏹ stop requested']);
   });
+
+  it('toggles improve and logs it, until the step locks it', () => {
+    const calls: string[] = [];
+    const controls = createRunControls({
+      abort: () => undefined,
+      log: (message) => void calls.push(message),
+      improve: false,
+    });
+    controls.toggleImprove();
+    expect(controls.improve()).toBe(true);
+    controls.toggleImprove();
+    expect(controls.improve()).toBe(false);
+    controls.toggleImprove();
+    controls.lockImprove();
+    controls.toggleImprove();
+    expect(controls.improve()).toBe(true);
+    expect(controls.improveOpen()).toBe(false);
+    expect(calls).toEqual([
+      'improve after run: on',
+      'improve after run: off',
+      'improve after run: on',
+    ]);
+  });
+
+  it('ignores the toggle when improve can not be toggled', () => {
+    const { controls, calls } = setup();
+    controls.toggleImprove();
+    expect(controls.improve()).toBeNull();
+    expect(controls.improveOpen()).toBe(false);
+    expect(calls).toEqual([]);
+  });
 });

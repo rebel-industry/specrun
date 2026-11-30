@@ -250,4 +250,34 @@ describe('createDashboardStore', () => {
       [{ text: 'run finished: done' }],
     ]);
   });
+
+  it('tracks the improve session between its phase and improve.finished', () => {
+    const { store } = setup();
+    store.plan({ spec, events: [] });
+    store.phase({ kind: 'improve', specs: ['008-traits'], deviations: 1 });
+    store.activity({ task: '(improve)', tool: 'Read', detail: 'src/a.ts' });
+    store.turn({ task: '(improve)', turns: 14, context: 62_000, costUsd: 0 });
+    const view = store.snapshot();
+    expect(view.improve).toMatchObject({
+      label: 'exploring the code of 008-traits (1 deviation)',
+      turns: 14,
+      context: 62_000,
+      tool: 'Read src/a.ts',
+    });
+    expect(view.tool).toBeNull();
+
+    store.event(
+      asEvent(5, {
+        t: 'improve.finished',
+        outcome: 'reported',
+        sessionId: 's',
+        model: 'opus',
+        improvements: [],
+        stats: null,
+      }),
+    );
+    const after = store.snapshot();
+    expect(after.improve).toBeNull();
+    expect(after.activity).toBeNull();
+  });
 });

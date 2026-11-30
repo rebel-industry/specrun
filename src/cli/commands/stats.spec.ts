@@ -1,4 +1,4 @@
-import { rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -8,6 +8,7 @@ import {
   writeDemoSpec,
 } from '../../../test/fixtures/specRepo.js';
 import { SHELVED, writeArchivedHistory } from '../../../test/fixtures/archive.js';
+import { IMPROVE_STATS, improveFinishedFields } from '../../../test/fixtures/improve.js';
 import { doneTask } from '../../../test/fixtures/taskEvents.js';
 import { StatsJsonSchema } from '../../stats/jsonOutput.js';
 import { createProgram } from '../program.js';
@@ -147,6 +148,71 @@ describe('specrun stats', () => {
     expect(json.samples).toHaveLength(1);
     expect(json.calibration?.[0]).toMatchObject({ size: 'S', n: 1, suggestion: null });
     expect(StatsJsonSchema.parse(JSON.parse(await stats('demo', '--json'))).calibration).toBeNull();
+  });
+
+  it('shows the improve table only with improve sessions, without changing groups', async () => {
+    const specDir = writeDemoSpec(dir);
+    const events = doneTask('D-1', 12, 0.4);
+    writeFileSync(join(specDir, 'events.jsonl'), events);
+    expect(await stats()).not.toContain('IMPROVE');
+    const before = StatsJsonSchema.parse(JSON.parse(await stats('--json', '--calibrate')));
+    expect(before.improve).toEqual([]);
+
+    writeFileSync(
+      join(specDir, 'events.jsonl'),
+      events +
+        eventLine(improveFinishedFields('failed', [], IMPROVE_STATS)) +
+        eventLine(improveFinishedFields('reported', [])),
+    );
+    const after = StatsJsonSchema.parse(JSON.parse(await stats('--json', '--calibrate')));
+    expect(after.improve).toEqual([
+      {
+        spec: 'demo',
+        sessions: 1,
+        turns: 24,
+        inputTokens: 1_000,
+        outputTokens: 5_000,
+        cacheRead: 170_000,
+        cacheWrite: 4_000,
+        peakContext: 90_000,
+        costUsd: 2.4,
+      },
+    ]);
+    expect(after.samples).toEqual(before.samples);
+    expect(after.groups).toEqual(before.groups);
+    expect(after.calibration).toEqual(before.calibration);
+    expect(after.accounts).toEqual(before.accounts);
+    expect(await stats()).toMatch(
+      /SPEC\s+SESSIONS\s+TURNS\s+IN\s+OUT\s+CACHE READ\s+PEAK CTX\s+COST[\s\S]*demo\s+1\s+24\s+/,
+    );
+  });
+
+  it('shows improve sessions of archived specs and when nothing is finished', async () => {
+    writeDemoSpec(dir);
+    const archived = join(dir, 'specrun', 'specs', 'archive', 'old');
+    writeArchivedHistory(dir, 'old');
+    const file = join(archived, 'history.json');
+    const history = JSON.parse(readFileSync(file, 'utf8')) as Record<string, unknown>;
+    writeFileSync(
+      file,
+      JSON.stringify({
+        ...history,
+        samples: [],
+        improve: {
+          sessions: 2,
+          turns: 30,
+          inputTokens: 1,
+          outputTokens: 1,
+          cacheRead: 1,
+          cacheWrite: 1,
+          peakContext: 1,
+          costUsd: 3,
+        },
+      }),
+    );
+    const out = await stats();
+    expect(out).toContain('No finished tasks yet.');
+    expect(out).toMatch(/CACHE READ[\s\S]*old\s+2\s+30\s+/);
   });
 
   it('prints the Planning table only when there is planning data', async () => {

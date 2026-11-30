@@ -3,11 +3,17 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eventLine, makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
+import {
+  IMPROVE_STATS,
+  improveFinishedFields,
+  improvementFinding,
+} from '../../test/fixtures/improve.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { ConfigSchema } from '../config/configSchema.js';
 import { SpecrunError } from '../errors.js';
 import { runCommand } from '../process/run.js';
 import { archiveSpec, type ArchiveDeps, type ArchiveResult } from './archiveSpec.js';
+import { improvementId } from '../improve/improvements.js';
 import { readArchivedHistories } from './history.js';
 
 const env = {
@@ -218,6 +224,57 @@ describe('archiveSpec', () => {
     const [history] = readArchivedHistories(repo, config);
     expect(history?.planning).toMatchObject({ sessions: 1, turns: 5, subagentTokens: 10 });
     expect(history?.samples).toEqual([]);
+  });
+
+  it('keeps reviewed and open improvements and the improve summary', async () => {
+    const pricing = improvementFinding('Extract a pricing policy');
+    const split = improvementFinding('Split the cart module', { files: ['src/cart/cart.ts'] });
+    writeEvents(
+      doneTask('D-1', 10, 0.3),
+      doneTask('D-2', 20, 0.9),
+      eventLine(improveFinishedFields('reported', [pricing, split], IMPROVE_STATS)),
+    );
+    commitAll();
+    const first = improvementId(pricing);
+    writeEvents(
+      readFileSync(join(specDir, 'events.jsonl'), 'utf8'),
+      eventLine({ t: 'improvements.reviewed', improvements: [first] }),
+    );
+    commitAll('review');
+
+    await archive();
+
+    const [history] = readArchivedHistories(repo, config);
+    expect(history?.improvements).toMatchObject([
+      { spec: 'demo', id: first, title: 'Extract a pricing policy', reviewed: true },
+      { spec: 'demo', title: 'Split the cart module', reviewed: false },
+    ]);
+    expect(history?.improve).toEqual({
+      sessions: 1,
+      turns: 24,
+      inputTokens: 1_000,
+      outputTokens: 5_000,
+      cacheRead: 170_000,
+      cacheWrite: 4_000,
+      peakContext: 90_000,
+      costUsd: 2.4,
+    });
+  });
+
+  it('keeps history.json for an improve summary alone', async () => {
+    rmSync(join(specDir, 'tasks'), { recursive: true });
+    writeFileSync(
+      join(specDir, 'tasks.yaml'),
+      'tasks:\n  - { id: D-1, phase: 1, title: First, status: done }\n',
+    );
+    writeEvents(eventLine(improveFinishedFields('stopped', [], IMPROVE_STATS)));
+    commitAll();
+
+    await archive();
+
+    const [history] = readArchivedHistories(repo, config);
+    expect(history?.improve).toMatchObject({ sessions: 1, costUsd: 2.4 });
+    expect(history?.improvements).toEqual([]);
   });
 
   it('parses a history file without planning as null', () => {

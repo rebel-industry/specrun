@@ -42,12 +42,17 @@ function LiveDashboard({ store, controls, now, stdout }: LiveProps): ReactElemen
       if (key.ctrl && input === 'c') controls.interrupt();
       else if (input === 's') controls.requestStop();
       else if (input === 'c') controls.cancelStop();
+      else if (input === 'i') controls.toggleImprove();
     },
     { isActive: isRawModeSupported },
   );
   return createElement(Dashboard, {
     view: store.snapshot(),
-    control: { keys: isRawModeSupported, stopRequested: controls.stop.requested },
+    control: {
+      keys: isRawModeSupported,
+      stopRequested: controls.stop.requested,
+      improve: controls.improveOpen() ? controls.improve() : null,
+    },
     now: now(),
     frame,
     // Read each frame, so a resized terminal is picked up; 0 or unknown when the TTY reports no size.

@@ -1,17 +1,17 @@
 ---
 name: plan
-description: Plan a spec end to end in one session — read the context, refine the request with the user, ask once whether to write the spec, write it into the prepared folder and validate it. Normally started by `specrun plan -n <name>` as `/specrun:plan <spec>`. Use when the user asks to "plan a spec", "plan this feature as a spec", "naplánuj spec", "připrav spec".
+description: Plan a spec end to end in one session — read the context, refine the request with the user, ask once whether to write the spec, write it into the prepared folder and validate it. Normally started by `specrun plan <name>` as `/specrun:plan <spec>`. Use when the user asks to "plan a spec", "plan this feature as a spec", "naplánuj spec", "připrav spec".
 ---
 
 # Plan
 
 The fixed planning sequence: context → refine → gate → write → validate → commit message.
-Normally `specrun plan -n <name>` starts this session with the context file in the system prompt (spec name and folder, `new` or its existing
+Normally `specrun plan <name>` starts this session with the context file in the system prompt (spec name and folder, `new` or its existing
 files, `specsDir`, the feature map, the commit message file, the request in `<request>` tags or
 "ask the user").
 
 **Started by hand** (no spec context in the system prompt): tell the user that this session isn't
-logged — no planning tokens in `specrun stats` — and that `specrun plan -n <name>` does it
+logged — no planning tokens in `specrun stats` — and that `specrun plan <name>` does it
 properly. Continue only if they still want it.
 
 Never commit unless the user asks. The phases refer to the other skills; follow them, don't

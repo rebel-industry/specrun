@@ -15,6 +15,7 @@ tests:
 specs:
   - 004-multi-account
   - 006-epics
+  - 008-improve
 keywords:
   - review
   - deviations
@@ -22,6 +23,7 @@ keywords:
   - overturn
   - proposed ADR
   - specrun review
+  - improvement
 ---
 
 # Deviation review
@@ -43,6 +45,8 @@ needed already gathered, so decisions are quick and end up in the right place.
 - Lessons tied to one feature go into that feature's doc when the repo has a feature map.
 - A user can settle proposed ADRs of a spec in the same session: accept, reject, or supersede, each with its own question.
 - Reviewed deviations are marked and left out of later reviews unless asked for.
+- A user can settle the improvements of an improve session in the same review and the same series of questions: fix task, new spec or skip; an improvement that explains a deviation is merged with it.
+- The review starts with improvements alone too, and lists unreviewed ones of every named spec, archived included.
 
 ## Expectations
 
@@ -51,6 +55,8 @@ needed already gathered, so decisions are quick and end up in the right place.
 - No deviation is settled without the user: the clear cases get one question of their own.
 - An answer is final; a later question never undoes a decision made earlier.
 - Without a feature map the review behaves as it does with one, minus the feature-doc step.
+- Improvements are left out when a kind is given; reviewed ones only reappear with the include-reviewed option.
+- Marking asks once for deviations and improvements together; a part with none is left out.
 
 ## Pitfalls
 

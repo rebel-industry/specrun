@@ -65,3 +65,69 @@ describe('eventLines accounts', () => {
     expect(text(asEvent(usage))).toBe('usage: session 90 % left · weekly 63 % left');
   });
 });
+
+describe('eventLines improve', () => {
+  const item = (strength: string): object => ({ title: 'x', strength });
+  const finished = (over: object): SpecrunEvent =>
+    asEvent({
+      t: 'improve.finished',
+      outcome: 'reported',
+      sessionId: 's',
+      model: 'opus',
+      improvements: [],
+      stats: null,
+      ...over,
+    });
+  const stats = {
+    turns: 10,
+    peakContext: 1,
+    inputTokens: 1,
+    outputTokens: 1,
+    cacheRead: 1,
+    cacheWrite: 1,
+    costUsd: 0.84,
+    durationMs: 1,
+  };
+
+  it('announces the improve phase', () => {
+    const segments = createEventFormatter().phase({
+      kind: 'improve',
+      specs: ['008-team-calendar'],
+      deviations: 3,
+    });
+    expect(segments?.map((s) => s.text).join('')).toBe(
+      'improve · exploring the code of 008-team-calendar (3 deviations)',
+    );
+  });
+
+  it('summarizes findings with the cost, leaving zero parts out', () => {
+    const improvements = [
+      item('strong'),
+      item('strong'),
+      item('worth-exploring'),
+      item('speculative'),
+    ];
+    expect(text(finished({ improvements, stats }))).toBe(
+      '✔ improve: 4 findings (2 strong, 1 worth exploring, 1 speculative) · $0.84',
+    );
+    expect(text(finished({ improvements: [item('strong')], stats }))).toBe(
+      '✔ improve: 1 finding (1 strong) · $0.84',
+    );
+  });
+
+  it('prints findings of a run --all event without the cost', () => {
+    expect(text(finished({ improvements: [item('speculative')] }))).toBe(
+      '✔ improve 1 finding (1 speculative)',
+    );
+    expect(text(finished({}))).toBeUndefined();
+  });
+
+  it('prints no findings, failure and stop', () => {
+    expect(text(finished({ stats }))).toBe('improve: no findings');
+    const failed = createEventFormatter().event(
+      finished({ outcome: 'failed', error: 'max turns', stats }),
+    );
+    expect(failed).toEqual([{ text: 'improve failed: max turns', tone: 'yellow' }]);
+    expect(text(finished({ outcome: 'stopped', stats }))).toBe('improve stopped');
+  });
+});

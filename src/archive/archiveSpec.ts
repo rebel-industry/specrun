@@ -8,19 +8,21 @@ import { deriveState } from '../events/taskState.js';
 import { ensureLine } from '../git/ensureLine.js';
 import { createGit } from '../git/git.js';
 import { worktreePath } from '../git/worktree.js';
+import { improvementEntries, type ImprovementEntry } from '../improve/improvements.js';
 import type { ProcessRunner } from '../process/run.js';
 import { lockFile, readLockPid } from '../runner/lock.js';
 import { readYamlFile, SPEC_FILE, specDir } from '../spec/loadSpec.js';
 import { SpecFileSchema, SpecSchema, type Spec } from '../spec/specSchema.js';
 import {
   deviationEntries,
+  improveSummary,
   planningSummary,
   taskSamples,
   verifySummary,
   type DeviationEntry,
   type TaskSample,
 } from '../stats/aggregate.js';
-import type { PlanningSummary, VerifySummary } from '../stats/jsonOutput.js';
+import type { ImproveSummary, PlanningSummary, VerifySummary } from '../stats/jsonOutput.js';
 import {
   ARCHIVE_DIR,
   archiveRoot,
@@ -137,6 +139,9 @@ export interface ArchiveSource {
   deviations: DeviationEntry[];
   planning: PlanningSummary | null;
   verify: VerifySummary | null;
+  /** IMD-19: the spec's latest reported improvements, reviewed or not. */
+  improvements: ImprovementEntry[];
+  improve: ImproveSummary | null;
   /** Tasks neither done in events nor `status: done` in tasks.yaml, as `<id> (<status>)`. */
   unfinished: string[];
   /** MRD-13: the projects the spec was tagged with; `[]` when untagged. */
@@ -182,6 +187,8 @@ export function readArchiveSource(
     deviations: input === null ? [] : deviationEntries([input]),
     planning: planningSummary(events),
     verify: verifySummary(events),
+    improvements: input === null ? [] : improvementEntries([input]),
+    improve: improveSummary(events),
     unfinished,
     projects: input?.spec.projects ?? [],
   };
@@ -229,7 +236,9 @@ export async function writeArchive(
     outcome.kind === 'shelved' ||
     outcome.shelved !== null ||
     source.planning !== null ||
-    source.verify !== null;
+    source.verify !== null ||
+    source.improvements.length > 0 ||
+    source.improve !== null;
   if (keepHistory) {
     const history: History = {
       version: 1,
@@ -243,6 +252,8 @@ export async function writeArchive(
       projects: source.projects,
       samples: source.samples,
       deviations: source.deviations,
+      improvements: source.improvements,
+      improve: source.improve,
     };
     writeFileSync(join(archiveDir, HISTORY_FILE), `${JSON.stringify(history, null, 2)}\n`);
   }

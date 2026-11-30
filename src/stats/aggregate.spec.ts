@@ -1,10 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SIZES } from '../config/configSchema.js';
-import type { SpecrunEvent } from '../events/eventSchema.js';
+import { EventSchema, type SpecrunEvent } from '../events/eventSchema.js';
+import { IMPROVE_STATS, improveFinishedFields } from '../../test/fixtures/improve.js';
+import { eventLine } from '../../test/fixtures/specRepo.js';
 import {
   accountSummary,
   calibrate,
   groupStats,
+  improveSummary,
   percentile,
   planningSummary,
   verifySummary,
@@ -152,6 +155,44 @@ describe('planningSummary', () => {
   it('skips null metrics and returns null without events', () => {
     expect(planningSummary([event('a', null)])).toBeNull();
     expect(planningSummary([])).toBeNull();
+  });
+});
+
+describe('improveSummary', () => {
+  const event = (fields: Record<string, unknown>): SpecrunEvent =>
+    EventSchema.parse(JSON.parse(eventLine(fields)));
+
+  it('counts every improve session with stats, failed ones included', () => {
+    const s = improveSummary([
+      event(improveFinishedFields('reported', [], IMPROVE_STATS)),
+      event(
+        improveFinishedFields('failed', [], {
+          ...IMPROVE_STATS,
+          turns: 3,
+          peakContext: 120_000,
+          inputTokens: 100,
+          outputTokens: 900,
+          cacheRead: 18_000,
+          cacheWrite: 1_000,
+          costUsd: 0.6,
+        }),
+      ),
+    ]);
+    expect(s).toEqual({
+      sessions: 2,
+      turns: 27,
+      inputTokens: 1_100,
+      outputTokens: 5_900,
+      cacheRead: 188_000,
+      cacheWrite: 5_000,
+      peakContext: 120_000,
+      costUsd: 3,
+    });
+  });
+
+  it('is null without an improve session with stats', () => {
+    expect(improveSummary([])).toBeNull();
+    expect(improveSummary([event(improveFinishedFields('reported', []))])).toBeNull();
   });
 });
 

@@ -1,7 +1,13 @@
-import { createEventFormatter, type Segment } from '../cli/eventLines.js';
+import { createEventFormatter, improveText, type Segment } from '../cli/eventLines.js';
 import type { SpecrunEvent } from '../events/eventSchema.js';
 import { deriveState, lowestOpenPhase, type SpecState } from '../events/taskState.js';
-import type { RunPhase, RunPlan, RunReporter, WaitingUpdate } from '../runner/reporter.js';
+import {
+  IMPROVE_ACTIVITY,
+  type RunPhase,
+  type RunPlan,
+  type RunReporter,
+  type WaitingUpdate,
+} from '../runner/reporter.js';
 import type { Spec } from '../spec/specSchema.js';
 
 export type RowStatus = 'done' | 'running' | 'todo' | 'blocked' | 'interrupted';
@@ -39,6 +45,16 @@ export interface AccountUsageView {
   usage: UsageView;
 }
 
+/** The improve session while it runs (between its phase and `improve.finished`). */
+export interface ImproveView {
+  /** `exploring the code of <specs> (<n> deviations)` */
+  label: string;
+  turns: number;
+  context: number;
+  tool: string | null;
+  since: Date;
+}
+
 export interface DashboardView {
   /** Null until the runner has loaded the spec from the worktree. */
   title: string | null;
@@ -51,6 +67,8 @@ export interface DashboardView {
   rows: TaskRowView[];
   /** Latest tool call of the running task. */
   tool: string | null;
+  /** Null unless the improve session runs. */
+  improve: ImproveView | null;
   /** Latest usage of the active (else the only or latest) account. */
   usage: UsageView | null;
   /** Latest usage per account, in order of first appearance. */
@@ -84,7 +102,13 @@ function phaseLabel(phase: RunPhase): string {
       return phase.next === null ? `${phase.task} verify` : `${phase.task} verify: ${phase.next}`;
     case 'commit':
       return `${phase.task} commit`;
+    case 'improve':
+      return 'improve';
   }
+}
+
+function toolText(tool: string, detail: string): string {
+  return `${tool}${detail === '' ? '' : ` ${detail}`}`;
 }
 
 function usageOf(event: SpecrunEvent): UsageView | null {
@@ -107,6 +131,7 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
   let activity: DashboardView['activity'] = { label: 'starting', since: now() };
   let running: DashboardView['running'] = null;
   let tool: string | null = null;
+  let improve: ImproveView | null = null;
   let latestUsage: UsageView | null = null;
   const accountUsage = new Map<string, UsageView>();
   let activeAccount: string | null = null;
@@ -170,6 +195,16 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
       activity = { label: phaseLabel(phase), since: now() };
       waiting = null;
       if (phase.kind !== 'agent') tool = null;
+      improve =
+        phase.kind === 'improve'
+          ? {
+              label: improveText(phase),
+              turns: 0,
+              context: 0,
+              tool: null,
+              since: now(),
+            }
+          : null;
       push(now(), formatter.phase(phase));
     },
     event(event) {
@@ -187,6 +222,11 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
           if (running?.task === event.task) running = null;
           tool = null;
           break;
+        case 'improve.finished':
+          improve = null;
+          activity = null;
+          waiting = null;
+          break;
         case 'run.finished':
           running = null;
           activity = null;
@@ -199,9 +239,21 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
       push(new Date(event.at), formatter.event(event));
     },
     activity(update) {
-      tool = `${update.tool}${update.detail === '' ? '' : ` ${update.detail}`}`;
+      if (update.task === IMPROVE_ACTIVITY) {
+        if (improve !== null) {
+          improve = { ...improve, tool: toolText(update.tool, update.detail) };
+        }
+        return;
+      }
+      tool = toolText(update.tool, update.detail);
     },
     turn(update) {
+      if (update.task === IMPROVE_ACTIVITY) {
+        if (improve !== null) {
+          improve = { ...improve, turns: update.turns, context: update.context };
+        }
+        return;
+      }
       live.set(update.task, { turns: update.turns, context: update.context });
     },
     waiting(update) {
@@ -227,6 +279,7 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
           running,
           rows: [],
           tool,
+          improve,
           usage: currentUsage(),
           accounts: accountViews(),
           activeAccount,
@@ -249,6 +302,7 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
         running,
         rows,
         tool,
+        improve,
         usage: currentUsage(),
         accounts: accountViews(),
         activeAccount,

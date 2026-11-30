@@ -10,6 +10,7 @@ import { runCommand, runInteractive } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
 import type { CliDeps } from '../cliDeps.js';
 import { conflictResolvers } from '../conflictSession.js';
+import { offerImprove } from '../offerImprove.js';
 import { archiveLines } from './archive.js';
 import {
   merged,
@@ -52,7 +53,7 @@ export function unshelveLines(name: string, result: UnshelveResult): string[] {
     `Revived ${name} on ${result.into} (commit ${result.revived.slice(0, 7)})`,
   ];
   if (result.carriedReviewed > 0) {
-    lines.push(`  ${result.carriedReviewed} reviewed deviation(s) recorded in the branch log`);
+    lines.push(`  ${result.carriedReviewed} reviewed finding(s) recorded in the branch log`);
   }
   const { closed } = result;
   if (closed === null) {
@@ -103,5 +104,10 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
         },
       );
       deps.stdout(`${unshelveLines(name, result).join('\n')}\n`);
+      if (result.closed === null) return;
+      await offerImprove({ repoRoot, config, archived: [name] }, deps, {
+        ...(overrides.run === undefined ? {} : { run: overrides.run }),
+        ...(overrides.launch === undefined ? {} : { launch: overrides.launch }),
+      });
     });
 }

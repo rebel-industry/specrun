@@ -14,6 +14,7 @@ function view(over: Partial<DashboardView> = {}): DashboardView {
     total: 3,
     activity: { label: 'TR-2 agent', since: new Date('2026-11-13T01:05:00Z') },
     running: { task: 'TR-2', since: new Date('2026-11-13T01:00:00Z') },
+    improve: null,
     rows: [
       {
         id: 'TR-1',
@@ -204,6 +205,48 @@ describe('Dashboard controls', () => {
     expect(frameOf({ running: null }, { keys: false, stopRequested: true })).toContain(
       '⏹ stopping before the next task · Ctrl+C interrupt now',
     );
+  });
+});
+
+describe('Dashboard improve', () => {
+  const frameOf = (
+    over: Partial<DashboardView>,
+    control: Parameters<typeof Dashboard>[0]['control'],
+  ): string =>
+    render(
+      <Dashboard view={view(over)} control={control} now={NOW} frame={0} width={120} />,
+    ).lastFrame() ?? '';
+
+  it('hints the improve toggle with keys, an open toggle and no pending stop', () => {
+    expect(frameOf({}, { ...IDLE, improve: true })).toContain(
+      's / Ctrl+C stop after this task · i improve after run: on · Ctrl+C twice interrupt now',
+    );
+    expect(frameOf({}, { ...IDLE, improve: false })).toContain('i improve after run: off');
+    expect(frameOf({}, { ...IDLE, improve: null })).not.toContain('improve');
+    expect(frameOf({}, { keys: false, stopRequested: false, improve: true })).not.toContain(
+      'improve',
+    );
+    expect(frameOf({}, { keys: true, stopRequested: true, improve: true })).not.toContain(
+      'improve after run',
+    );
+  });
+
+  it('shows the improve line with turns, context and the latest tool', () => {
+    const frame = frameOf(
+      {
+        improve: {
+          label: 'exploring the code of 008-calendar (3 deviations)',
+          turns: 14,
+          context: 62_000,
+          tool: 'Read a.ts',
+          since: NOW,
+        },
+      },
+      IDLE,
+    );
+    expect(frame).toContain('▸ improve · exploring the code of 008-calendar (3 deviations)');
+    expect(frame).toContain('turn 14 · 62k');
+    expect(frame).toContain('Read a.ts');
   });
 });
 

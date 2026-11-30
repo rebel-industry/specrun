@@ -125,3 +125,52 @@ tasks:
         specs/format,
         setup/config,
       ]
+  - id: IM-16
+    phase: 2
+    title: 'Split the token counts of improve sessions'
+    needs: [IM-7]
+    model: default
+    size: S
+    features: [insights/stats, insights/run-log]
+  - id: IM-17
+    phase: 2
+    title: 'Name the task of each deviation in the improve prompt'
+    needs: [IM-9]
+    model: default
+    size: XS
+    features: [run/orchestration]
+  - id: IM-18
+    phase: 2
+    title: 'Print an improve failure once'
+    needs: [IM-10, IM-11]
+    model: default
+    size: XS
+    features: [run/orchestration, run/dashboard]
+  - id: IM-19
+    phase: 2
+    title: 'One fixture file for improvements'
+    needs: [IM-9, IM-16]
+    model: default
+    size: XS
+    features: [insights/stats]
+  - id: IM-20
+    phase: 2
+    title: 'Test the single improve failure line'
+    needs: [IM-18]
+    model: default
+    size: XS
+    features: [run/orchestration]
+  - id: IM-21
+    phase: 2
+    title: 'List runnable specs on a bare specrun run'
+    needs: []
+    model: default
+    size: S
+    features: [run/orchestration]
+  - id: IM-22
+    phase: 2
+    title: 'Spec name as the positional argument of specrun plan'
+    needs: []
+    model: default
+    size: S
+    features: [specs/authoring]

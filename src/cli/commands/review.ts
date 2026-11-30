@@ -12,6 +12,7 @@ import {
   type ProcessRunner,
 } from '../../process/run.js';
 import { buildReview } from '../../review/buildReview.js';
+import { selectImprovements } from '../../improve/selectImprovements.js';
 import { markReviewed } from '../../review/markReviewed.js';
 import { gatherReviewContext } from '../../review/reviewContext.js';
 import { accountForSession, type SessionAccountSeams } from '../accountsFor.js';
@@ -55,23 +56,26 @@ export async function runReview(
     flags.kind,
     includeReviewed,
   );
+  const improvements = selectImprovements(history, flags.kind, includeReviewed);
   const context = await gatherReviewContext({
     repoRoot,
     config,
     inputs: history.inputs,
     archived: history.archived,
     entries,
+    improvements,
     run: overrides.run ?? runCommand,
   });
   const adrCount = context.specs.reduce((sum, spec) => sum + spec.proposedAdrs.length, 0);
-  if (entries.length === 0 && adrCount === 0) {
+  if (entries.length === 0 && improvements.length === 0 && adrCount === 0) {
     const skipped = includeReviewed
       ? 0
-      : selectDeviations(repoRoot, config, names, flags.kind, true).entries.length;
+      : selectDeviations(repoRoot, config, names, flags.kind, true).entries.length +
+        selectImprovements(history, flags.kind, true).length;
     deps.stdout(
       skipped === 0
-        ? 'No deviations or proposed ADRs — nothing to review.\n'
-        : `All ${skipped} deviation(s) were reviewed before — --include-reviewed shows them again.\n`,
+        ? 'No deviations, improvements or proposed ADRs — nothing to review.\n'
+        : `All ${skipped} finding(s) were reviewed before — --include-reviewed shows them again.\n`,
     );
     return null;
   }
@@ -108,11 +112,12 @@ export async function runReview(
   writeFileSync(file, review.systemPrompt);
   const parts = [
     entries.length > 0 ? `${entries.length} deviation(s)` : null,
+    improvements.length > 0 ? `${improvements.length} improvement(s)` : null,
     adrCount > 0 ? `${adrCount} proposed ADR(s)` : null,
   ].filter((part) => part !== null);
-  deps.stdout(
-    `Reviewing ${parts.join(' and ')} with Claude — context in ${relative(repoRoot, file)}\n`,
-  );
+  const joined =
+    parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
+  deps.stdout(`Reviewing ${joined} with Claude — context in ${relative(repoRoot, file)}\n`);
   const result = await (overrides.launch ?? runInteractive)(
     'claude',
     ['--append-system-prompt-file', file, review.message],
@@ -127,16 +132,22 @@ export async function runReview(
 
   // Asked, not assumed: a review cut short should come back next time.
   const unreviewed = entries.filter((e) => !e.reviewed).length;
+  const unreviewedImprovements = improvements.filter((e) => !e.reviewed).length;
+  const markParts = [
+    unreviewed > 0 ? `${unreviewed} deviation(s)` : null,
+    unreviewedImprovements > 0 ? `${unreviewedImprovements} improvement(s)` : null,
+  ].filter((part) => part !== null);
   if (
     result.code === 0 &&
-    unreviewed > 0 &&
-    (await askYes(deps.prompter, `Mark the ${unreviewed} deviation(s) as reviewed?`))
+    markParts.length > 0 &&
+    (await askYes(deps.prompter, `Mark the ${markParts.join(' and ')} as reviewed?`))
   ) {
     const files = markReviewed({
       repoRoot,
       config,
       entries,
       archived: history.archived,
+      improvements,
       now: deps.now,
     });
     deps.stdout(

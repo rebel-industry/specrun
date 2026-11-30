@@ -10,6 +10,7 @@ import {
   accountSummary,
   calibrate,
   groupStats,
+  improveSummary,
   planningSummary,
   taskSamples,
   verifySummary,
@@ -57,6 +58,22 @@ function planningTable(rows: StatsJson['planning']): string {
       formatTokens(r.outputTokens),
       formatTokens(r.cacheRead),
       formatTokens(r.peakContext),
+    ]),
+  ]);
+}
+
+function improveTable(rows: StatsJson['improve']): string {
+  return table([
+    ['SPEC', 'SESSIONS', 'TURNS', 'IN', 'OUT', 'CACHE READ', 'PEAK CTX', 'COST'],
+    ...rows.map((r) => [
+      r.spec,
+      String(r.sessions),
+      String(r.turns),
+      formatTokens(r.inputTokens),
+      formatTokens(r.outputTokens),
+      formatTokens(r.cacheRead),
+      formatTokens(r.peakContext),
+      formatUsd(r.costUsd),
     ]),
   ]);
 }
@@ -144,6 +161,13 @@ export function register(program: Command, deps: CliDeps): void {
             h.planning === null ? [] : [{ spec: h.spec, ...h.planning }],
           ),
         ];
+        const improve = [
+          ...inputs.flatMap((i) => {
+            const summary = improveSummary(i.events);
+            return summary === null ? [] : [{ spec: i.name, ...summary }];
+          }),
+          ...archived.flatMap((h) => (h.improve === null ? [] : [{ spec: h.spec, ...h.improve }])),
+        ];
         const git = createGit(repoRoot, runCommand);
         const verify = [
           ...inputs.flatMap((i) => {
@@ -180,6 +204,7 @@ export function register(program: Command, deps: CliDeps): void {
             planning,
             verify,
             accounts,
+            improve,
           });
           deps.stdout(`${JSON.stringify(output, null, 2)}\n`);
           return;
@@ -188,6 +213,7 @@ export function register(program: Command, deps: CliDeps): void {
           deps.stdout('No finished tasks yet.\n');
           if (planning.length > 0) deps.stdout(`\n${planningTable(planning)}\n`);
           if (verify.length > 0) deps.stdout(`\n${verifyTable(verify, shelved)}\n`);
+          if (improve.length > 0) deps.stdout(`\n${improveTable(improve)}\n`);
           if (showAccounts) deps.stdout(`\n${accountsTable(accounts)}\n`);
           return;
         }
@@ -229,6 +255,7 @@ export function register(program: Command, deps: CliDeps): void {
         if (calibration !== null) deps.stdout(`\n${calibrationTable(calibration)}\n`);
         if (planning.length > 0) deps.stdout(`\n${planningTable(planning)}\n`);
         if (verify.length > 0) deps.stdout(`\n${verifyTable(verify, shelved)}\n`);
+        if (improve.length > 0) deps.stdout(`\n${improveTable(improve)}\n`);
         if (showAccounts) deps.stdout(`\n${accountsTable(accounts)}\n`);
       },
     );

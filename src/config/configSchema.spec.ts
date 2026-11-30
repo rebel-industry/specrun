@@ -27,8 +27,19 @@ describe('ConfigSchema', () => {
       commitTrailers: [],
       chimeOnFinish: false,
       chimeSilentBetween: { from: '00:00', to: '08:00' },
+      improveEvery: 10,
+      improveAfterRun: false,
       projects: [],
     });
+  });
+
+  it('accepts improveEvery as a positive integer or null and rejects other values', () => {
+    expect(ConfigSchema.parse({ verify, improveEvery: 25 }).improveEvery).toBe(25);
+    expect(ConfigSchema.parse({ verify, improveEvery: null }).improveEvery).toBeNull();
+    for (const improveEvery of [0, -1, 1.5]) {
+      expect(ConfigSchema.safeParse({ verify, improveEvery }).success).toBe(false);
+    }
+    expect(ConfigSchema.parse({ verify, improveAfterRun: true }).improveAfterRun).toBe(true);
   });
 
   it('accepts a silent window as HH:MM or null and rejects other times', () => {

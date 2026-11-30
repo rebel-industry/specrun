@@ -32,6 +32,14 @@ function fakeGit(files: Record<string, string>): Pick<Git, 'listFiles' | 'showFi
   };
 }
 
+describe('HistorySchema', () => {
+  it('parses a history file without improvements and improve summary', () => {
+    const parsed = history();
+    expect(parsed.improvements).toEqual([]);
+    expect(parsed.improve).toBeNull();
+  });
+});
+
 describe('archivedVerify', () => {
   it('reads the run log from git where the spec folder was at the archive commit', async () => {
     const git = fakeGit({

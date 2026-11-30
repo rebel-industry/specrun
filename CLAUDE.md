@@ -18,6 +18,7 @@ src/
   spec/       tasks.yaml schema + loader (validation: ids, needs, cycles, briefs)
   features/   feature map: schema, loader, check (specrun features)
   adr/        ADRs: schema, loader, cross-ADR checks, proposed-ADR refusal
+  improve/    improve sessions: merged specs, focus message, improvements of the run log
   index/      generated index of features and ADRs (specrun index), merge conflict regeneration
   check/      `specrun check`: feature map, ADRs and index in one pass
   events/     event schema, append-only JSONL store, state reducer

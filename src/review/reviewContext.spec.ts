@@ -3,12 +3,15 @@ import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeAdrOfSpecs } from '../../test/fixtures/adr.js';
+import { writeArchivedHistory } from '../../test/fixtures/archive.js';
+import { improvementFinding } from '../../test/fixtures/improve.js';
+import type { ImprovementEntry } from '../improve/improvements.js';
 import { eventLine, makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
 import { loadRunHistory } from '../cli/specInputs.js';
 import { loadConfig } from '../config/loadConfig.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
-import { deviationEntries } from '../stats/aggregate.js';
+import { deviationEntries, deviationId, type DeviationEntry } from '../stats/aggregate.js';
 import { gatherReviewContext, readmeFacts } from './reviewContext.js';
 
 const env = {
@@ -85,6 +88,7 @@ describe('gatherReviewContext', () => {
       inputs,
       archived,
       entries: deviationEntries(inputs),
+      improvements: [],
       run,
     });
 
@@ -126,7 +130,15 @@ describe('gatherReviewContext proposed ADRs', () => {
   async function gather(names: string[]): ReturnType<typeof gatherReviewContext> {
     const config = loadConfig(dir);
     const { inputs, archived } = loadRunHistory(dir, config, names);
-    return gatherReviewContext({ repoRoot: dir, config, inputs, archived, entries: [], run });
+    return gatherReviewContext({
+      repoRoot: dir,
+      config,
+      inputs,
+      archived,
+      entries: [],
+      improvements: [],
+      run,
+    });
   }
 
   it('lists only proposed ADRs of the spec, read from the worktree when one exists', async () => {
@@ -152,6 +164,84 @@ describe('gatherReviewContext proposed ADRs', () => {
     writeAdrOfSpecs(dir, loadConfig(dir), 'use-checkout-adr', 'proposed', ['demo']);
     const { specs } = await gather([]);
     expect(specs[0]?.proposedAdrs.map((a) => a.path)).toEqual(['specrun/adr/use-checkout-adr.md']);
+  });
+});
+
+describe('gatherReviewContext improvements', () => {
+  function entry(spec: string, title: string, deviations: string[]): ImprovementEntry {
+    return { ...improvementFinding(title, { deviations }), spec, id: title, reviewed: false };
+  }
+
+  async function gather(
+    names: string[],
+    improvements: ImprovementEntry[],
+  ): ReturnType<typeof gatherReviewContext> {
+    const config = loadConfig(dir);
+    const { inputs, archived } = loadRunHistory(dir, config, names);
+    return gatherReviewContext({
+      repoRoot: dir,
+      config,
+      inputs,
+      archived,
+      entries: [],
+      improvements,
+      run,
+    });
+  }
+
+  it('includes a live spec with improvements alone and resolves the deviations they explain', async () => {
+    const config = loadConfig(dir);
+    const [reported] = deviationEntries(loadRunHistory(dir, config, ['demo']).inputs);
+    if (reported === undefined) throw new Error('fixture has no deviation');
+    const improvement = entry('demo', 'Move rule checks behind RulesPolicy', [
+      deviationId(reported),
+      'a1b2c3d4e5f6',
+    ]);
+
+    const { specs } = await gather(['demo'], [improvement]);
+
+    expect(specs).toHaveLength(1);
+    expect(specs[0]?.tasks).toEqual([]);
+    expect(specs[0]?.improvements).toEqual([
+      {
+        entry: improvement,
+        explains: [
+          { id: deviationId(reported), deviation: reported },
+          { id: 'a1b2c3d4e5f6', deviation: null },
+        ],
+      },
+    ]);
+  });
+
+  it('includes an archived spec with improvements alone', async () => {
+    const archivedDeviation: DeviationEntry = {
+      spec: 'old',
+      task: 'OLD-1',
+      kind: 'test-trap',
+      decision: null,
+      what: 'mocked the payment gateway twice',
+      why: 'the client has no seam',
+      question: null,
+      reviewed: true,
+    };
+    writeArchivedHistory(dir, 'old', [archivedDeviation]);
+    const improvement = entry('old', 'Give the payment client a seam', [
+      deviationId(archivedDeviation),
+    ]);
+
+    const { specs } = await gather(['old'], [improvement]);
+
+    expect(specs.map((s) => [s.name, s.location.kind])).toEqual([['old', 'archived']]);
+    expect(specs[0]?.tasks).toEqual([]);
+    expect(specs[0]?.improvements[0]?.explains).toEqual([
+      { id: deviationId(archivedDeviation), deviation: archivedDeviation },
+    ]);
+  });
+
+  it('leaves out specs without deviations, ADRs or improvements, as before', async () => {
+    writeArchivedHistory(dir, 'old', []);
+    const { specs } = await gather(['demo', 'old'], [entry('other', 'Unrelated', [])]);
+    expect(specs).toEqual([]);
   });
 });
 

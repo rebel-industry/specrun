@@ -34,7 +34,7 @@ function folderNames(dir: string): string[] {
     .map((entry) => entry.name);
 }
 
-/** Decides the folder of `specrun plan -n <name>` without creating it (PLD-1, PLD-2). */
+/** Decides the folder of `specrun plan <name>` without creating it (PLD-1, PLD-2). */
 export function resolvePlanFolder(repoRoot: string, config: Config, name: string): PlanFolder {
   if (!NAME_PATTERN.test(name)) {
     throw new SpecrunError('spec-invalid', `Invalid spec name "${name}"`, [

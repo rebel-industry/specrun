@@ -49,7 +49,8 @@ In the repository you want to work on:
    task), then `specrun close <spec>` merges it into your current branch and archives the spec:
    its README and run history stay, its worktree and branch go (see
    [Other commands](#other-commands)).
-7. **Improve** — `/feedback` in Claude Code turns the run's stats and the agents' reported
+7. **Improve** — `specrun run --improve` looks for refactorings after the run and the review settles
+   them, `specrun improve` does it interactively, and `/feedback` in Claude Code turns the run's stats and the agents' reported
    deviations into proposals for your CLAUDE.md, specs and sizes.
 
 ## Specs
@@ -124,7 +125,7 @@ and the bootstrap ("create the glossary") are in the plugin's `glossary` skill.
 
 ## Planning
 
-`specrun plan -n <name>` creates the next numbered spec folder (`docs/<NNN>-<name>/`) and starts
+`specrun plan <name>` creates the next numbered spec folder (`docs/<NNN>-<name>/`) and starts
 Claude Code on this terminal with `/specrun:plan <spec>`. `-f <file>` hands over a request file
 verbatim, `--resume` continues the spec's latest planning session, `--print` shows what Claude
 would get. `--account <name>` starts Claude on that account instead of the priority account
@@ -143,8 +144,9 @@ with a `Specrun-Plan-Session` trailer and `commitTrailers`. An invalid spec stay
 ## Running
 
 ```sh
-specrun run <spec> [--task <id>] [--retry-blocked] [--base <ref>] [--model <alias>] [--account <name>] [-b] [--no-ui] [--chime | --no-chime]
-specrun run --all [--dry-run] [--retry-blocked] [--base <ref>] [--model <alias>] [--account <name>] [-b] [--no-ui] [--chime | --no-chime]
+specrun run                # list the specs that can be started
+specrun run <spec> [--task <id>] [--retry-blocked] [--base <ref>] [--model <alias>] [--account <name>] [-b] [--no-ui] [--chime | --no-chime] [-i | --improve | --no-improve]
+specrun run --all [--dry-run] [--retry-blocked] [--base <ref>] [--model <alias>] [--account <name>] [-b] [--no-ui] [--chime | --no-chime] [-i | --improve | --no-improve]
 ```
 
 With several accounts in `~/.specrun/config.json`, the run switches to the next account when one
@@ -158,6 +160,17 @@ run (elsewhere the terminal bell) — until you press a key, at most 30 minutes,
 questions after a complete run. Ctrl+C at that point stops the sound and skips the questions. No chime after
 Ctrl+C during the run, outside a terminal, or when the run ends within `chimeSilentBetween`
 (unless `--chime` was given).
+
+With `improveAfterRun` (or `-i` / `--improve`; `--no-improve` wins over the config) an unattended
+**improve session** follows a complete run: one Claude session explores the code of the run's specs
+with the `improve-codebase-architecture` skill's rules, knowing the tasks and the deviations the
+agents reported, and reports its **improvements** (title, files, problem, solution, benefit, a
+before/after sketch, strength, size and the deviations each explains). It runs once, after the last
+task and before the chime, only with exit code 0, a clean workspace and every task done, and it
+never changes the branch (leftover changes are parked under `refs/specrun/parked/<spec>/improve`).
+Skipping or failing it is logged and doesn't change the exit code. The improvements land in
+`events.jsonl` (and `history.json` after archiving) and show up in `specrun review`; their cost is
+in `specrun stats`.
 
 For each runnable task (dependencies done, lowest open phase first):
 
@@ -194,6 +207,7 @@ piped it prints log lines instead.
 | ---------------------- | -------------------------------------------------------------------------------- |
 | `Ctrl+C` (first) / `s` | Finish the running task (verify, fixes, commit or block), start no other; exit 0 |
 | `c`                    | Cancel a pending stop — the run goes on                                          |
+| `i`                    | Toggle the improve session after the run, until it starts                        |
 | `Ctrl+C` (second)      | Interrupt now; the task resumes on the next run (exit 130)                       |
 | SIGTERM                | Interrupt now                                                                    |
 
@@ -210,7 +224,8 @@ in the dashboard; without it, `Ctrl+C` works the same two-step way.
 On macOS specrun keeps the machine awake (`caffeinate`) while it runs.
 
 **After a complete run** — when every task is done and the dashboard runs on a terminal, specrun
-stays open and asks: _Run specrun review on the finished specs?_ (only with deviations), then,
+stays open and asks: _Run specrun review on the finished specs? (N deviation(s), M improvement(s))_
+(only with either; a zero part is left out), then,
 once Claude exits, _Run specrun close on the finished specs?_. Between the two it offers to
 commit what the review changed and to run the fix tasks it added. `n` or `Ctrl+C` ends it.
 
@@ -246,7 +261,8 @@ it runs — blocking a task resets and cleans the checkout. Only one such run pe
 
 `specrun.config.json` in the repository root. `specrun init` asks for the common keys in this
 order — prefilled from the existing file, whose other keys it keeps — and can try the check right
-away; `specrun init --yes` writes the detected defaults without asking (`--force` to change an
+away (its section **After a run** asks for the chime, the silent window, `improveAfterRun` and
+`improveEvery`); `specrun init --yes` writes the detected defaults without asking (`--force` to change an
 existing file).
 
 | Key                  | Default                                                                               | Meaning                                                                                      |
@@ -267,6 +283,8 @@ existing file).
 | `commitTrailers`     | `[]`                                                                                  | Extra trailer lines for every task commit                                                    |
 | `chimeOnFinish`      | `false`                                                                               | Repeat a sound when a run ends until a key is pressed; `--chime` / `--no-chime` override     |
 | `chimeSilentBetween` | `{ "from": "00:00", "to": "08:00" }`                                                  | Local `HH:MM` window without the chime (may span midnight); `null`: always chime             |
+| `improveEvery`       | `10`                                                                                  | Offer an improve session after this many merged specs; `null`: never offer                   |
+| `improveAfterRun`    | `false`                                                                               | Run the unattended improve session after a complete run; `-i` / `--no-improve` override      |
 
 ### Global config
 
@@ -335,21 +353,22 @@ Pitfalls:
 
 ## Other commands
 
-| Command                                                                      | What it does                                                                                   |
-| ---------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-| `specrun plan -n <name> [-f <file>] [--resume] [--print] [--account <name>]` | Plan a spec with Claude Code on this terminal (see Planning)                                   |
-| `specrun accounts`                                                           | List the Claude accounts in priority order with token source, limits and a usage probe         |
-| `specrun status [spec] [--json]`                                             | All specs at a glance, or one spec's task table, branch, worktree and lock                     |
-| `specrun set <spec> <task> <todo\|done\|blocked> --reason <text>`            | Override a task's status by hand (recorded in the log)                                         |
-| `specrun stats [spec...] [--by task\|model\|size\|spec] [--calibrate]`       | Turns, cost and context of finished tasks; `--calibrate` suggests `sizes`                      |
-| `specrun deviations [spec...] [--kind <kind>]`                               | What agents reported as spec bugs, ambiguities, constraints, test traps, scope                 |
-| `specrun review [spec...] [--kind <kind>] [--include-reviewed] [--print]`    | Review those deviations with Claude Code on this terminal (below)                              |
-| `specrun analyze [spec] [--task <id>] [--reindex]`                           | Per-session analytics from the transcripts: file reads and edits, rereads, tool and Bash calls |
-| `specrun archive <spec> [--force]`                                           | Archive a finished spec, remove its merged worktree and branch                                 |
-| `specrun close <spec> [--into <branch>] [--force]`                           | Merge the spec branch (fast-forward, else a merge commit + verify) and archive the spec        |
-| `specrun close --all [--into <branch>] [--force]`                            | The same for `specrun/all`: one merge, then archive every spec that ran there                  |
-| `specrun shelve <spec> --reason <text> [--remote <name>] [--no-push]`        | Push the spec branch, archive the spec without merging it, remove the worktree                 |
-| `specrun unshelve <spec> [--into <branch>] [--force] [--no-merge]`           | Bring a shelved spec back, merge it like `close` and archive it as merged                      |
+| Command                                                                   | What it does                                                                                   |
+| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------- |
+| `specrun plan <name> [-f <file>] [--resume] [--print] [--account <name>]` | Plan a spec with Claude Code on this terminal (see Planning)                                   |
+| `specrun accounts`                                                        | List the Claude accounts in priority order with token source, limits and a usage probe         |
+| `specrun status [spec] [--json]`                                          | All specs at a glance, or one spec's task table, branch, worktree and lock                     |
+| `specrun set <spec> <task> <todo\|done\|blocked> --reason <text>`         | Override a task's status by hand (recorded in the log)                                         |
+| `specrun stats [spec...] [--by task\|model\|size\|spec] [--calibrate]`    | Turns, cost and context of finished tasks; `--calibrate` suggests `sizes`                      |
+| `specrun deviations [spec...] [--kind <kind>]`                            | What agents reported as spec bugs, ambiguities, constraints, test traps, scope                 |
+| `specrun review [spec...] [--kind <kind>] [--include-reviewed] [--print]` | Review those deviations and improvements with Claude Code on this terminal (below)             |
+| `specrun improve [--last <n>] [--print] [--account <name>]`               | Improve session with Claude Code on this terminal, focused on the last merged specs (below)    |
+| `specrun analyze [spec] [--task <id>] [--reindex]`                        | Per-session analytics from the transcripts: file reads and edits, rereads, tool and Bash calls |
+| `specrun archive <spec> [--force]`                                        | Archive a finished spec, remove its merged worktree and branch                                 |
+| `specrun close <spec> [--into <branch>] [--force]`                        | Merge the spec branch (fast-forward, else a merge commit + verify) and archive the spec        |
+| `specrun close --all [--into <branch>] [--force]`                         | The same for `specrun/all`: one merge, then archive every spec that ran there                  |
+| `specrun shelve <spec> --reason <text> [--remote <name>] [--no-push]`     | Push the spec branch, archive the spec without merging it, remove the worktree                 |
+| `specrun unshelve <spec> [--into <branch>] [--force] [--no-merge]`        | Bring a shelved spec back, merge it like `close` and archive it as merged                      |
 
 `status`, `stats`, `deviations` and `analyze` work from another terminal during a run, and all
 of them take `--json` (format in [`docs/json-output.md`](docs/json-output.md)).
@@ -388,6 +407,23 @@ apply them. When Claude exits, specrun asks whether to mark the deviations as re
 next `specrun review` then shows only new ones, `--include-reviewed` all of them. `--print` shows
 what Claude would get. `--account <name>` starts Claude on that account instead of the priority
 account.
+
+**Improvements in the review** — the review also covers the improvements an unattended improve
+session reported (`specrun run --improve`). They come in the same overview and the same series of
+questions as the deviations: an improvement that explains a deviation is merged with it, and each
+one is settled as a fix task, a new spec (a request file for `specrun plan`) or skipped. A spec with
+only improvements is reviewed too, archived specs included; `--include-reviewed` brings reviewed
+ones back and `--kind` leaves improvements out. After Claude exits specrun asks _Mark the N
+deviation(s) and M improvement(s) as reviewed?_.
+
+**Improve sessions** — `specrun improve [--last <n>]` starts Claude Code on the same terminal with
+the `improve-codebase-architecture` skill, told to look first at the changes of the last `n` merged
+specs (default `improveEvery`, 10 without it; a hint, not a limit); `--print` shows the message
+without starting. If it left the checkout dirty, specrun asks whether to commit it as
+`docs: improve session`. After `close`, `close --all`, `unshelve` (with a merge) and `archive`,
+specrun offers it once every `improveEvery` merged specs (`specrun status` shows how many are left);
+`null` turns the offer off. `specrun stats` has an IMPROVE table for the cost of unattended
+sessions.
 
 ## Development
 

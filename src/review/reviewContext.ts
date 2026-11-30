@@ -7,7 +7,13 @@ import { CONFIG_FILE } from '../config/loadConfig.js';
 import { createGit } from '../git/git.js';
 import type { ProcessRunner } from '../process/run.js';
 import { specDir } from '../spec/loadSpec.js';
-import type { DeviationEntry, SpecInput } from '../stats/aggregate.js';
+import {
+  deviationEntries,
+  deviationId,
+  type DeviationEntry,
+  type SpecInput,
+} from '../stats/aggregate.js';
+import type { ImprovementEntry } from '../improve/improvements.js';
 import { activeSpecFiles } from '../cli/cliDeps.js';
 
 // Budgets keep the context a fraction of the window; what is left out is named, so Claude can
@@ -62,6 +68,17 @@ export interface ProposedAdr {
   content: string | null;
 }
 
+/** A deviation an improvement explains; `deviation` is null for an id no deviation of the spec has. */
+export interface ExplainedDeviation {
+  id: string;
+  deviation: DeviationEntry | null;
+}
+
+export interface ReviewImprovement {
+  entry: ImprovementEntry;
+  explains: ExplainedDeviation[];
+}
+
 export interface ReviewSpecContext {
   name: string;
   title: string;
@@ -76,6 +93,8 @@ export interface ReviewSpecContext {
   tasks: ReviewTask[];
   /** ADRs with `status: proposed` whose `specs` list this spec (IXD-6). */
   proposedAdrs: ProposedAdr[];
+  /** The selected improvements of this spec (IMD-21), in reported order. */
+  improvements: ReviewImprovement[];
 }
 
 export interface ReviewContext {
@@ -90,6 +109,8 @@ export interface GatherInput {
   inputs: readonly SpecInput[];
   archived: readonly History[];
   entries: readonly DeviationEntry[];
+  /** The selected improvements; a spec with improvements alone is reviewed too. */
+  improvements: readonly ImprovementEntry[];
   run: ProcessRunner;
 }
 
@@ -263,6 +284,24 @@ function referencedDecisions(entries: readonly DeviationEntry[]): Set<string> {
   return new Set(entries.flatMap((e) => deviationText(e).match(DECISION_REF) ?? []));
 }
 
+/**
+ * Resolved against every deviation of the spec, reviewed ones included: the improvement names
+ * them whatever this review selected.
+ */
+function reviewImprovements(
+  improvements: readonly ImprovementEntry[],
+  spec: string,
+  deviations: readonly DeviationEntry[],
+): ReviewImprovement[] {
+  const byId = new Map(deviations.map((d) => [deviationId(d), d]));
+  return improvements
+    .filter((entry) => entry.spec === spec)
+    .map((entry) => ({
+      entry,
+      explains: entry.deviations.map((id) => ({ id, deviation: byId.get(id) ?? null })),
+    }));
+}
+
 /** Everything the review would otherwise look up first: config, briefs, commits, decisions. */
 export async function gatherReviewContext(input: GatherInput): Promise<ReviewContext> {
   const { repoRoot, config, entries, run } = input;
@@ -271,11 +310,17 @@ export async function gatherReviewContext(input: GatherInput): Promise<ReviewCon
   const budget: Budget = { briefs: BRIEF_BUDGET, diffs: DIFF_BUDGET };
   const specs: ReviewSpecContext[] = [];
 
-  for (const { name, spec, state } of input.inputs) {
+  for (const specInput of input.inputs) {
+    const { name, spec, state } = specInput;
     const tasks = byTask(entries, name);
     const files = activeSpecFiles(repoRoot, config, name);
     const proposedAdrs = proposedAdrsOf(files.worktree ?? repoRoot, repoRoot, config, name, budget);
-    if (tasks.size === 0 && proposedAdrs.length === 0) continue;
+    const improvements = reviewImprovements(
+      input.improvements,
+      name,
+      deviationEntries([specInput]),
+    );
+    if (tasks.size === 0 && proposedAdrs.length === 0 && improvements.length === 0) continue;
     const dir = specDir(files.base, config, name);
     const branch = spec.branch ?? `specrun/${name}`;
     const readme = readText(join(dir, 'README.md'));
@@ -321,13 +366,15 @@ export async function gatherReviewContext(input: GatherInput): Promise<ReviewCon
       next: { task: nextTaskId(spec.tasks.map((t) => t.id)), ...facts.next },
       tasks: reviewTasks,
       proposedAdrs,
+      improvements,
     });
   }
 
   for (const history of input.archived) {
     const tasks = byTask(entries, history.spec);
     const proposedAdrs = proposedAdrsOf(repoRoot, repoRoot, config, history.spec, budget);
-    if (tasks.size === 0 && proposedAdrs.length === 0) continue;
+    const improvements = reviewImprovements(input.improvements, history.spec, history.deviations);
+    if (tasks.size === 0 && proposedAdrs.length === 0 && improvements.length === 0) continue;
     const dir = join(archiveRoot(repoRoot, config), history.spec);
     const original = join(config.specsDir, history.spec);
     const atCommit = async (path: string): Promise<string | null> => {
@@ -375,6 +422,7 @@ export async function gatherReviewContext(input: GatherInput): Promise<ReviewCon
       next: { task: null, ...facts.next },
       tasks: reviewTasks,
       proposedAdrs,
+      improvements,
     });
   }
 

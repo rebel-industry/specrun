@@ -131,7 +131,7 @@ describe('specrun plan', () => {
   it('creates the folder and context, launches, and records the session', async () => {
     writeTranscript('sid-1');
     writeFileSync(join(dir, 'req.md'), 'Do X');
-    const { launches, exit, out } = await plan(['-n', 'demo', '-f', 'req.md'], {
+    const { launches, exit, out } = await plan(['demo', '-f', 'req.md'], {
       result: { code: 4, error: null },
     });
 
@@ -156,12 +156,12 @@ describe('specrun plan', () => {
       metrics: { turns: 1, inputTokens: 10, outputTokens: 20, cacheRead: 5000 },
     });
     expect(out).toContain('1 turns');
-    expect(out).toContain('No tasks.yaml yet — specrun plan -n demo continues');
+    expect(out).toContain('No tasks.yaml yet — specrun plan demo continues');
     expect(exit).toEqual([4]);
   });
 
   it('records null metrics and warns without a transcript', async () => {
-    const { err, out } = await plan(['-n', 'demo']);
+    const { err, out } = await plan(['demo']);
     expect(err).toContain('warning');
     expect(out).toContain('no transcript found');
     expect(readEvents(eventsFile()).events.at(-1)).toMatchObject({ metrics: null });
@@ -171,7 +171,7 @@ describe('specrun plan', () => {
     initGit();
     mkdirSync(join(dir, 'spec', '001-demo'), { recursive: true });
     writeFileSync(join(dir, 'spec', '001-demo', 'tasks.yaml'), 'x');
-    const { out, err } = await plan(['-n', 'demo']);
+    const { out, err } = await plan(['demo']);
     expect(err).toContain('not committed');
     expect(out).toContain('Fix it (specrun status 001-demo)');
     expect(git('rev-list', '--count', 'HEAD')).toBe('1');
@@ -180,7 +180,7 @@ describe('specrun plan', () => {
   it('commits only the written spec folder on HEAD, then updates it', async () => {
     initGit();
     writeFileSync(join(dir, 'other.txt'), 'unrelated\n');
-    const { out } = await plan(['-n', 'demo'], { writeSpec: true });
+    const { out } = await plan(['demo'], { writeSpec: true });
     expect(out).toMatch(/Committed spec\/001-demo \(commit [0-9a-f]{7}\) — next: specrun run/);
     expect(git('log', '-1', '--format=%s%n%b')).toBe(
       'docs(001-demo): plan spec\nSpecrun-Plan-Session: sid-1',
@@ -192,13 +192,13 @@ describe('specrun plan', () => {
     ]);
     expect(git('status', '--porcelain')).toContain('other.txt');
 
-    await plan(['-n', 'demo'], { id: 'sid-2' });
+    await plan(['demo'], { id: 'sid-2' });
     expect(git('log', '-1', '--format=%s')).toBe('docs(001-demo): update spec');
   });
 
   it("commits with the skill's message and drops a stale one before the next session", async () => {
     initGit();
-    const { launches } = await plan(['-n', 'demo'], {
+    const { launches } = await plan(['demo'], {
       writeSpec: true,
       message: 'docs(001-demo): plan the demo flow\n\nTwo phases, one task.\n',
     });
@@ -209,30 +209,30 @@ describe('specrun plan', () => {
 
     mkdirSync(join(dir, '.specrun', 'plan'), { recursive: true });
     writeFileSync(commitFile(), 'docs: stale\n');
-    await plan(['-n', 'demo'], { id: 'sid-2' });
+    await plan(['demo'], { id: 'sid-2' });
     expect(git('log', '-1', '--format=%s')).toBe('docs(001-demo): update spec');
     expect(launches).toHaveLength(1);
   });
 
   it('warns when the commit fails', async () => {
     writeValidSpec();
-    const { out, err } = await plan(['-n', 'demo']);
+    const { out, err } = await plan(['demo']);
     expect(err).toContain('warning: could not commit spec/001-demo');
     expect(out).toContain('Commit the spec folder (incl. events.jsonl) before specrun run');
   });
 
   it('resumes the latest session, and errors without one', async () => {
-    await expect(plan(['-n', 'demo', '--resume'])).rejects.toThrow('No earlier planning session');
-    await plan(['-n', 'demo'], { id: 'first' });
-    await plan(['-n', 'demo'], { id: 'second' });
-    const { launches } = await plan(['-n', 'demo', '--resume']);
+    await expect(plan(['demo', '--resume'])).rejects.toThrow('No earlier planning session');
+    await plan(['demo'], { id: 'first' });
+    await plan(['demo'], { id: 'second' });
+    const { launches } = await plan(['demo', '--resume']);
     expect(launches[0]?.slice(0, 2)).toEqual(['--resume', 'second']);
     expect(launches[0]?.at(-1)).toBe('Continue planning 001-demo.');
     expect(readEvents(eventsFile()).events.at(-1)).toMatchObject({ resumed: true });
   });
 
   it('--print creates nothing', async () => {
-    const { launches, out, exit } = await plan(['-n', 'demo', '--print'], { interactive: false });
+    const { launches, out, exit } = await plan(['demo', '--print'], { interactive: false });
     expect(launches).toEqual([]);
     expect(exit).toEqual([]);
     expect(out).toContain('No request file — ask the user for the request.');
@@ -244,13 +244,13 @@ describe('specrun plan', () => {
   it('--file reads an absolute path', async () => {
     const file = join(dir, 'abs-req.md');
     writeFileSync(file, 'ABSOLUTE REQUEST');
-    const { out } = await plan(['-n', 'demo', '--print', '--file', file], { interactive: false });
+    const { out } = await plan(['demo', '--print', '--file', file], { interactive: false });
     expect(out).toMatch(/<request>[\s\S]*ABSOLUTE REQUEST[\s\S]*<\/request>/);
   });
 
   it('--file resolves a relative path against the cwd', async () => {
     writeFileSync(join(dir, 'rel-req.md'), 'RELATIVE REQUEST');
-    const { out } = await plan(['-n', 'demo', '--print', '--file', 'rel-req.md'], {
+    const { out } = await plan(['demo', '--print', '--file', 'rel-req.md'], {
       interactive: false,
     });
     expect(out).toMatch(/<request>[\s\S]*RELATIVE REQUEST[\s\S]*<\/request>/);
@@ -258,7 +258,7 @@ describe('specrun plan', () => {
 
   it('--file throws spec-invalid naming a missing file', async () => {
     await expect(
-      plan(['-n', 'demo', '--print', '--file', 'missing.md'], { interactive: false }),
+      plan(['demo', '--print', '--file', 'missing.md'], { interactive: false }),
     ).rejects.toMatchObject({
       code: 'spec-invalid',
       message: expect.stringContaining('missing.md'),
@@ -266,13 +266,13 @@ describe('specrun plan', () => {
   });
 
   it('needs a terminal', async () => {
-    await expect(plan(['-n', 'demo'], { interactive: false })).rejects.toThrow('needs a terminal');
+    await expect(plan(['demo'], { interactive: false })).rejects.toThrow('needs a terminal');
     expect(existsSync(join(dir, 'spec'))).toBe(false);
   });
 
   it('explains a missing claude binary', async () => {
     await expect(
-      plan(['-n', 'demo'], { result: { code: -1, error: 'spawn claude ENOENT' } }),
+      plan(['demo'], { result: { code: -1, error: 'spawn claude ENOENT' } }),
     ).rejects.toThrow('Could not start claude');
   });
 
@@ -282,27 +282,27 @@ describe('specrun plan', () => {
 
     it('launches on the priority account', async () => {
       writeAccounts();
-      const { envs } = await plan(['-n', 'demo'], { env: TOKEN_ENV });
+      const { envs } = await plan(['demo'], { env: TOKEN_ENV });
       expect(tokenOf(envs[0])).toBe('lorem-token');
     });
 
     it('--account picks another one', async () => {
       writeAccounts();
-      const { envs } = await plan(['-n', 'demo', '--account', 'ipsum'], { env: TOKEN_ENV });
+      const { envs } = await plan(['demo', '--account', 'ipsum'], { env: TOKEN_ENV });
       expect(tokenOf(envs[0])).toBe('ipsum-token');
     });
 
     it('fails on an unknown account without launching or writing', async () => {
       writeAccounts();
-      await expect(
-        plan(['-n', 'demo', '--account', 'dolor'], { env: TOKEN_ENV }),
-      ).rejects.toMatchObject({ code: 'account-unknown' });
+      await expect(plan(['demo', '--account', 'dolor'], { env: TOKEN_ENV })).rejects.toMatchObject({
+        code: 'account-unknown',
+      });
       expect(existsSync(join(dir, '.specrun', 'plan'))).toBe(false);
     });
 
     it('--print resolves no token', async () => {
       writeAccounts();
-      const { out, launches } = await plan(['-n', 'demo', '--print', '--account', 'dolor']);
+      const { out, launches } = await plan(['demo', '--print', '--account', 'dolor']);
       expect(launches).toEqual([]);
       expect(out).not.toContain('token');
     });

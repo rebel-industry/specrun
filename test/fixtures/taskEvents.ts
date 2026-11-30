@@ -39,3 +39,8 @@ export function doneTask(task: string, turns: number, costUsd: number, extra = '
     })
   );
 }
+
+/** A task the agent blocked; only a run with the retry option picks it up again. */
+export function blockedTask(task: string): string {
+  return eventLine({ t: 'task.blocked', task, reason: 'needs a decision', source: 'agent' });
+}
