@@ -1,0 +1,64 @@
+# Context and turns — tasks read by specrun (authored; specrun never writes this file, task status
+# lives in events.jsonl). Task ids CT-n, in dependency order.
+# needs: tasks that must be done first (their notes go into the prompt); `all` = every other task.
+# model: strong for tasks that need the stronger model, default otherwise (may be omitted).
+# size: XS · S · M · L — the expected turns and cost (config `sizes`).
+# Strong tasks: CT-2 judges undocumented SDK behaviour; CT-3 changes the session of every XL task,
+# including resume; CT-7 is a lock shared by processes.
+
+title: 'Context and turns: correct turn counts, compaction of XL tasks, verify under load'
+tasks:
+  - id: CT-1
+    phase: 1
+    title: 'Count turns per segment'
+    needs: []
+    size: M
+    features: [insights/run-log, insights/stats]
+  - id: CT-2
+    phase: 1
+    title: 'Spike: auto-compaction in Agent SDK sessions'
+    needs: []
+    model: strong
+    size: S
+    features: [run/orchestration]
+  - id: CT-3
+    phase: 2
+    title: 'Compact the context of XL tasks'
+    needs: [CT-1, CT-2]
+    model: strong
+    size: M
+    features: [setup/config, run/orchestration]
+  - id: CT-4
+    phase: 1
+    title: 'write-spec rules for XL tasks and deleted files'
+    needs: []
+    size: XS
+    features: [specs/authoring]
+  - id: CT-6
+    phase: 1
+    title: 'Rerun a red verify step once'
+    needs: []
+    size: M
+    features: [run/verify-commit, insights/run-log, insights/stats]
+  - id: CT-7
+    phase: 1
+    title: 'One verify at a time on the machine'
+    needs: [CT-6]
+    model: strong
+    size: M
+    features: [run/verify-commit, run/dashboard]
+  - id: CT-5
+    phase: 3
+    title: 'Update the feature map'
+    needs: all
+    size: S
+    features:
+      [
+        insights/run-log,
+        insights/stats,
+        run/dashboard,
+        run/orchestration,
+        run/verify-commit,
+        setup/config,
+        specs/authoring,
+      ]
