@@ -28,6 +28,7 @@ specs:
   - 006-epics
   - 007-monorepo-support
   - 008-improve
+  - 010-tagging
 adrs:
   - monorepo-projects
 keywords:
@@ -36,9 +37,9 @@ keywords:
   - shelve
   - unshelve
   - merge
+  - tag
   - merge conflict
   - proposed ADR
-  - improve offer
 ---
 
 # Spec lifecycle: archive, close, shelve
@@ -53,6 +54,7 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 - A user can archive a finished spec; its folder moves to an archive with a note and its run history is kept.
 - A user can close a spec: its branch is merged into the current branch and the spec is archived.
 - On a terminal, closing a spec with unfinished tasks or unreviewed findings offers the missing run or review, again after each one, and closes once nothing is left.
+- A user can undo a closed spec with one revert of its merge commit, found by the tag `spec/<spec>`; `tagOnClose: false` turns the tag off.
 - A user can close all specs of an all-specs run with one merge.
 - A user can shelve a spec with a reason: its branch is pushed (or kept local) and the spec archived unmerged.
 - A user can unshelve a spec, which restores, merges and archives it as merged, or only restores it to continue.
@@ -68,7 +70,8 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 - Close refuses unfinished tasks and unreviewed deviations or improvements (unless forced, which warns), a live run, or a dirty checkout or worktree before touching anything; without a terminal nothing is offered.
 - A merging unshelve refuses unreviewed findings too; archive does not.
 - A declined offer, or a run that leaves tasks open, ends the close with exit code 1 and the command to continue with.
-- A fast-forward is used when possible; otherwise a merge commit is followed by the configured check, and a red check stops before archiving.
+- Every merge is a merge commit (`--no-ff`, never a fast-forward; per-task commits stay), followed by the configured check; a red check stops before archiving and tagging.
+- After a successful merge (also when the branch was already merged) the local tag `spec/<spec>` is set on the commit where the branch entered the target's history, moving an existing one; the report prints `git revert -m 1 spec/<spec>` to undo the spec. Tags are never pushed; shelve and `unshelve --no-merge` set none.
 - The wait for the machine-wide verify lock before a real merge can be interrupted (Ctrl-C): close and unshelve then end with `verify wait interrupted — nothing merged`, exit code 1, and the repo untouched.
 - On a terminal, a merge conflict while closing or unshelving starts a Claude Code session that resolves and commits it; then the check runs and the spec is archived. Exiting the session with the merge unresolved, or a conflict without a terminal, aborts the merge.
 - Nothing is pushed except by shelve.

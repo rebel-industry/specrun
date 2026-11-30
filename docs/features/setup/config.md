@@ -26,6 +26,7 @@ specs:
   - 007-monorepo-support
   - 008-improve
   - 009-context-and-turns
+  - 010-tagging
 adrs:
   - monorepo-projects
 keywords:
@@ -63,6 +64,7 @@ Lets a user set up a repository for specrun and tune how runs behave from one fi
 - A user can add, edit, reorder and remove check steps in init, including final steps that run once per spec.
 - A user can add projects in init: folders that look like apps are detected and proposed with their check commands, and each project's feature map is scaffolded.
 - A user can switch the feature map and the glossary on or off in init; scaffolding is created and deleting it is confirmed.
+- A user can turn the spec tag set by close off with `tagOnClose` (default on).
 - A user can set `improveEvery` (merged specs between improve offers, or never) and `improveAfterRun`, and ask for them and the finish chime in the init section "After a run".
 
 ## Expectations

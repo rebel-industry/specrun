@@ -20,7 +20,7 @@
 - `setup/config` Configuration and init [specrun.config.json, init, verify steps, adrDir, indexFile, projects, monorepo, improveEvery] — Configure specrun for a repo
 - `specs/authoring` Planning and writing specs [plan, specrun plan, write-spec, refine, spec folder, planning session, projects] — Plan and write a spec with Claude Code
 - `specs/format` Spec format and status [tasks.yaml, spec format, task brief, status, phases, needs, projects, monorepo] — Describe tasks in a spec and see their status
-- `specs/lifecycle` Spec lifecycle: archive, close, shelve [close, archive, shelve, unshelve, merge, merge conflict, proposed ADR, improve offer] — Finish, merge, archive or shelve a spec
+- `specs/lifecycle` Spec lifecycle: archive, close, shelve [close, archive, shelve, unshelve, merge, tag, merge conflict, proposed ADR] — Finish, merge, archive or shelve a spec
 
 ## Decisions
 

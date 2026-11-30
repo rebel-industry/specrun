@@ -298,6 +298,7 @@ Prettier; the re-run menu has a Prettier item.
 | `commitTrailers`     | `[]`                                                                                                       | Extra trailer lines for every task commit                                                                                                                                                                                                                                                                                                              |
 | `chimeOnFinish`      | `false`                                                                                                    | Repeat a sound when a run ends until a key is pressed; `--chime` / `--no-chime` override                                                                                                                                                                                                                                                               |
 | `chimeSilentBetween` | `{ "from": "00:00", "to": "08:00" }`                                                                       | Local `HH:MM` window without the chime (may span midnight); `null`: always chime                                                                                                                                                                                                                                                                       |
+| `tagOnClose`         | `true`                                                                                                     | Tag the merge of `close`, `close --all` and `unshelve` as `spec/<spec>` (local, never pushed)                                                                                                                                                                                                                                                          |
 | `improveEvery`       | `10`                                                                                                       | Offer an improve session after this many merged specs; `null`: never offer                                                                                                                                                                                                                                                                             |
 | `improveAfterRun`    | `false`                                                                                                    | Run the unattended improve session after a complete run; `-i` / `--no-improve` override                                                                                                                                                                                                                                                                |
 
@@ -380,7 +381,7 @@ Pitfalls:
 | `specrun improve [--last <n>] [--print] [--account <name>]`               | Improve session with Claude Code on this terminal, focused on the last merged specs (below)    |
 | `specrun analyze [spec] [--task <id>] [--reindex]`                        | Per-session analytics from the transcripts: file reads and edits, rereads, tool and Bash calls |
 | `specrun archive <spec> [--force]`                                        | Archive a finished spec, remove its merged worktree and branch                                 |
-| `specrun close <spec> [--into <branch>] [--force]`                        | Merge the spec branch (fast-forward, else a merge commit + verify) and archive the spec        |
+| `specrun close <spec> [--into <branch>] [--force]`                        | Merge the spec branch (merge commit + verify), tag `spec/<spec>` and archive the spec          |
 | `specrun close --all [--into <branch>] [--force]`                         | The same for `specrun/all`: one merge, then archive every spec that ran there                  |
 | `specrun shelve <spec> --reason <text> [--remote <name>] [--no-push]`     | Push the spec branch, archive the spec without merging it, remove the worktree                 |
 | `specrun unshelve <spec> [--into <branch>] [--force] [--no-merge]`        | Bring a shelved spec back, merge it like `close` and archive it as merged                      |
@@ -394,10 +395,12 @@ the worktree are clean. On a terminal it offers the missing run or review instea
 until nothing is left, and then closes; without one it refuses. `--force` closes anyway, with a
 warning. It merges the spec branch into the
 checked-out branch (`--into` for another one; a checkout left on the spec branch by
-`"worktree": false` goes back to main / master): a fast-forward when possible, else a merge
-commit followed by the configured check — a red check keeps the merge but stops before archiving.
-A conflict aborts the merge. Then it runs `specrun archive` and deletes the spec branch. It never
-pushes. `specrun close --all` does the same for `specrun/all`: every spec that ran there must be
+`"worktree": false` goes back to main / master): always with a merge commit
+(`--no-ff`, never a fast-forward), followed by the configured check — a red check keeps the merge but
+stops before archiving. A conflict aborts the merge. Then it sets the local tag `spec/<spec>` on the
+commit where the branch entered the target's history (an existing tag of that name is moved) and
+prints `git revert -m 1 spec/<spec>` to undo the spec; `tagOnClose: false` turns the tag off. Then it
+runs `specrun archive` and deletes the spec branch. It never pushes, tags included. `specrun close --all` does the same for `specrun/all`: every spec that ran there must be
 done (`--force` archives them anyway), then it archives each of them and removes the shared
 worktree and branch.
 
