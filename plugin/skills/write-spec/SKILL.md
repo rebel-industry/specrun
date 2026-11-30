@@ -184,6 +184,9 @@ projects: its own, else its qualified features' projects, else the spec's, else 
     endpoints already injected into the same API (a duplicate injection is silently ignored).
   - A brief that deletes or moves files lists the feature docs naming them (`grep` in the
     features folder) as docs to update. Only in repos with a feature map.
+  - A spike's brief asks what to measure as open questions ("where does compaction start relative
+    to the window"), never a presumed answer; later briefs that depend on the spike cite its
+    result document instead of restating the expectation.
 - **Done when:** tests that must exist and what they assert; behaviour that must stay unchanged
   and the existing tests guarding it.
   - XL briefs and briefs that delete or move files include "`specrun check` is green".

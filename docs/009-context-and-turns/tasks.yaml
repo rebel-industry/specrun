@@ -62,3 +62,28 @@ tasks:
         setup/config,
         specs/authoring,
       ]
+  # Fix tasks from the deviation review of 2026-11-30.
+  - id: CT-8
+    phase: 3
+    title: 'Describe compactAt as the compaction window'
+    needs: [CT-3]
+    size: XS
+    features: [setup/config]
+  - id: CT-9
+    phase: 3
+    title: 'Keep copied text in PROGRESS.md and the index Prettier-stable'
+    needs: []
+    size: S
+    features: [insights/run-log, knowledge/index]
+  - id: CT-10
+    phase: 2
+    title: 'Abort the verify-lock wait of close and unshelve'
+    needs: [CT-7]
+    size: S
+    features: [specs/lifecycle, run/verify-commit]
+  - id: CT-11
+    phase: 3
+    title: "specrun's Prettier style for generated docs, offered by init"
+    needs: [CT-9]
+    size: M
+    features: [setup/config, insights/run-log, knowledge/index]

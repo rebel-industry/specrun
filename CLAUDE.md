@@ -52,6 +52,10 @@ spikes/       throwaway experiments — don't import from src/
   message, `src/errors.ts`) for user-facing failures.
 - Naming: `camelCase.ts` modules, `PascalCase.tsx` Ink components, `SCREAMING_CASE` constants.
 - All code, comments and docs in English. Comments explain why, not what.
+- Every renderer of a document specrun writes into a repo (PROGRESS.md, the index, feature-map and
+  glossary scaffolds, archive notes) emits text that specrun's Prettier style
+  (`{ singleQuote: true, printWidth: 100 }`) leaves unchanged — including free text from agents or
+  humans it copies in. Its spec asserts that with `prettier.format`; never fix such a file by hand.
 - Commits: Conventional Commits, scope = `src/` folder (`events`, `runner`, …) or `plugin`; docs
   commits use the docs folder or spec they touch (`docs(v1)`, `docs(003-feature-map-bootstrap)`).
 
