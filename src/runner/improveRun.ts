@@ -63,7 +63,8 @@ export type ImproveRunDeps = Pick<
 
 /**
  * `reported`: the findings, each with a spec of the run (an unknown one is the owner's).
- * `skipped` / `failed` are already logged (`improve skipped — <reason>`, `improve failed: <why>`).
+ * `skipped` is already logged (`improve skipped — <reason>`). `failed` is logged only when no
+ * `improve.finished` event was written (locks, setup); otherwise that event's line reports it (IMD-34).
  */
 export type ImproveRunResult =
   | { kind: 'reported'; improvements: ReportedImprovement[]; costUsd: number }

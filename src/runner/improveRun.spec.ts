@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { createFakeClock, type FakeClock } from '../../test/fakes/fakeClock.js';
@@ -16,6 +16,7 @@ import { improveReminderPrompt } from '../session/improvePrompt.js';
 import type { ReportedImprovement } from '../session/specrunTools.js';
 import { improveRun, type ImproveRunResult } from './improveRun.js';
 import { IMPROVE_ACTIVITY, nullReporter, type RunPhase, type RunReporter } from './reporter.js';
+import { lockFile } from './lock.js';
 import { runSpec, type RunAccount } from './runSpec.js';
 import { createStopRequest, type StopControl } from './stopRequest.js';
 
@@ -135,6 +136,7 @@ interface ImproveHarness {
   stop?: StopControl;
   controller?: AbortController;
   reporter?: RunReporter;
+  holder?: { pid: number; isAlive: (pid: number) => boolean };
 }
 
 async function improve(h: ImproveHarness) {
@@ -152,6 +154,7 @@ async function improve(h: ImproveHarness) {
       },
       signal: (h.controller ?? new AbortController()).signal,
       ...(h.stop === undefined ? {} : { stop: h.stop }),
+      ...(h.holder === undefined ? {} : { pid: h.holder.pid, isAlive: h.holder.isAlive }),
       promptParts: PARTS,
     },
   );
@@ -409,7 +412,7 @@ describe('improveRun', () => {
   it('sends one reminder in the same session and fails after a second missing call', async () => {
     const worktree = await finishedSpec();
     const noCall: FakeSegment = { outcome: 'no-call', toolCall: null };
-    const { result, session } = await improve({ segments: [noCall, noCall, report([])] });
+    const { result, session, logs } = await improve({ segments: [noCall, noCall, report([])] });
 
     expect(session.inputs).toHaveLength(2);
     expect(session.inputs[1]?.prompt).toBe(improveReminderPrompt());
@@ -419,6 +422,56 @@ describe('improveRun', () => {
       why: 'ended without calling report_improvements, also after a reminder',
     });
     expect(finished(worktree, 'billing')[0]?.stats?.turns).toBe(10);
+    expect(logs.filter((line) => line.startsWith('improve failed:'))).toEqual([]);
+    expect(finished(worktree, 'billing')[0]).toMatchObject({
+      outcome: 'failed',
+      error: 'ended without calling report_improvements, also after a reminder',
+    });
+  });
+
+  it('logs one failure line without an event when another run holds the lock', async () => {
+    const worktree = await finishedSpec();
+    const file = lockFile(repo, 'billing');
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, '424242\n');
+    const { result, session, logs } = await improve({
+      segments: [report([])],
+      holder: { pid: 1, isAlive: (pid) => pid === 424242 },
+    });
+
+    expect(result.kind).toBe('failed');
+    expect(logs.filter((line) => line.startsWith('improve failed:'))).toHaveLength(1);
+    expect(session.inputs).toHaveLength(0);
+    expect(finished(worktree, 'billing')).toEqual([]);
+  });
+
+  it('fails silently when every account turns weekly-low after a segment', async () => {
+    const worktree = await finishedSpec();
+    const low: UsageSnapshot = {
+      session: { leftPercent: 90, resetsAt: new Date(START.getTime() + HOUR) },
+      weekly: { leftPercent: 0, resetsAt: new Date(START.getTime() + 48 * HOUR) },
+      source: 'probe',
+      at: START,
+      rejected: false,
+    };
+    const why = 'weekly usage left below the minimum';
+    let segmentsRun = 0;
+    const { result, logs } = await improve({
+      segments: [
+        {
+          outcome: 'error',
+          toolCall: null,
+          error: 'API error: overloaded',
+          inspect: () => void (segmentsRun += 1),
+        },
+      ],
+      probe: () => Promise.resolve(segmentsRun === 0 ? null : low),
+    });
+
+    expect(segmentsRun).toBe(1);
+    expect(result).toEqual({ kind: 'failed', why });
+    expect(logs.filter((line) => line.startsWith('improve failed:'))).toEqual([]);
+    expect(finished(worktree, 'billing')).toMatchObject([{ outcome: 'failed', error: why }]);
   });
 
   it('reports after the reminder', async () => {
