@@ -1,5 +1,7 @@
 # Context and turns
 
+> Archived on 2026-11-30 by `specrun archive`. The full spec folder (briefs, prompts, run log) is in git at `48abcb8`: `git ls-tree -r --name-only 48abcb8 -- docs/009-context-and-turns`.
+
 Resumed sessions report their real number of turns, and the context of an XL task is compacted
 before it makes every request expensive. A test that fails only because the machine is busy no
 longer costs fix rounds or blocks a task. Costs, tokens and sessions of other sizes stay as they are.
