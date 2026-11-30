@@ -26,6 +26,7 @@
     "verify:format": "prettier --check --log-level warn .",
     "check": "npm run -s verify:typecheck && npm run -s verify:test && npm run -s verify:format",
     "spike": "tsx spikes/sdk-spike.ts",
+    "spike:compaction": "tsx spikes/compaction-spike.ts",
     "do": "npm run build && npm link"
   },
   "dependencies": {
