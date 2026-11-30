@@ -16,6 +16,7 @@ import { archiveLines } from './archive.js';
 import {
   merged,
   progressLine as closeProgressLine,
+  tagLines,
   warningLines,
   type CloseOverrides,
 } from './close.js';
@@ -67,6 +68,7 @@ export function unshelveLines(name: string, result: UnshelveResult): string[] {
     ...archiveLines(name, closed.archive),
   );
   if (closed.deletedBranch !== null) lines.push(`  deleted branch ${closed.deletedBranch}`);
+  lines.push(...tagLines(closed));
   if (result.remote !== null) {
     lines.push(
       `The remote branch stays — git push ${result.remote} --delete ${result.branch} to remove it.`,

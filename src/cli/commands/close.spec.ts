@@ -62,6 +62,22 @@ describe('specrun close', () => {
     expect(out).toContain('Archived demo → specrun/specs/archive/demo');
     expect(out).toContain('removed worktree .specrun/worktrees/demo and branch specrun/demo');
     expect(out).toContain('Nothing was pushed');
+    const undo = 'undo the spec with: git revert -m 1 spec/demo';
+    const lines = out.trimEnd().split('\n');
+    expect(lines.at(-2)).toBe(`  tagged spec/demo — ${undo}`);
+  });
+
+  it('reports a moved tag with the commit it was at', async () => {
+    const old = git(repo, 'rev-parse', 'HEAD');
+    git(repo, 'tag', 'spec/demo');
+    const deps = captureDeps(repo);
+    const program = new Command('specrun');
+    register(program, deps, { run, isAlive: () => false });
+    await program.parseAsync(['node', 'specrun', 'close', 'demo']);
+
+    expect(deps.out.join('')).toContain(
+      `  moved tag spec/demo from ${old.slice(0, 7)} — undo the spec with: git revert -m 1 spec/demo`,
+    );
   });
 
   it('aborts the wait for the verify lock on an interrupt and unregisters the handlers', async () => {

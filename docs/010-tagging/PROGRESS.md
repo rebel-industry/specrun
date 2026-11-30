@@ -2,17 +2,17 @@
 
 # Spec tags on close — Progress
 
-| Phase | Task | Title                                             | Size | Model   | Status | Sessions | Turns | Peak ctx | Cost  | Commit | Summary                                                                                                                                                                                                                      |
-| ----- | ---- | ------------------------------------------------- | ---- | ------- | ------ | -------- | ----- | -------- | ----- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | TG-1 | Merge commit and spec tag in mergeInto            | L    | strong  | done   | 1        | 21    | 69k      | $1.07 | —      | mergeInto now always merges with --no-ff (verify skipped when HEAD was an ancestor of the branch), then tags the merge point spec/<spec> for every closed spec (moving a stale tag), gated by the new tagOnClose config key. |
-| 1     | TG-2 | Close and unshelve report the merge and spec tags | S    | default | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                              |
-| 1     | TG-3 | Update the feature map and docs                   | S    | default | todo   | —        | —     | —        | —     | —      |                                                                                                                                                                                                                              |
+| Phase | Task | Title                                             | Size | Model   | Status | Sessions | Turns | Peak ctx | Cost  | Commit  | Summary                                                                                                                                                                                                                      |
+| ----- | ---- | ------------------------------------------------- | ---- | ------- | ------ | -------- | ----- | -------- | ----- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | TG-1 | Merge commit and spec tag in mergeInto            | L    | strong  | done   | 1        | 21    | 69k      | $1.07 | f740724 | mergeInto now always merges with --no-ff (verify skipped when HEAD was an ancestor of the branch), then tags the merge point spec/<spec> for every closed spec (moving a stale tag), gated by the new tagOnClose config key. |
+| 1     | TG-2 | Close and unshelve report the merge and spec tags | S    | default | done   | 1        | 9     | 25k      | $0.14 | —       | Close, close --all and merging unshelve now report spec tag lines (tagged / moved tag) with the revert command.                                                                                                              |
+| 1     | TG-3 | Update the feature map and docs                   | S    | default | todo   | —        | —     | —        | —     | —       |                                                                                                                                                                                                                              |
 
 ## Deviations
 
-None.
+- **TG-2** [scope] The tag line is not the very last line of a close report: archiveLines' hint line about living docs can follow the removed-worktree line, and the tag line comes after it; only 'Nothing was pushed' follows. — The hint is part of archiveLines output, which the brief says to leave unchanged; the tag lines are appended after the deleted-branch/removed line as specified.
 
 ## Totals
 
-- Tasks: 3 (1 done · 0 blocked · 0 interrupted · 2 todo)
-- Sessions: 1 · Turns: 21 · Cost: $1.07 · Time: 4m
+- Tasks: 3 (2 done · 0 blocked · 0 interrupted · 1 todo)
+- Sessions: 2 · Turns: 30 · Cost: $1.21 · Time: 6m

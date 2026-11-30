@@ -83,6 +83,16 @@ export function merged(result: MergeResult): string {
   );
 }
 
+/** One report line per spec tag of a merge, with the command that undoes the spec (TGD-8). */
+export function tagLines(result: MergeResult): string[] {
+  return result.tags.map(({ tag, movedFrom }) => {
+    const undo = `undo the spec with: git revert -m 1 ${tag}`;
+    return movedFrom === null
+      ? `  tagged ${tag} — ${undo}`
+      : `  moved tag ${tag} from ${movedFrom.slice(0, 7)} — ${undo}`;
+  });
+}
+
 /** The warnings of a forced close, as report lines; shared with `specrun unshelve`. */
 export function warningLines(forced: { proposedAdrs: string[]; unreviewed: Unreviewed }): string[] {
   return [unreviewedWarning(forced.unreviewed), proposedAdrsWarning(forced.proposedAdrs)].filter(
@@ -207,6 +217,7 @@ export async function runClose(
           `Closed ${result.archived.length} spec(s): ${merged(result)}`,
           ...result.archived.flatMap(({ spec, archive }) => archiveLines(spec, archive)),
           `  removed ${worktree}branch ${result.branch}`,
+          ...tagLines(result),
         ],
       };
     }
@@ -219,6 +230,7 @@ export async function runClose(
         `Closed ${target.spec}: ${merged(result)}`,
         ...archiveLines(target.spec, result.archive),
         ...(result.deletedBranch === null ? [] : [`  deleted branch ${result.deletedBranch}`]),
+        ...tagLines(result),
       ],
     };
   };

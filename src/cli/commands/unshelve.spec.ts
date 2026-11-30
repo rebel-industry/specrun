@@ -83,6 +83,15 @@ async function unshelve(
 }
 
 describe('specrun unshelve', () => {
+  it('reports the spec tag after a merge', async () => {
+    const tag = '  tagged spec/demo — undo the spec with: git revert -m 1 spec/demo';
+    expect((await unshelve([], [])).out).toContain(tag);
+  });
+
+  it('reports no spec tag after --no-merge', async () => {
+    expect((await unshelve(['--no-merge'], [])).out).not.toContain('tagged spec/demo');
+  });
+
   it('aborts the wait for the verify lock on an interrupt and unregisters the handlers', async () => {
     writeFileSync(join(repo, 'other.txt'), 'meanwhile\n');
     git(repo, 'add', '-A');
