@@ -109,7 +109,7 @@ export async function runPlan(
       : undefined;
     if (earlier?.t !== 'plan.session') {
       throw new SpecrunError('spec-invalid', `No earlier planning session for ${spec}`, [
-        `start one with: specrun plan -n ${flags.name}`,
+        `start one with: specrun plan ${flags.name}`,
       ]);
     }
     sessionId = earlier.sessionId;
@@ -173,7 +173,7 @@ export async function runPlan(
   });
   deps.stdout(`${summaryLine(metrics)}\n`);
   if (!existsSync(join(folder.dir, SPEC_FILE))) {
-    deps.stdout(`No tasks.yaml yet — specrun plan -n ${flags.name} continues\n`);
+    deps.stdout(`No tasks.yaml yet — specrun plan ${flags.name} continues\n`);
     return result.code;
   }
   await commitSpec(
@@ -278,12 +278,13 @@ export function register(program: Command, deps: CliDeps, overrides: PlanOverrid
   program
     .command('plan')
     .description('Plan a spec with Claude Code, on this terminal')
-    .requiredOption('-n, --name <name>', 'spec name without number, e.g. plan-command')
+    .argument('<name>', 'spec name without number, e.g. plan-command')
     .option('-f, --file <request.md>', 'file with the request, handed to Claude verbatim')
     .option('--resume', 'continue the spec’s latest planning session')
     .option('--print', 'print what Claude would get instead of starting it')
     .option('--account <name>', 'start Claude on this account (default: the priority account)')
-    .action(async (flags: PlanFlags) => {
+    .action(async (name: string, options: Omit<PlanFlags, 'name'>) => {
+      const flags: PlanFlags = { ...options, name };
       const repoRoot = findRepoRoot(deps.cwd);
       const code = await runPlan(flags, repoRoot, deps, overrides);
       if (code !== null && flags.print !== true) {

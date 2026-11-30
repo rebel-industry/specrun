@@ -104,7 +104,7 @@ The refactor itself runs as a spec, not in this session. When a candidate is dec
 request the **plan** skill starts from to `<tmpdir>/architecture-request-<timestamp>.md`: the
 problem, the agreed interface and seam, the dependency category and test strategy (replace,
 don't layer), the files, the affected feature ids and the ADRs/glossary terms touched. Then
-give the user the command `specrun plan -n <name> -f <path>` (`<name>`: kebab-case, no number,
+give the user the command `specrun plan <name> -f <path>` (`<name>`: kebab-case, no number,
 e.g. `deepen-spec-loader`) — or, if they ask, continue here with the **write-spec** skill.
 
 ## Final message

@@ -68,11 +68,11 @@ A finding can have both a verdict and a rule fix. Be honest when the user's own 
 
 Each improvement gets a verdict of its own — in a merged finding, next to the deviation's:
 
-| Verdict      | When                                                                     | Follow-up                                                   |
-| ------------ | ------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| **Fix task** | Recommended up to size M when the change is clear; live specs only       | A task in this spec, run before close (section 5)           |
-| **New spec** | Recommended for larger ones (L, XL) or when the design still needs work  | A request file and `specrun plan -n <name> -f <path>` (§ 5) |
-| **Skip**     | Speculative, already done, wrong on a closer look, or not worth its cost | A decision-log row with the reason                          |
+| Verdict      | When                                                                     | Follow-up                                                |
+| ------------ | ------------------------------------------------------------------------ | -------------------------------------------------------- |
+| **Fix task** | Recommended up to size M when the change is clear; live specs only       | A task in this spec, run before close (section 5)        |
+| **New spec** | Recommended for larger ones (L, XL) or when the design still needs work  | A request file and `specrun plan <name> -f <path>` (§ 5) |
+| **Skip**     | Speculative, already done, wrong on a closer look, or not worth its cost | A decision-log row with the reason                       |
 
 Recommend **Skip** for every `speculative` improvement, and for one the code contradicts. An
 archived spec has no fix tasks: there an improvement is a new spec or a skip.
@@ -157,7 +157,7 @@ picker.
    F1 · TC-3 + I1 — the calendar tests fake three layers at once, …
      Before:  View → Service → Repo → Cache        After:  View → Calendar
    1. Fix in this spec (Recommended) — task TC-9, size S, runs before close
-   2. New spec — request + specrun plan -n deepen-calendar -f <file>
+   2. New spec — request + specrun plan deepen-calendar -f <file>
    3. Skip — the reason goes into the spec README
    ```
 
@@ -215,7 +215,7 @@ continue?".
   `<tmpdir>/improve-request-<timestamp>.md` (the system temp dir): the problem, the agreed
   solution and its seam, the before/after sketch, the files, the affected feature ids, the
   deviations it explains and the ADRs touched. Then give the user the command
-  `specrun plan -n <name> -f <path>` (`<name>`: kebab-case, no number, e.g. `deepen-calendar`).
+  `specrun plan <name> -f <path>` (`<name>`: kebab-case, no number, e.g. `deepen-calendar`).
   The request file is not a spec file: write no `tasks.yaml` for it here.
 - Commit only when the user asks.
 

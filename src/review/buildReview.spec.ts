@@ -236,6 +236,6 @@ describe('reviewPrompt.md', () => {
       expect(prompt).toContain(verdict);
     }
     expect(prompt).toContain('improve-request-<timestamp>.md');
-    expect(prompt).toContain('specrun plan -n <name> -f <path>');
+    expect(prompt).toContain('specrun plan <name> -f <path>');
   });
 });
