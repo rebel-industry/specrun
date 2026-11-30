@@ -11,7 +11,7 @@ import {
   makeTempRepo,
   writeDemoSpec,
 } from '../../../test/fixtures/specRepo.js';
-import { doneTask } from '../../../test/fixtures/taskEvents.js';
+import { blockedTask, doneTask } from '../../../test/fixtures/taskEvents.js';
 import { runCommand, type InteractiveRunner, type ProcessRunner } from '../../process/run.js';
 import { register } from './close.js';
 
@@ -61,6 +61,116 @@ describe('specrun close', () => {
     expect(out).toContain('Archived demo → specrun/specs/archive/demo');
     expect(out).toContain('removed worktree .specrun/worktrees/demo and branch specrun/demo');
     expect(out).toContain('Nothing was pushed');
+  });
+
+  describe('with work left', () => {
+    const worktree = (): string => join(repo, '.specrun', 'worktrees', 'demo');
+    const eventsFile = (): string => join(worktree(), 'specrun', 'specs', 'demo', 'events.jsonl');
+    const commitEvents = (events: string): void => {
+      writeFileSync(eventsFile(), events);
+      git(worktree(), 'add', '-A');
+      git(worktree(), 'commit', '-q', '-m', 'run log');
+    };
+    const completed = eventLine({
+      t: 'task.completed',
+      task: 'D-2',
+      sessionId: null,
+      payload: {
+        summary: 'Added the order export',
+        commitMessage: 'feat: order export',
+        notes: [],
+        deviations: [{ kind: 'scope', what: 'added a CSV header', why: 'importers need it' }],
+      },
+    });
+
+    async function closeOnTerminal(
+      answers: string[],
+      args: string[] = [],
+    ): Promise<{
+      out: string;
+      prompts: string[];
+      runs: unknown[];
+      launches: number;
+      exit: number[];
+    }> {
+      const scripted = createScriptedPrompter(answers);
+      const deps = { ...captureDeps(repo), interactive: true, prompter: () => scripted.prompter };
+      const runs: unknown[] = [];
+      const exit: number[] = [];
+      let launches = 0;
+      const program = new Command('specrun');
+      register(program, deps, {
+        run,
+        isAlive: () => false,
+        setExitCode: (code) => void exit.push(code),
+        runTasks: (spec, options) => {
+          runs.push([spec, options]);
+          commitEvents(doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1, completed));
+          return Promise.resolve(true);
+        },
+        launch: () => {
+          launches += 1;
+          return Promise.resolve({ code: 0, error: null });
+        },
+      });
+      await program.parseAsync(['node', 'specrun', 'close', 'demo', ...args]);
+      return { out: deps.out.join(''), prompts: scripted.prompts, runs, launches, exit };
+    }
+
+    it('offers the run, then the review of its deviations, then closes', async () => {
+      commitEvents(doneTask('D-1', 5, 0.1));
+      const { out, prompts, runs, launches, exit } = await closeOnTerminal(['', '', '', '']);
+
+      expect(out).toContain('demo is not ready to close: 1 unfinished task\n');
+      expect(prompts).toEqual([
+        'Run the 1 unfinished task? [Y/n] ',
+        'Run specrun review? (1 deviation) [Y/n] ',
+        'Mark the 1 deviation(s) as reviewed? [Y/n] ',
+        'Commit the review changes in .specrun/worktrees/demo? [Y/n] ',
+      ]);
+      expect(runs).toEqual([['demo', { retryBlocked: false }]]);
+      expect(launches).toBe(1);
+      expect(out).toContain('Closed demo: merged specrun/demo into main');
+      expect(exit).toEqual([]);
+    });
+
+    it('retries blocked tasks when nothing else is left to run', async () => {
+      commitEvents(doneTask('D-1', 5, 0.1) + blockedTask('D-2'));
+      const { prompts, runs, out } = await closeOnTerminal(['', 'n']);
+      expect(prompts[0]).toBe('Retry the 1 blocked task? [Y/n] ');
+      expect(runs).toEqual([['demo', { retryBlocked: true }]]);
+      expect(out).toContain('Not closing demo: 1 unreviewed deviation — specrun review demo\n');
+    });
+
+    it('does not close when the offer is declined', async () => {
+      commitEvents(doneTask('D-1', 5, 0.1));
+      const { out, exit } = await closeOnTerminal(['n']);
+      expect(out).toContain('Not closing demo: 1 unfinished task — specrun run demo\n');
+      expect(out).not.toContain('Closed demo');
+      expect(exit).toEqual([1]);
+    });
+
+    it('refuses a dirty checkout before offering anything', async () => {
+      commitEvents(doneTask('D-1', 5, 0.1));
+      writeFileSync(join(repo, 'notes.txt'), 'draft\n');
+      await expect(closeOnTerminal([])).rejects.toThrow('has changes');
+    });
+
+    it('closes with --force, warning about the findings', async () => {
+      commitEvents(doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1, completed));
+      const { out, prompts } = await closeOnTerminal([], ['--force']);
+      expect(prompts).toEqual([]);
+      expect(out).toContain('warning: closing with 1 deviation unreviewed\nClosed demo');
+    });
+
+    it('refuses without a terminal', async () => {
+      commitEvents(doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1, completed));
+      const program = new Command('specrun');
+      register(program, captureDeps(repo), { run, isAlive: () => false });
+      await expect(program.parseAsync(['node', 'specrun', 'close', 'demo'])).rejects.toMatchObject({
+        summary: 'Cannot close demo: 1 unreviewed deviation',
+      });
+    });
   });
 
   describe('on a conflicting merge', () => {

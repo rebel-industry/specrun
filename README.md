@@ -224,10 +224,11 @@ in the dashboard; without it, `Ctrl+C` works the same two-step way.
 On macOS specrun keeps the machine awake (`caffeinate`) while it runs.
 
 **After a complete run** — when every task is done and the dashboard runs on a terminal, specrun
-stays open and asks: _Run specrun review on the finished specs? (N deviation(s), M improvement(s))_
-(only with either; a zero part is left out), then,
-once Claude exits, _Run specrun close on the finished specs?_. Between the two it offers to
-commit what the review changed and to run the fix tasks it added. `n` or `Ctrl+C` ends it.
+stays open and asks: _Run specrun review on the finished specs?_ with the counts of unreviewed
+deviations, improvements and proposed ADRs (only with any). Once Claude exits it offers to commit
+what the review changed and to run the fix tasks it added; deviations of those tasks get another
+review, and so on until nothing is left. Only then it asks _Run specrun close on the finished
+specs?_. `n`, `Ctrl+C` or a run that leaves tasks open ends it, saying what is missing.
 
 ### All specs at once
 
@@ -373,8 +374,11 @@ Pitfalls:
 `status`, `stats`, `deviations` and `analyze` work from another terminal during a run, and all
 of them take `--json` (format in [`docs/json-output.md`](docs/json-output.md)).
 
-**Closing a spec** — `specrun close <spec>` checks first that every task is done, nothing runs,
-and both the main checkout and the worktree are clean. It merges the spec branch into the
+**Closing a spec** — `specrun close <spec>` checks first that every task is done, every deviation,
+improvement and proposed ADR is settled by a review, nothing runs, and both the main checkout and
+the worktree are clean. On a terminal it offers the missing run or review instead, again and again
+until nothing is left, and then closes; without one it refuses. `--force` closes anyway, with a
+warning. It merges the spec branch into the
 checked-out branch (`--into` for another one; a checkout left on the spec branch by
 `"worktree": false` goes back to main / master): a fast-forward when possible, else a merge
 commit followed by the configured check — a red check keeps the merge but stops before archiving.
@@ -388,7 +392,8 @@ worktree and branch.
 `--no-push` keeps it local), archives the spec as with `specrun archive` but without a merge —
 unfinished tasks are fine, the README note says it is not merged, why and where the work is — and
 removes the worktree; the branch stays. `specrun status` lists shelved specs separately, `stats` and
-`deviations` mark them. `specrun unshelve <spec>` takes it back: it fetches the branch if needed,
+`deviations` mark them. `specrun unshelve <spec>` takes it back: it fetches the branch if needed
+(refusing unfinished tasks and unreviewed findings like `close`),
 restores the spec folder, merges and verifies like `close` and archives the spec as merged.
 `--no-merge` only restores it, to finish it with `specrun run` and `specrun close`.
 

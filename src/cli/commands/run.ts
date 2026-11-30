@@ -139,8 +139,13 @@ export function register(
           repoRoot,
           config,
           specs,
-          rerun: async () => {
-            const again = await execute(false);
+          rerun: async ({ retryBlocked }) => {
+            // Without `--task`: the tasks a review added are other ones.
+            const { task: _task, ...rerunFlags } = flags;
+            const again = await execute(false, {
+              ...rerunFlags,
+              retryBlocked: retryBlocked || flags.retryBlocked === true,
+            });
             setExitCode(again.code);
             if (!(await callUser(again))) return false;
             return again.code === 0 && allDone(repoRoot, executor.config(), specs);

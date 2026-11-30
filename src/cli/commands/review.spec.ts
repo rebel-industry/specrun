@@ -1,3 +1,4 @@
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command } from 'commander';
@@ -17,7 +18,7 @@ import { readArchivedHistories } from '../../archive/history.js';
 import { ConfigSchema } from '../../config/configSchema.js';
 import { readEvents } from '../../events/eventStore.js';
 import type { UsageSnapshot } from '../../limits/usage.js';
-import type { InteractiveResult } from '../../process/run.js';
+import { runCommand, type InteractiveResult, type ProcessRunner } from '../../process/run.js';
 import { register } from './review.js';
 
 let dir: string;
@@ -91,6 +92,9 @@ async function review(
     answers = [] as string[],
     env = {} as Record<string, string>,
     probes = HEALTHY,
+    // No git here: every git call fails, so commits and branches are simply unknown.
+    run = (() =>
+      Promise.resolve({ code: 128, stdout: '', stderr: 'no git', durationMs: 0 })) as ProcessRunner,
   } = {},
 ): Promise<{
   launches: Launch[];
@@ -105,8 +109,7 @@ async function review(
   const exit: number[] = [];
   const program = new Command('specrun');
   register(program, deps, {
-    // No git here: every git call fails, so commits and branches are simply unknown.
-    run: () => Promise.resolve({ code: 128, stdout: '', stderr: 'no git', durationMs: 0 }),
+    run,
     launch: (cmd, launchArgs, opts) => {
       launches.push({ cmd, args: launchArgs, cwd: opts.cwd, env: opts.env });
       return Promise.resolve(result);
@@ -324,6 +327,36 @@ describe('specrun review', () => {
     const declined = await review(['demo'], { answers: ['n'] });
     expect(declined.out).not.toContain('Marked');
     expect((await review(['demo'], { answers: ['n'] })).launches).toHaveLength(1);
+  });
+
+  it('offers to commit the marks, leaving changes from before alone', async () => {
+    rmSync(join(dir, '.git'), { recursive: true });
+    const env = {
+      ...process.env,
+      GIT_AUTHOR_NAME: 'Test',
+      GIT_AUTHOR_EMAIL: 'test@example.com',
+      GIT_COMMITTER_NAME: 'Test',
+      GIT_COMMITTER_EMAIL: 'test@example.com',
+    };
+    const git = (...args: string[]): string =>
+      execFileSync('git', args, { cwd: dir, env, encoding: 'utf8' }).trim();
+    writeFileSync(join(dir, '.gitignore'), '.specrun/\n');
+    git('init', '-q', '-b', 'main');
+    git('add', '-A');
+    git('commit', '-q', '-m', 'spec');
+    const run: ProcessRunner = (cmd, args, opts) => runCommand(cmd, args, { ...opts, env });
+
+    const declined = await review(['demo', '--kind', 'scope'], { answers: ['', 'n'], run });
+    expect(declined.prompts[1]).toBe('Commit the review changes in the main checkout? [Y/n] ');
+    expect(declined.out).toContain('Uncommitted changes left — specrun close refuses');
+
+    const dirty = await review(['demo'], { answers: [''], run });
+    expect(dirty.prompts).toHaveLength(1);
+
+    git('checkout', '-q', '--', '.');
+    await review(['demo'], { answers: ['', ''], run });
+    expect(git('log', '-1', '--format=%s')).toBe('docs(demo): review deviations');
+    expect(git('status', '--porcelain')).toBe('');
   });
 
   it('explains a missing claude binary', async () => {

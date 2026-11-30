@@ -48,7 +48,7 @@ Design: [SRD-2, SRD-25, SRD-27, SRD-33](../../v1/README.md).
 - The user can cancel a pending stop and the run goes on.
 - The user can interrupt immediately; the task is resumed on the next run.
 - When output is not a terminal, or the user opts out of the dashboard, the run prints plain log lines instead.
-- After a fully successful run in a terminal the user is offered the review of deviations and improvements (with their counts) and then closing the specs.
+- After a fully successful run in a terminal the user is offered the review of deviations, improvements and proposed ADRs (with their counts), runs of the tasks it added and reviews of their deviations until nothing is left, and only then closing the specs.
 - The user sees the improve session's turns, context and activity, and can switch the improve step on or off with a key until it starts.
 
 ## Expectations

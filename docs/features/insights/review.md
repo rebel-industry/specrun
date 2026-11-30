@@ -8,6 +8,7 @@ depends_on:
 code:
   - src/review/
   - src/cli/commands/review.ts
+  - src/cli/reviewCommit.ts
 tests:
   - src/review/buildReview.spec.ts
   - src/review/reviewContext.spec.ts
@@ -46,6 +47,7 @@ needed already gathered, so decisions are quick and end up in the right place.
 - A user can settle proposed ADRs of a spec in the same session: accept, reject, or supersede, each with its own question.
 - Reviewed deviations are marked and left out of later reviews unless asked for.
 - A user can settle the improvements of an improve session in the same review and the same series of questions: fix task, new spec or skip; an improvement that explains a deviation is merged with it.
+- After a review on its own, a user is offered to commit what it changed, marks included.
 - The review starts with improvements alone too, and lists unreviewed ones of every named spec, archived included.
 
 ## Expectations

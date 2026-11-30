@@ -1,8 +1,19 @@
 import type { Command } from 'commander';
 import { proposedAdrsWarning } from '../../adr/proposedAdrs.js';
-import { closeAll } from '../../archive/closeAll.js';
-import { closeSpec, type CloseStep, type MergeResult } from '../../archive/closeSpec.js';
-import { unreviewedWarning, type Unreviewed } from '../../archive/remainingWork.js';
+import { closeAll, remainingBeforeCloseAll } from '../../archive/closeAll.js';
+import {
+  closeSpec,
+  remainingBeforeClose,
+  type CloseDeps,
+  type CloseStep,
+  type MergeResult,
+} from '../../archive/closeSpec.js';
+import {
+  describeRemaining,
+  isSettled,
+  unreviewedWarning,
+  type Unreviewed,
+} from '../../archive/remainingWork.js';
 import type { Config } from '../../config/configSchema.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { SpecrunError } from '../../errors.js';
@@ -14,16 +25,23 @@ import {
 } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
 import type { CliDeps } from '../cliDeps.js';
+import { openTasks } from '../afterRun.js';
 import { conflictResolvers } from '../conflictSession.js';
 import { stepDuration } from '../eventLines.js';
 import { offerImprove } from '../offerImprove.js';
+import { createRunExecutor } from '../runExecutor.js';
+import { settle } from '../settle.js';
 import { archiveLines } from './archive.js';
+import { runReview } from './review.js';
 
 /** Seams for tests: git and the verify commands, the lock owner check and the Claude Code process. */
 export interface CloseOverrides {
   run?: ProcessRunner;
   isAlive?: (pid: number) => boolean;
   launch?: InteractiveRunner;
+  setExitCode?: (code: number) => void;
+  /** Runs the spec's open tasks; resolves to whether it ended without a failure. */
+  runTasks?: (spec: string, options: { retryBlocked: boolean }) => Promise<boolean>;
 }
 
 export function progressLine(step: CloseStep): string {
@@ -73,15 +91,13 @@ export interface CloseTarget {
   force: boolean;
 }
 
-/** Closes and prints the report; shared with the question at the end of `specrun run`. */
-export async function runClose(
-  target: CloseTarget,
+function closeDepsOf(
   repoRoot: string,
   config: Config,
   deps: CliDeps,
-  overrides: CloseOverrides = {},
-): Promise<void> {
-  const closeDeps = {
+  overrides: CloseOverrides,
+): CloseDeps {
+  return {
     repoRoot,
     config,
     run: overrides.run ?? runCommand,
@@ -90,6 +106,82 @@ export async function runClose(
     onProgress: (step: CloseStep) => deps.stdout(`${progressLine(step)}\n`),
     ...conflictResolvers(repoRoot, config, deps, overrides.launch ?? runInteractive),
   };
+}
+
+/** A run as `specrun run <spec>` starts it, without an improve session. */
+async function runSpecTasks(
+  spec: string,
+  options: { retryBlocked: boolean },
+  repoRoot: string,
+  deps: CliDeps,
+): Promise<boolean> {
+  // Loaded again: an earlier run of this close may have committed a config change (SRD-41).
+  const config = loadConfig(repoRoot);
+  const flags = { base: 'HEAD', ui: true, ...options };
+  const executor = await createRunExecutor(spec, flags, repoRoot, config, deps);
+  const ended = await executor.execute(false);
+  return (await executor.callUser(ended)) && ended.code === 0;
+}
+
+/**
+ * SRD-46: on a terminal, offers the runs and reviews still needed until nothing is left; false
+ * when something is. Without a terminal the close itself refuses.
+ */
+async function settleBeforeClose(
+  target: CloseTarget,
+  repoRoot: string,
+  config: Config,
+  deps: CliDeps,
+  overrides: CloseOverrides,
+): Promise<boolean> {
+  if (target.force || !deps.interactive) return true;
+  const closeDeps = closeDepsOf(repoRoot, config, deps, overrides);
+  const works =
+    target.spec === null
+      ? await remainingBeforeCloseAll(closeDeps)
+      : await remainingBeforeClose(target.spec, closeDeps);
+  const left = works.filter((work) => !isSettled(work));
+  if (left.length === 0) return true;
+  for (const work of left) {
+    deps.stdout(`${work.spec} is not ready to close: ${describeRemaining(work)}\n`);
+  }
+
+  const specs = works.map((work) => work.spec);
+  const runTasks =
+    overrides.runTasks ?? ((spec, options) => runSpecTasks(spec, options, repoRoot, deps));
+  return settle(
+    {
+      repoRoot,
+      config,
+      specs,
+      reviewQuestion: 'Run specrun review?',
+      rerun: async (options) => {
+        for (const spec of specs) {
+          if (openTasks(repoRoot, config, [spec]) === 0) continue;
+          if (!(await runTasks(spec, options))) return false;
+        }
+        return openTasks(repoRoot, config, specs) === 0;
+      },
+      review: () =>
+        runReview(specs, {}, repoRoot, config, deps, {
+          ...(overrides.run === undefined ? {} : { run: overrides.run }),
+          ...(overrides.launch === undefined ? {} : { launch: overrides.launch }),
+        }),
+      run: closeDeps.run,
+    },
+    deps,
+  );
+}
+
+/** Closes and prints the report; shared with the question at the end of `specrun run`. */
+export async function runClose(
+  target: CloseTarget,
+  repoRoot: string,
+  config: Config,
+  deps: CliDeps,
+  overrides: CloseOverrides = {},
+): Promise<void> {
+  const closeDeps = closeDepsOf(repoRoot, config, deps, overrides);
   const into = target.into === undefined ? {} : { into: target.into };
 
   const report = async (): Promise<{ into: string; lines: string[]; archived: string[] }> => {
@@ -147,17 +239,17 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
         }
         const repoRoot = findRepoRoot(deps.cwd);
         const config = loadConfig(repoRoot);
-        await runClose(
-          {
-            spec: name ?? null,
-            force: flags.force === true,
-            ...(flags.into === undefined ? {} : { into: flags.into }),
-          },
-          repoRoot,
-          config,
-          deps,
-          overrides,
-        );
+        const target: CloseTarget = {
+          spec: name ?? null,
+          force: flags.force === true,
+          ...(flags.into === undefined ? {} : { into: flags.into }),
+        };
+        if (!(await settleBeforeClose(target, repoRoot, config, deps, overrides))) {
+          (overrides.setExitCode ?? ((code) => void (process.exitCode = code)))(1);
+          return;
+        }
+        // Loaded again: a run may have committed a config change (SRD-41).
+        await runClose(target, repoRoot, loadConfig(repoRoot), deps, overrides);
       },
     );
 }

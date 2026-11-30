@@ -8,6 +8,7 @@ import {
   writeDemoSpec,
 } from '../../../test/fixtures/specRepo.js';
 import { writeArchivedHistory } from '../../../test/fixtures/archive.js';
+import { doneTask } from '../../../test/fixtures/taskEvents.js';
 import { createProgram } from '../program.js';
 
 let dir: string;
@@ -32,8 +33,43 @@ describe('specrun status', () => {
     const output = await status();
     expect(output).toMatch(/demo\s+0\/2\s+1 blocked/);
     expect(JSON.parse(await status('--json'))).toEqual([
-      { name: 'demo', done: 0, total: 2, blocked: 1, workspace: 'checkout', runningPid: null },
+      {
+        name: 'demo',
+        done: 0,
+        total: 2,
+        blocked: 1,
+        workspace: 'checkout',
+        runningPid: null,
+        unreviewed: { deviations: 0, improvements: 0, proposedAdrs: 0 },
+        readyToClose: false,
+      },
     ]);
+  });
+
+  it('shows the step before the close of a finished spec', async () => {
+    const specDir = writeDemoSpec(dir);
+    const eventsFile = join(specDir, 'events.jsonl');
+    expect(await status('demo')).toContain('next:     specrun run demo\n');
+
+    const completed = eventLine({
+      t: 'task.completed',
+      task: 'D-1',
+      sessionId: null,
+      payload: {
+        summary: 'Added the order export',
+        commitMessage: 'feat: order export',
+        notes: [],
+        deviations: [{ kind: 'scope', what: 'added a CSV header', why: 'importers need it' }],
+      },
+    });
+    writeFileSync(eventsFile, doneTask('D-1', 5, 0.1, completed) + doneTask('D-2', 5, 0.1));
+    expect(await status()).toMatch(/demo\s+2\/2\s+review: 1 deviation\n/);
+    expect(await status('demo')).toContain('next:     specrun review demo\n');
+
+    writeFileSync(eventsFile, doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1));
+    expect(await status()).toMatch(/demo\s+2\/2\s+ready to close\n/);
+    expect(await status('demo')).toContain('next:     specrun close demo\n');
+    expect(JSON.parse(await status('demo', '--json'))).toMatchObject({ readyToClose: true });
   });
 
   it('shows the task table with worktree info, preferring the worktree events', async () => {

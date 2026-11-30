@@ -11,12 +11,14 @@ code:
   - src/archive/
   - src/cli/commands/archive.ts
   - src/cli/commands/close.ts
+  - src/cli/settle.ts
   - src/cli/commands/shelve.ts
   - src/cli/commands/unshelve.ts
 tests:
   - src/archive/archiveSpec.spec.ts
   - src/archive/closeSpec.spec.ts
   - src/archive/closeAll.spec.ts
+  - src/cli/afterRun.spec.ts
   - src/archive/shelveSpec.spec.ts
   - src/archive/unshelveSpec.spec.ts
   - src/cli/commands/unshelve.spec.ts
@@ -50,6 +52,7 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 
 - A user can archive a finished spec; its folder moves to an archive with a note and its run history is kept.
 - A user can close a spec: its branch is merged into the current branch and the spec is archived.
+- On a terminal, closing a spec with unfinished tasks or unreviewed findings offers the missing run or review, again after each one, and closes once nothing is left.
 - A user can close all specs of an all-specs run with one merge.
 - A user can shelve a spec with a reason: its branch is pushed (or kept local) and the spec archived unmerged.
 - A user can unshelve a spec, which restores, merges and archives it as merged, or only restores it to continue.
@@ -62,7 +65,9 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 
 - Close and unshelve refuse a spec that still has proposed ADRs (unless forced, which warns); see [knowledge/adrs](../knowledge/adrs.md).
 - A merge conflict only in the generated index is resolved by regenerating it, without a session.
-- Close refuses unfinished tasks (unless forced), a live run, or a dirty checkout or worktree before touching anything.
+- Close refuses unfinished tasks and unreviewed deviations or improvements (unless forced, which warns), a live run, or a dirty checkout or worktree before touching anything; without a terminal nothing is offered.
+- A merging unshelve refuses unreviewed findings too; archive does not.
+- A declined offer, or a run that leaves tasks open, ends the close with exit code 1 and the command to continue with.
 - A fast-forward is used when possible; otherwise a merge commit is followed by the configured check, and a red check stops before archiving.
 - On a terminal, a merge conflict while closing or unshelving starts a Claude Code session that resolves and commits it; then the check runs and the spec is archived. Exiting the session with the merge unresolved, or a conflict without a terminal, aborts the merge.
 - Nothing is pushed except by shelve.

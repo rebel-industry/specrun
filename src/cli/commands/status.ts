@@ -5,6 +5,13 @@ import {
   refuseShelved,
   type ShelvedHistory,
 } from '../../archive/history.js';
+import {
+  isSettled,
+  nextCommand,
+  remainingWork,
+  reviewParts,
+  type RemainingWork,
+} from '../../archive/remainingWork.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { readEvents } from '../../events/eventStore.js';
 import {
@@ -34,6 +41,14 @@ interface Overview {
   /** Where the live copy is: own worktree, the shared one of `run --all`, or the checkout. */
   workspace: ActiveSpecFiles['workspace'];
   runningPid: number | null;
+  unreviewed: UnreviewedInfo;
+  readyToClose: boolean;
+}
+
+interface UnreviewedInfo {
+  deviations: number;
+  improvements: number;
+  proposedAdrs: number;
 }
 
 /** SRD-35: in the same list, so `--json` keeps its shape; only its branch has the spec. */
@@ -75,18 +90,41 @@ function load(repoRoot: string, config: Config, name: string) {
   return { files, spec, state };
 }
 
-function overview(repoRoot: string, config: Config, name: string): Overview {
-  const { files, spec, state } = load(repoRoot, config, name);
-  const statuses = [...state.tasks.values()].map((task) => task.status);
+function unreviewedInfo(work: RemainingWork): UnreviewedInfo {
   return {
+    deviations: work.deviations,
+    improvements: work.improvements,
+    proposedAdrs: work.proposedAdrs.length,
+  };
+}
+
+/** The step before the close of a spec with every task done; empty while tasks are left. */
+function closingCell(work: RemainingWork, pid: number | null): string {
+  if (pid !== null || work.unfinished.length > 0) return '';
+  return isSettled(work) ? 'ready to close' : `review: ${reviewParts([work]).join(', ')}`;
+}
+
+function overview(
+  repoRoot: string,
+  config: Config,
+  name: string,
+): { info: Overview; closing: string } {
+  const { files, spec, state } = load(repoRoot, config, name);
+  const work = remainingWork(files.base, config, name);
+  const pid = runningPid(repoRoot, name);
+  const statuses = [...state.tasks.values()].map((task) => task.status);
+  const info: Overview = {
     name,
     ...(config.projects.length > 0 ? { projects: spec.projects ?? [] } : {}),
     done: statuses.filter((s) => s === 'done').length,
     total: spec.tasks.length,
     blocked: statuses.filter((s) => s === 'blocked').length,
     workspace: files.workspace,
-    runningPid: runningPid(repoRoot, name),
+    runningPid: pid,
+    unreviewed: unreviewedInfo(work),
+    readyToClose: pid === null && isSettled(work),
   };
+  return { info, closing: closingCell(work, pid) };
 }
 
 /** The Projects column exists in project mode only; `—` marks an untagged spec (MRD-5). */
@@ -130,7 +168,7 @@ export function register(program: Command, deps: CliDeps): void {
           return `\nNext improve offer: after ${k} more ${k === 1 ? 'spec' : 'specs'}\n`;
         };
         if (flags.json === true) {
-          deps.stdout(`${JSON.stringify([...all, ...shelved], null, 2)}\n`);
+          deps.stdout(`${JSON.stringify([...all.map(({ info }) => info), ...shelved], null, 2)}\n`);
           return;
         }
         if (all.length === 0 && shelved.length === 0) {
@@ -139,13 +177,13 @@ export function register(program: Command, deps: CliDeps): void {
         }
         const sections: string[] = [];
         if (all.length > 0) {
-          const rows = all.map((s) => [
+          const rows = all.map(({ info: s, closing }) => [
             s.name,
             ...projectCell(s),
             `${s.done}/${s.total}`,
             s.blocked > 0 ? `${s.blocked} blocked` : '',
             s.workspace === 'checkout' ? '' : s.workspace === 'shared' ? 'run --all' : 'worktree',
-            s.runningPid === null ? '' : `running (pid ${s.runningPid})`,
+            s.runningPid === null ? closing : `running (pid ${s.runningPid})`,
           ]);
           sections.push(table(rows));
         }
@@ -173,6 +211,7 @@ export function register(program: Command, deps: CliDeps): void {
         throw new SpecrunError('spec-missing', `Spec "${name}" not found`);
       }
       const { files, spec, state } = load(repoRoot, config, name);
+      const work = remainingWork(files.base, config, name);
       const pid = runningPid(repoRoot, name);
       const branch =
         files.workspace === 'shared' ? SHARED_BRANCH : (spec.branch ?? `specrun/${name}`);
@@ -199,6 +238,8 @@ export function register(program: Command, deps: CliDeps): void {
           branch,
           worktree: files.worktree,
           runningPid: pid,
+          unreviewed: unreviewedInfo(work),
+          readyToClose: pid === null && isSettled(work),
           tasks,
         };
         deps.stdout(`${JSON.stringify(info, null, 2)}\n`);
@@ -227,5 +268,9 @@ export function register(program: Command, deps: CliDeps): void {
       deps.stdout(`branch:   ${branch}\n`);
       deps.stdout(`worktree: ${files.worktree ?? '(none)'}\n`);
       deps.stdout(`run:      ${pid === null ? 'not running' : `running (pid ${pid})`}\n`);
+      if (pid === null) {
+        const close = `specrun close ${files.workspace === 'shared' ? '--all' : name}`;
+        deps.stdout(`next:     ${nextCommand(work) ?? close}\n`);
+      }
     });
 }

@@ -9,7 +9,8 @@ feedback skill, so their shapes are a contract. The zod schemas live in
 `stats`, `deviations` and `status` take `--project <name>` in project mode (MRD-13). It filters
 the input: only active and archived specs whose `projects` include the name, intersected with named
 specs. The output shapes don't change. `specrun status --json` (not a versioned contract) adds
-`projects: string[]` per spec in project mode (`[]` when untagged); `history.json` keeps
+`projects: string[]` per spec in project mode (`[]` when untagged), and for live specs
+`unreviewed: { deviations, improvements, proposedAdrs }` and `readyToClose`; `history.json` keeps
 `projects` (default `[]`).
 
 ## `specrun stats [spec...] [--by task|model|size|spec] [--calibrate] --json`

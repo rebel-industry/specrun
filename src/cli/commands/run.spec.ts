@@ -454,6 +454,25 @@ describe('specrun run', () => {
     expect(cliDeps.out.join('')).toBe('Nothing to run\n');
   });
 
+  it('runs again without --task, retrying blocked tasks when asked', async () => {
+    writeFileSync(
+      join(dir, 'specrun', 'specs', 'demo', 'events.jsonl'),
+      doneTask('D-1', 1, 0) + doneTask('D-2', 1, 0),
+    );
+    const { options } = await runCli(
+      ['demo', '--task', 'D-2'],
+      { exitCode: 0, reason: 'done' },
+      {
+        isTTY: true,
+        createInkReporter: fakeInk([]),
+        afterRun: async (input) => void (await input.rerun({ retryBlocked: true })),
+      },
+      { ...captureDeps(dir), interactive: true },
+    );
+    expect(options).toMatchObject({ retryBlocked: true });
+    expect(options).not.toHaveProperty('taskFilter');
+  });
+
   it('asks the questions only after a complete run on a terminal', async () => {
     writeFileSync(
       join(dir, 'specrun', 'specs', 'demo', 'events.jsonl'),
@@ -585,7 +604,7 @@ describe('specrun run', () => {
         },
         afterRun: async (input) => {
           order.push('questions');
-          await input.rerun();
+          await input.rerun({ retryBlocked: false });
         },
       };
       await runCli(['demo', '-i'], ok, extra, { ...captureDeps(dir), interactive: true });

@@ -53,6 +53,7 @@ correct where it stands. Design: [SRD-5, SRD-20](../../v1/README.md).
 - A manual override that would drop parked work is refused unless the user explicitly chooses to discard it, which starts the task over.
 - A spec and its tasks can name the `projects` they touch; a task's projects must be inside the spec's, and task features may be qualified with a project.
 - Status shows the projects of each spec in project mode, and warns about a spec that names none.
+- A user can see in the status what is left before a finished spec can be closed, and the next command.
 - A user can see in the status overview how many merged specs remain until the next improve offer.
 
 ## Expectations

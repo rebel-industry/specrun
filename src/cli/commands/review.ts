@@ -15,10 +15,12 @@ import { buildReview } from '../../review/buildReview.js';
 import { selectImprovements } from '../../improve/selectImprovements.js';
 import { markReviewed } from '../../review/markReviewed.js';
 import { gatherReviewContext } from '../../review/reviewContext.js';
+import { listSpecs } from '../../spec/loadSpec.js';
 import { accountForSession, type SessionAccountSeams } from '../accountsFor.js';
 import type { CliDeps } from '../cliDeps.js';
 import { formatListing, selectDeviations } from '../deviationListing.js';
 import { askYes } from '../prompter.js';
+import { dirtyWorkspaces, offerReviewCommit, type ReviewWorkspaces } from '../reviewCommit.js';
 
 /** Seams for tests: git, the Claude Code process, the account choice and the exit code. */
 export interface ReviewOverrides {
@@ -158,6 +160,16 @@ export async function runReview(
   return result.code;
 }
 
+/** Null when git can't tell: the review works without it, only the commit isn't offered. */
+async function readDirty(workspaces: ReviewWorkspaces): Promise<string[] | null> {
+  try {
+    return await dirtyWorkspaces(workspaces);
+  } catch (error) {
+    if (error instanceof SpecrunError && error.code === 'git-failed') return null;
+    throw error;
+  }
+}
+
 export function register(program: Command, deps: CliDeps, overrides: ReviewOverrides = {}): void {
   program
     .command('review')
@@ -170,7 +182,23 @@ export function register(program: Command, deps: CliDeps, overrides: ReviewOverr
     .action(async (names: string[], flags: ReviewFlags) => {
       const repoRoot = findRepoRoot(deps.cwd);
       const config = loadConfig(repoRoot);
+      const workspaces: ReviewWorkspaces = {
+        repoRoot,
+        config,
+        specs: names.length > 0 ? names : listSpecs(repoRoot, config),
+        run: overrides.run ?? runCommand,
+      };
+      const dirtyBefore =
+        deps.interactive && flags.print !== true ? await readDirty(workspaces) : null;
       const code = await runReview(names, flags, repoRoot, config, deps, overrides);
+      if (code !== null && dirtyBefore !== null) {
+        const committed = await offerReviewCommit(workspaces, dirtyBefore, deps);
+        if (committed.kind === 'declined') {
+          deps.stdout(
+            'Uncommitted changes left — specrun close refuses until they are committed or stashed.\n',
+          );
+        }
+      }
       // --print and an empty review end normally.
       if (code !== null && flags.print !== true) {
         (overrides.setExitCode ?? ((c) => void (process.exitCode = c)))(code);
