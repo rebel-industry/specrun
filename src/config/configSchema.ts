@@ -10,6 +10,8 @@ const TurnsSchema = z.tuple([z.number().int().nonnegative(), z.number().int().po
 export const SizeSchema = z.strictObject({
   turns: TurnsSchema.refine(([min, max]) => min <= max, { message: 'min must be ≤ max' }),
   usd: z.number().positive(),
+  /** CTD-5: context size at which a session of this size compacts; unset: never. */
+  compactAt: z.number().int().min(100_000).max(1_000_000).optional(),
 });
 export type Size = z.infer<typeof SizeSchema>;
 
@@ -18,7 +20,7 @@ export const DEFAULT_SIZES: Readonly<Record<SizeName, Size>> = {
   S: { turns: [10, 25], usd: 0.6 },
   M: { turns: [20, 45], usd: 1.2 },
   L: { turns: [40, 70], usd: 2.5 },
-  XL: { turns: [60, 110], usd: 4.5 },
+  XL: { turns: [60, 110], usd: 4.5, compactAt: 150_000 },
 };
 
 /** Kept under one `specrun/` folder so the feature map never sits among the specs (`run --all`). */

@@ -33,7 +33,7 @@ type TaskDef = {
   id: string;
   phase?: number;
   needs?: string[];
-  size?: 'S' | 'M' | 'L';
+  size?: 'S' | 'M' | 'L' | 'XL';
   projects?: string[];
 };
 
@@ -367,6 +367,40 @@ describe('runSpec', () => {
     ]);
     expect(ofType('session.started').map((e) => e.segment)).toEqual([0, 1]);
     expect(subjects()).toEqual(['feat: implement (A-1)', 'chore(specrun): demo run log']);
+  });
+
+  it('passes the compaction window and the full task prompt to every segment of an XL task (CTD-5, CTD-6)', async () => {
+    setupRepo([{ id: 'A-1', size: 'XL' }]);
+    const counter = join(dir, 'count');
+    const check = `n=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "${counter}"; echo "Error: run $n"; [ $n -ge 3 ]`;
+    const { result, session } = await start({
+      config: makeConfig({ verify: [{ name: 'check', command: check }] }),
+      segments: [{ edits: { 'a.txt': 'a' } }, {}],
+    });
+
+    expect(result.exitCode).toBe(0);
+    const [first, resumed] = session.inputs;
+    expect(first?.compaction).toEqual({ window: 150_000, taskPrompt: first?.prompt });
+    expect(first?.prompt).toContain('# A-1 brief');
+    expect(resumed?.resumeSessionId).toBe('session-1');
+    // The resumed segment prompts with its follow-up text; the hook carries the full prompt.
+    expect(resumed?.prompt).toContain('fix round 1 of 2');
+    expect(resumed?.prompt).not.toContain('# A-1 brief');
+    expect(resumed?.compaction?.window).toBe(150_000);
+    expect(resumed?.compaction?.taskPrompt).toContain('# A-1 brief');
+    expect(resumed?.compaction?.taskPrompt).toBe(first?.prompt);
+    expect(ofType('session.started')[1]?.prompt).toEqual({
+      protocol: 0,
+      spec: 0,
+      brief: 0,
+      deps: 0,
+    });
+  });
+
+  it('passes no compaction for a size without compactAt', async () => {
+    setupRepo([{ id: 'A-1', size: 'S' }]);
+    const { session } = await start({ segments: [{ edits: { 'a.txt': 'a' } }] });
+    expect(session.inputs[0]?.compaction).toBeNull();
   });
 
   it('commits without a fix round when a red verify step is green on its rerun (CTD-8)', async () => {

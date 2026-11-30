@@ -310,7 +310,8 @@ export interface CalibrationRow {
   model: string;
   size: string;
   n: number;
-  current: Size | null;
+  /** The configured expectation; `compactAt` is no calibration value and stays out. */
+  current: Pick<Size, 'turns' | 'usd'> | null;
   /** null while `n` is below the minimum. */
   suggestion: { turns: [number, number]; usd: number } | null;
 }
@@ -328,11 +329,12 @@ export function calibrate(
     .map((items): CalibrationRow => {
       const first = items[0] as TaskSample;
       const turns = items.map((i) => i.turns);
+      const size = (sizes as Record<string, Size | undefined>)[first.size];
       return {
         model: first.model,
         size: first.size,
         n: items.length,
-        current: (sizes as Record<string, Size | undefined>)[first.size] ?? null,
+        current: size === undefined ? null : { turns: size.turns, usd: size.usd },
         suggestion:
           items.length < MIN_CALIBRATION_SAMPLES
             ? null

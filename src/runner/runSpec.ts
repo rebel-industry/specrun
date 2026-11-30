@@ -649,15 +649,24 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         let reason = next.reason;
         let prompt = next.prompt;
         let parts = NO_PARTS;
+        const compactAt = config.sizes[task.size].compactAt;
+        // Built for a resumed segment too when it compacts: the hook puts it back (CTD-6).
+        const built =
+          sessionId === null || compactAt !== undefined
+            ? buildPrompt({
+                spec: loaded,
+                task,
+                state: current,
+                protocol,
+                workspace: { config, repoRoot: worktree },
+              })
+            : null;
+        const compaction =
+          compactAt === undefined || built === null
+            ? null
+            : { window: compactAt, taskPrompt: built.text };
         // No session to resume (first segment, or the SDK never reported an id): start fresh.
-        if (sessionId === null) {
-          const built = buildPrompt({
-            spec: loaded,
-            task,
-            state: current,
-            protocol,
-            workspace: { config, repoRoot: worktree },
-          });
+        if (sessionId === null && built !== null) {
           // RBD-5: a retry without a session to continue gets the retry text after the brief.
           const retry = reason === 'block-retry';
           reason = retry ? 'block-retry' : 'start';
@@ -727,6 +736,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
               }),
             signal,
             env: account.env,
+            compaction,
           },
           observer,
         );

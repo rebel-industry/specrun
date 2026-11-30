@@ -55,6 +55,7 @@ export async function resolveMerge(
         join(config.transcriptsDir, basename(deps.repoRoot), 'all', 'merge', `${id}.jsonl.gz`),
       signal: deps.signal,
       env: deps.account.env,
+      compaction: null,
     },
     {},
   );

@@ -19,6 +19,7 @@ import {
   type SessionObserver,
   type TurnUsage,
 } from './agentSession.js';
+import { compactionOptions } from './compaction.js';
 import { createImproveTools } from './improveTools.js';
 import {
   SPECRUN_SERVER,
@@ -178,6 +179,7 @@ export function createSdkSession(deps: SdkSessionDeps = {}): AgentSession {
       abortController: controller,
       ...(input.env === null ? {} : { env: { ...input.env } }),
       ...(input.resumeSessionId === null ? {} : { resume: input.resumeSessionId }),
+      ...compactionOptions(input.compaction),
     };
 
     const state: SegmentState = {

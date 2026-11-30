@@ -203,4 +203,28 @@ describe('SizeSchema', () => {
   it('rejects a non-positive usd', () => {
     expect(SizeSchema.safeParse({ turns: [10, 20], usd: 0 }).success).toBe(false);
   });
+
+  it('accepts compactAt from 100 000 to 1 000 000 only', () => {
+    const size = { turns: [10, 20], usd: 1 };
+    expect(SizeSchema.safeParse({ ...size, compactAt: 100_000 }).success).toBe(true);
+    expect(SizeSchema.safeParse({ ...size, compactAt: 1_000_000 }).success).toBe(true);
+    expect(SizeSchema.safeParse({ ...size, compactAt: 99_999 }).success).toBe(false);
+    expect(SizeSchema.safeParse({ ...size, compactAt: 1_000_001 }).success).toBe(false);
+  });
+});
+
+describe('sizes compactAt (CTD-5)', () => {
+  const verify = [{ name: 'check', command: 'npm run check' }];
+
+  it('compacts XL at 150 000 by default and no other size', () => {
+    const { sizes } = ConfigSchema.parse({ verify });
+    expect(sizes.XL.compactAt).toBe(150_000);
+    for (const size of ['XS', 'S', 'M', 'L'] as const)
+      expect(sizes[size].compactAt).toBeUndefined();
+  });
+
+  it('drops the default when XL is overridden without the key', () => {
+    const { sizes } = ConfigSchema.parse({ verify, sizes: { XL: { turns: [70, 130], usd: 5 } } });
+    expect(sizes.XL).toEqual({ turns: [70, 130], usd: 5 });
+  });
 });

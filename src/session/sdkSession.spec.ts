@@ -51,6 +51,7 @@ function segmentInput(overrides: Partial<SegmentInput> = {}): SegmentInput {
     transcriptFile: (sessionId) => join(dir, 'repo', 'v1', 'SR-6', `${sessionId}-1.jsonl.gz`),
     signal: new AbortController().signal,
     env: null,
+    compaction: null,
     ...overrides,
   };
 }
@@ -100,6 +101,44 @@ describe('createSdkSession options', () => {
       resumeSessionId: 'session-0',
     });
     expect(fake.calls[0]?.options.resume).toBe('session-0');
+  });
+
+  it('passes no settings and no hooks without compaction', async () => {
+    const { fake } = await runScript([initMessage(), resultSuccess()]);
+    const options = fake.calls[0]?.options;
+    expect(options && 'settings' in options).toBe(false);
+    expect(options && 'hooks' in options).toBe(false);
+  });
+
+  it.each([
+    ['a new', null],
+    ['a resumed', SESSION_ID],
+  ])('passes the compaction window and the reminder hook on %s session', async (_, resume) => {
+    const taskPrompt = '# INV-4 — Export invoices as CSV\n';
+    const { fake } = await runScript([initMessage(), resultSuccess()], {
+      resumeSessionId: resume,
+      compaction: { window: 150_000, taskPrompt },
+    });
+    const options = fake.calls[0]?.options;
+    expect(options?.settings).toEqual({ autoCompactWindow: 150_000 });
+    const hook = options?.hooks?.SessionStart?.[0]?.hooks[0];
+    const output = await hook?.(
+      {
+        session_id: SESSION_ID,
+        transcript_path: '/home/dev/.claude/projects/billing/session.jsonl',
+        cwd: '/work/tree',
+        hook_event_name: 'SessionStart',
+        source: 'compact',
+      },
+      undefined,
+      { signal: new AbortController().signal },
+    );
+    expect(output).toMatchObject({
+      hookSpecificOutput: {
+        hookEventName: 'SessionStart',
+        additionalContext: expect.stringContaining(taskPrompt),
+      },
+    });
   });
 
   it('reports a new session id once, as soon as the first message carries it', async () => {

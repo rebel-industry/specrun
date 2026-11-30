@@ -101,6 +101,11 @@ describe('calibrate', () => {
       'XL',
     ]);
   });
+  it('keeps compactAt out of the current size of an XL row', () => {
+    const [row] = calibrate([sample({ size: 'XL' })], DEFAULT_SIZES);
+    expect(row?.current).toEqual({ turns: DEFAULT_SIZES.XL.turns, usd: DEFAULT_SIZES.XL.usd });
+    expect(row?.current && 'compactAt' in row.current).toBe(false);
+  });
 });
 
 describe('planningSummary', () => {

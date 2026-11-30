@@ -50,7 +50,11 @@ export type SegmentInput = {
   signal: AbortSignal;
   /** Complete child env for the SDK process (never merged here); null inherits `process.env`. */
   env: Readonly<Record<string, string | undefined>> | null;
+  /** CTD-5/6: compact at `window` and put `taskPrompt` back after each compaction; null: never. */
+  compaction: SegmentCompaction | null;
 };
+
+export type SegmentCompaction = { window: number; taskPrompt: string };
 
 export type SessionObserver = {
   onMessage?(message: SDKMessage): void;

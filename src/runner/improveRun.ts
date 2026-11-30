@@ -537,6 +537,7 @@ async function runSegments(loop: SegmentLoop): Promise<SessionEnd> {
             ),
           signal: controller.signal,
           env: account.env,
+          compaction: null,
         },
         observer,
       );

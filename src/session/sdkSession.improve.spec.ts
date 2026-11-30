@@ -34,6 +34,7 @@ function segmentInput(): SegmentInput {
     transcriptFile: (sessionId) => join(dir, 'improve', `${sessionId}-1.jsonl.gz`),
     signal: new AbortController().signal,
     env: null,
+    compaction: null,
   };
 }
 
