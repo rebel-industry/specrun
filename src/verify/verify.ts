@@ -47,6 +47,8 @@ export interface VerifyStepResult {
   name: string;
   ok: boolean;
   durationMs: number;
+  /** Set when the step ran twice (CTD-9), green or red. */
+  rerun?: true;
 }
 
 export interface VerifyResult {
@@ -105,6 +107,10 @@ export function summarizeFailure(stepName: string, output: string): string {
   return [`Step "${stepName}" failed:`, ...body.slice(0, MAX_SUMMARY_LINES - 2)].join('\n');
 }
 
+function logSection(title: string, output: string): string {
+  return `===== ${title} =====\n${output}${output.endsWith('\n') ? '' : '\n'}`;
+}
+
 export async function runVerify(input: RunVerifyInput): Promise<VerifyResult> {
   const { steps, cwd, logFile, run } = input;
   await mkdir(dirname(logFile), { recursive: true });
@@ -114,15 +120,26 @@ export async function runVerify(input: RunVerifyInput): Promise<VerifyResult> {
   let summary = '';
   let total = 0;
   for (const [index, step] of steps.entries()) {
-    const result = await runShell(step.command, { cwd }, run);
-    const output = result.stdout + result.stderr;
-    await appendFile(
-      logFile,
-      `===== ${step.name} =====\n${output}${output.endsWith('\n') ? '' : '\n'}`,
-    );
-    total += result.durationMs;
+    let result = await runShell(step.command, { cwd }, run);
+    let output = result.stdout + result.stderr;
+    await appendFile(logFile, logSection(step.name, output));
+    let durationMs = result.durationMs;
+    const rerun = result.code !== 0;
+    if (rerun) {
+      // CTD-8: a red step runs once more on the same tree, so a flaky one costs no fix round.
+      result = await runShell(step.command, { cwd }, run);
+      output = result.stdout + result.stderr;
+      await appendFile(logFile, logSection(`${step.name} (rerun)`, output));
+      durationMs += result.durationMs;
+    }
+    total += durationMs;
     const ok = result.code === 0;
-    const finished = { name: step.name, ok, durationMs: result.durationMs };
+    const finished: VerifyStepResult = {
+      name: step.name,
+      ok,
+      durationMs,
+      ...(rerun ? { rerun: true as const } : {}),
+    };
     results.push(finished);
     input.onStep?.(finished, ok ? (steps[index + 1]?.name ?? null) : null);
     if (!ok) {

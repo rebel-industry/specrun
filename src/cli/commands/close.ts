@@ -58,8 +58,9 @@ export function progressLine(step: CloseStep): string {
     case 'verify':
       return `verify after the merge: ${step.steps.join(' → ')} …`;
     case 'verify-step': {
-      const { name, ok, durationMs } = step.finished;
-      return `  ${name}: ${ok ? 'ok' : 'failed'} (${stepDuration(durationMs)})`;
+      const { name, ok, durationMs, rerun } = step.finished;
+      const verdict = ok ? (rerun ? 'ok on rerun' : 'ok') : rerun ? 'failed twice' : 'failed';
+      return `  ${name}: ${verdict} (${stepDuration(durationMs)})`;
     }
     case 'archive':
       return `archiving ${step.spec} …`;

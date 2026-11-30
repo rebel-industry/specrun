@@ -47,6 +47,39 @@ describe('runVerify', () => {
     expect(seen).toEqual(['a true → b', 'b true → c', 'c false → null']);
   });
 
+  it('reruns a red step once; green the second time is ok and the next step runs', async () => {
+    const flag = join(dir, 'seen');
+    const result = await verify([
+      {
+        name: 'flaky',
+        command: `if [ -f "${flag}" ]; then echo second; else touch "${flag}"; echo first; exit 1; fi`,
+      },
+      { name: 'next', command: 'echo after' },
+    ]);
+    expect(result.ok).toBe(true);
+    expect(result.steps).toHaveLength(2);
+    expect(result.steps[0]).toMatchObject({ name: 'flaky', ok: true, rerun: true });
+    expect(result.steps[0]?.durationMs).toBeGreaterThanOrEqual(0);
+    expect(result.durationMs).toBe(result.steps.reduce((sum, s) => sum + s.durationMs, 0));
+    expect(result.steps[1]).not.toHaveProperty('rerun');
+    const log = readFileSync(logFile, 'utf8');
+    expect(log).toContain('===== flaky =====\nfirst\n');
+    expect(log).toContain('===== flaky (rerun) =====\nsecond\n');
+    expect(log).toContain('===== next =====\nafter\n');
+  });
+
+  it('is red when the rerun fails too, with the summary of the second run', async () => {
+    const result = await verify([
+      { name: 'tests', command: 'echo "Error: boom"; exit 1' },
+      { name: 'never', command: 'echo never' },
+    ]);
+    expect(result.ok).toBe(false);
+    expect(result.steps).toHaveLength(1);
+    expect(result.steps[0]).toMatchObject({ ok: false, rerun: true });
+    expect(result.summary).toContain('boom');
+    expect(readFileSync(logFile, 'utf8')).toContain('===== tests (rerun) =====');
+  });
+
   it('stops at the first red step and summarizes it', async () => {
     const result = await verify([
       { name: 'types', command: "echo 'src/x.ts(1,2): error TS2322: bad'; exit 1" },

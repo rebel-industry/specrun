@@ -208,6 +208,26 @@ describe('event store', () => {
     expect(store.read()).toEqual({ events: [event], unknown: 0 });
   });
 
+  it('round-trips verify.finished with and without rerun', () => {
+    const store = createEventStore({ file, runId: 'r', clock });
+    const base = { t: 'verify.finished', task: 'SR-1', round: 0, log: 'verify.log' } as const;
+    const plain: NewEvent = {
+      ...base,
+      ok: true,
+      durationMs: 10,
+      steps: [{ name: 'check', ok: true, durationMs: 10 }],
+    };
+    const rerun: NewEvent = {
+      ...base,
+      ok: true,
+      durationMs: 30,
+      steps: [{ name: 'check', ok: true, durationMs: 30, rerun: true }],
+    };
+    const events = [store.append(plain), store.append(rerun)];
+
+    expect(store.read()).toEqual({ events, unknown: 0 });
+  });
+
   it('round-trips session.identified', () => {
     const store = createEventStore({ file, runId: 'r', clock });
     const identified: NewEvent = {

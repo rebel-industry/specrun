@@ -346,7 +346,7 @@ describe('runSpec', () => {
   it('resumes the same session with the failure summary when verify is red, then commits', async () => {
     setupRepo([{ id: 'A-1' }]);
     const counter = join(dir, 'count');
-    const check = `n=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "${counter}"; echo "Error: round $n"; [ $n -ge 2 ]`;
+    const check = `n=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "${counter}"; echo "Error: run $n"; [ $n -ge 3 ]`;
     const { result, session } = await start({
       config: makeConfig({ verify: [{ name: 'check', command: check }] }),
       segments: [{ edits: { 'a.txt': 'a' } }, {}],
@@ -357,13 +357,28 @@ describe('runSpec', () => {
     expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
     expect(session.inputs[1]?.previous?.costUsd).toBe(0.1);
     expect(session.inputs[1]?.prompt).toContain('fix round 1 of 2');
-    expect(session.inputs[1]?.prompt).toContain('Error: round 1');
+    expect(session.inputs[1]?.prompt).toContain('Error: run 2');
     expect(ofType('verify.finished').map((e) => [e.round, e.ok])).toEqual([
       [0, false],
       [1, true],
     ]);
     expect(ofType('session.started').map((e) => e.segment)).toEqual([0, 1]);
     expect(subjects()).toEqual(['feat: implement (A-1)', 'chore(specrun): demo run log']);
+  });
+
+  it('commits without a fix round when a red verify step is green on its rerun (CTD-8)', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    const counter = join(dir, 'count');
+    const check = `n=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "${counter}"; [ $n -ge 2 ]`;
+    const { result } = await start({
+      config: makeConfig({ verify: [{ name: 'check', command: check }] }),
+      segments: [{ edits: { 'a.txt': 'a' } }],
+    });
+
+    expect(result.exitCode).toBe(0);
+    expect(ofType('session.started').map((e) => e.reason)).toEqual(['start']);
+    expect(ofType('verify.finished').map((e) => [e.ok, e.steps[0]?.rerun])).toEqual([[true, true]]);
+    expect(ofType('task.committed').map((e) => e.task)).toEqual(['A-1']);
   });
 
   it('stages the work while verify runs and unstages it before a fix session (SRD-42)', async () => {
@@ -502,7 +517,7 @@ describe('runSpec', () => {
     it('refills the retry budget after a healthy segment', async () => {
       setupRepo([{ id: 'A-1' }]);
       const counter = join(dir, 'count');
-      const check = `n=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "${counter}"; [ $n -ge 2 ]`;
+      const check = `n=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "${counter}"; [ $n -ge 3 ]`;
       const { result } = await start({
         config: makeConfig({ transientRetries: 1, verify: [{ name: 'check', command: check }] }),
         segments: [overloaded, { edits: { 'a.txt': 'a' } }, overloaded, {}],

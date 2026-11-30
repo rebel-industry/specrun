@@ -67,7 +67,13 @@ export const VerifySummarySchema = TimingSchema.extend({
   /** Agent session time, so verify's share of the task time can be told. */
   sessionMs: z.number(),
   /** In the order the steps first ran. */
-  steps: z.array(TimingSchema.extend({ name: z.string() })),
+  steps: z.array(
+    TimingSchema.extend({
+      name: z.string(),
+      /** Rounds in which the step was ok on rerun (CTD-9); 0 in histories without it. */
+      flaky: z.number().default(0),
+    }),
+  ),
 });
 export type VerifySummary = z.infer<typeof VerifySummarySchema>;
 

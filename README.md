@@ -179,7 +179,8 @@ For each runnable task (dependencies done, lowest open phase first):
 2. **Session** — the agent works until it calls `complete_task` (summary, commit message, notes
    for dependent tasks, deviations) or `block_task` (reason). Hitting a usage limit mid-session
    waits for the reset and resumes the same session.
-3. **Verify** — the configured check runs. Red: the same session gets the failure summary and
+3. **Verify** — the configured check runs; a step that fails runs once more on the same tree
+   before it counts as red. Red: the same session gets the failure summary and
    tries again, up to `verifyFixRounds` times; still red → the task is blocked. The spec's last
    task (every other task done) also runs the `verifyFinal` steps, e.g. the full test suite when
    `verify` tests only what the change touches.

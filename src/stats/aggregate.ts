@@ -199,12 +199,13 @@ function timing(durations: readonly number[], failed: number): Timing {
 export function verifySummary(events: readonly SpecrunEvent[]): VerifySummary | null {
   const rounds = events.filter((e): e is EventOf<'verify.finished'> => e.t === 'verify.finished');
   if (rounds.length === 0) return null;
-  const steps = new Map<string, { durations: number[]; failed: number }>();
+  const steps = new Map<string, { durations: number[]; failed: number; flaky: number }>();
   for (const round of rounds) {
     for (const step of round.steps) {
-      const entry = steps.get(step.name) ?? { durations: [], failed: 0 };
+      const entry = steps.get(step.name) ?? { durations: [], failed: 0, flaky: 0 };
       entry.durations.push(step.durationMs);
       if (!step.ok) entry.failed += 1;
+      else if (step.rerun) entry.flaky += 1;
       steps.set(step.name, entry);
     }
   }
@@ -218,7 +219,11 @@ export function verifySummary(events: readonly SpecrunEvent[]): VerifySummary | 
       rounds.filter((r) => !r.ok).length,
     ),
     sessionMs,
-    steps: [...steps].map(([name, s]) => ({ name, ...timing(s.durations, s.failed) })),
+    steps: [...steps].map(([name, s]) => ({
+      name,
+      ...timing(s.durations, s.failed),
+      flaky: s.flaky,
+    })),
   };
 }
 

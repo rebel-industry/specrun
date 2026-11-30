@@ -24,7 +24,8 @@ merge (`specrun shelve`); their samples are included. `by` defaults to `model`;
 `calibration` is `null` without `--calibrate`, and `suggestion` is `null` below 3 samples.
 `verify` has one entry per spec with verify rounds (`verify.finished`): wall time of the rounds
 (`runs`, `failed`, `sumMs`, nearest-rank `p50Ms` / `p90Ms`, `maxMs`) and of each step in the
-order steps first ran (a step skipped after an earlier failure has fewer `runs`), plus `sessionMs`,
+order steps first ran (a step skipped after an earlier failure has fewer `runs`; each step also has
+`flaky`, the rounds in which it was ok on rerun, 0 for histories without it), plus `sessionMs`,
 the agent session time, so `sumMs / (sumMs + sessionMs)` is verify's share of the task time.
 Archived specs take it from `history.json`, or from their run log in git at `history.commit` when
 the archive predates it.
@@ -114,7 +115,8 @@ samples: `samples`, `groups`, `calibration` and `accounts` do not include them.
           "sumMs": 4000,
           "p50Ms": 1000,
           "p90Ms": 3000,
-          "maxMs": 3000
+          "maxMs": 3000,
+          "flaky": 0
         },
         {
           "name": "test",
@@ -123,7 +125,8 @@ samples: `samples`, `groups`, `calibration` and `accounts` do not include them.
           "sumMs": 5000,
           "p50Ms": 5000,
           "p90Ms": 5000,
-          "maxMs": 5000
+          "maxMs": 5000,
+          "flaky": 0
         }
       ]
     }

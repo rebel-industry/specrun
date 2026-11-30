@@ -253,10 +253,34 @@ describe('verifySummary', () => {
           p50Ms: 1000,
           p90Ms: 3000,
           maxMs: 3000,
+          flaky: 0,
         },
-        { name: 'test', runs: 1, failed: 0, sumMs: 5000, p50Ms: 5000, p90Ms: 5000, maxMs: 5000 },
+        {
+          name: 'test',
+          runs: 1,
+          failed: 0,
+          sumMs: 5000,
+          p50Ms: 5000,
+          p90Ms: 5000,
+          maxMs: 5000,
+          flaky: 0,
+        },
       ],
     });
+  });
+
+  it('counts only steps that were ok on rerun as flaky', () => {
+    const flaky = round(true, [['test', true, 2000]]);
+    const rerun = {
+      ...flaky,
+      steps: [{ name: 'test', ok: true, durationMs: 2000, rerun: true as const }],
+    } as SpecrunEvent;
+    const redTwice = {
+      ...round(false, [['test', false, 2000]]),
+      steps: [{ name: 'test', ok: false, durationMs: 2000, rerun: true as const }],
+    } as SpecrunEvent;
+    const s = verifySummary([redTwice, rerun, flaky]);
+    expect(s?.steps[0]).toMatchObject({ name: 'test', runs: 3, failed: 1, flaky: 1 });
   });
 
   it('returns null without verify rounds', () => {

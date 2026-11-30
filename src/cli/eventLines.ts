@@ -123,13 +123,13 @@ export function createEventFormatter(): EventFormatter {
         case 'verify':
           return one(`verify ${phase.task} round ${phase.round}: ${phase.steps.join(' → ')} …`);
         case 'verify-step': {
-          const { name, ok, durationMs } = phase.finished;
+          const { name, ok, durationMs, rerun } = phase.finished;
           const took = stepDuration(durationMs);
           return [
             { text: `verify ${phase.task} ${name}: ` },
             ok
-              ? { text: `ok (${took})`, tone: 'green' }
-              : { text: `failed (${took})`, tone: 'red' },
+              ? { text: `${rerun ? 'ok on rerun' : 'ok'} (${took})`, tone: 'green' }
+              : { text: `${rerun ? 'failed twice' : 'failed'} (${took})`, tone: 'red' },
           ];
         }
         case 'improve':
@@ -168,11 +168,17 @@ export function createEventFormatter(): EventFormatter {
             `${event.task} reported complete: ${event.payload.summary.split('\n')[0] ?? ''}`,
           );
         case 'verify.finished': {
-          const failed = event.steps.filter((step) => !step.ok).map((step) => step.name);
+          const failed = event.steps
+            .filter((step) => !step.ok)
+            .map((step) => (step.rerun ? `${step.name}, failed twice` : step.name));
+          const flaky = event.steps.filter((step) => step.ok && step.rerun).map((s) => s.name);
           return [
             { text: `verify ${event.task} round ${event.round}: ` },
             event.ok
-              ? { text: 'ok', tone: 'green' }
+              ? {
+                  text: flaky.length > 0 ? `ok (on rerun: ${flaky.join(', ')})` : 'ok',
+                  tone: 'green',
+                }
               : { text: `failed (${failed.join(', ')})`, tone: 'red' },
           ];
         }

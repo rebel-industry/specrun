@@ -194,7 +194,15 @@ export const VerifyFinishedSchema = z.object({
   round: Segment,
   ok: z.boolean(),
   durationMs: z.number().min(0),
-  steps: z.array(z.object({ name: z.string(), ok: z.boolean(), durationMs: z.number().min(0) })),
+  steps: z.array(
+    z.object({
+      name: z.string(),
+      ok: z.boolean(),
+      durationMs: z.number().min(0),
+      /** The step ran twice (CTD-9). */
+      rerun: z.literal(true).optional(),
+    }),
+  ),
   log: z.string(),
   /** Full git tree hash of the staged work the steps checked. */
   tree: z.string().optional(),

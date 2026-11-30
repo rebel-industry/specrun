@@ -2,23 +2,24 @@
 
 # Context and turns: correct turn counts, compaction of XL tasks, verify under load — Progress
 
-| Phase | Task | Title                                           | Size | Model   | Status | Sessions | Turns | Peak ctx | Cost  | Commit  | Summary                                                                                                                                    |
-| ----- | ---- | ----------------------------------------------- | ---- | ------- | ------ | -------- | ----- | -------- | ----- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
-| 1     | CT-1 | Count turns per segment                         | M    | default | done   | 1        | 13    | 39k      | $0.24 | 691c501 | Turns are now counted per segment from unique main-agent message ids; synthetic messages are excluded and ANALYZER_VERSION is 3.           |
-| 1     | CT-2 | Spike: auto-compaction in Agent SDK sessions    | S    | strong  | done   | 1        | 12    | 38k      | $0.58 | dd02769 | Added and ran the auto-compaction spike with haiku; P1–P4 all passed and the measured numbers are written up in docs/spikes/compaction.md. |
-| 1     | CT-4 | write-spec rules for XL tasks and deleted files | XS   | default | done   | 1        | 7     | 15k      | $0.08 | —       | Added the CTD-7 rules to the write-spec skill and formatted the generated PROGRESS.md so the format step passes.                           |
-| 1     | CT-6 | Rerun a red verify step once                    | M    | default | todo   | —        | —     | —        | —     | —       |                                                                                                                                            |
-| 1     | CT-7 | One verify at a time on the machine             | M    | strong  | todo   | —        | —     | —        | —     | —       |                                                                                                                                            |
-| 2     | CT-3 | Compact the context of XL tasks                 | M    | strong  | todo   | —        | —     | —        | —     | —       |                                                                                                                                            |
-| 3     | CT-5 | Update the feature map                          | S    | default | todo   | —        | —     | —        | —     | —       |                                                                                                                                            |
+| Phase | Task | Title                                           | Size | Model   | Status | Sessions | Turns | Peak ctx | Cost  | Commit  | Summary                                                                                                                                                         |
+| ----- | ---- | ----------------------------------------------- | ---- | ------- | ------ | -------- | ----- | -------- | ----- | ------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | CT-1 | Count turns per segment                         | M    | default | done   | 1        | 13    | 39k      | $0.24 | 691c501 | Turns are now counted per segment from unique main-agent message ids; synthetic messages are excluded and ANALYZER_VERSION is 3.                                |
+| 1     | CT-2 | Spike: auto-compaction in Agent SDK sessions    | S    | strong  | done   | 1        | 12    | 38k      | $0.58 | dd02769 | Added and ran the auto-compaction spike with haiku; P1–P4 all passed and the measured numbers are written up in docs/spikes/compaction.md.                      |
+| 1     | CT-4 | write-spec rules for XL tasks and deleted files | XS   | default | done   | 1        | 7     | 15k      | $0.08 | 1c77117 | Added the CTD-7 rules to the write-spec skill and formatted the generated PROGRESS.md so the format step passes.                                                |
+| 1     | CT-6 | Rerun a red verify step once                    | M    | default | done   | 1        | 13    | 32k      | $0.24 | —       | runVerify reruns a red step once (CTD-8); rerun flag, log section, run-log/close wording, flaky in verifySummary and JSON schema, docs and tests added (CTD-9). |
+| 1     | CT-7 | One verify at a time on the machine             | M    | strong  | todo   | —        | —     | —        | —     | —       |                                                                                                                                                                 |
+| 2     | CT-3 | Compact the context of XL tasks                 | M    | strong  | todo   | —        | —     | —        | —     | —       |                                                                                                                                                                 |
+| 3     | CT-5 | Update the feature map                          | S    | default | todo   | —        | —     | —        | —     | —       |                                                                                                                                                                 |
 
 ## Deviations
 
 - **CT-1** [scope] Placed the CTD-3 note in docs/json-output.md as a blockquote before the stats section heading — The brief gave no exact position.
 - **CT-2** [spec-bug] The brief asks how far *above* the window compaction starts. It actually starts 20–35k tokens *below* autoCompactWindow, and the document says so. — Measured: pre_tokens 64.6k–79.8k with a 100k window. No turn's context got near the window.
 - **CT-4** [scope] Ran prettier --write on docs/009-context-and-turns/PROGRESS.md. — The format verify step failed on this generated file, which is outside the task's files.
+- **CT-6** [scope] The verify.finished run-log line also lists steps that were ok on rerun (`ok (on rerun: <steps>)`) and marks red steps `failed twice`. — The brief asks for `ok on rerun` / `failed twice` in the run log; the round-level line is the only place the event lines show it.
 
 ## Totals
 
-- Tasks: 7 (3 done · 0 blocked · 0 interrupted · 4 todo)
-- Sessions: 3 · Turns: 32 · Cost: $0.90 · Time: 10m
+- Tasks: 7 (4 done · 0 blocked · 0 interrupted · 3 todo)
+- Sessions: 4 · Turns: 45 · Cost: $1.13 · Time: 13m
