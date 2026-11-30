@@ -1,5 +1,7 @@
 # Improve
 
+> Archived on 2026-11-30 by `specrun archive`. The full spec folder (briefs, prompts, run log) is in git at `ebf50c9`: `git ls-tree -r --name-only ebf50c9 -- docs/008-improve`.
+
 Finished specs get a second look at the architecture: after every tenth merged spec specrun offers
 an interactive improve session on the last ten, and `specrun run --improve` explores the code
 unattended after a run, so one review settles deviations and improvements together. Task runs,

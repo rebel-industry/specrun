@@ -1,0 +1,767 @@
+{
+  "version": 1,
+  "spec": "008-improve",
+  "title": "Improve: architecture sessions on finished specs, offered and after a run",
+  "archivedAt": "2026-11-30T00:24:14.256Z",
+  "commit": "ebf50c9afbfa9629e8bb0ea2ebc0613f06f71adb",
+  "outcome": {
+    "kind": "merged",
+    "shelved": null
+  },
+  "planning": null,
+  "verify": {
+    "runs": 24,
+    "failed": 2,
+    "sumMs": 1643169,
+    "p50Ms": 48902,
+    "p90Ms": 140667,
+    "maxMs": 194579,
+    "sessionMs": 4613904,
+    "steps": [
+      {
+        "name": "typecheck",
+        "runs": 24,
+        "failed": 0,
+        "sumMs": 23714,
+        "p50Ms": 783,
+        "p90Ms": 1697,
+        "maxMs": 2439
+      },
+      {
+        "name": "test",
+        "runs": 24,
+        "failed": 2,
+        "sumMs": 1475520,
+        "p50Ms": 42455,
+        "p90Ms": 134680,
+        "maxMs": 192140
+      },
+      {
+        "name": "format",
+        "runs": 22,
+        "failed": 0,
+        "sumMs": 111125,
+        "p50Ms": 4073,
+        "p90Ms": 8988,
+        "maxMs": 11279
+      },
+      {
+        "name": "features",
+        "runs": 22,
+        "failed": 0,
+        "sumMs": 32810,
+        "p50Ms": 1253,
+        "p90Ms": 2007,
+        "maxMs": 3506
+      }
+    ]
+  },
+  "projects": [],
+  "samples": [
+    {
+      "spec": "008-improve",
+      "task": "IM-1",
+      "model": "strong",
+      "size": "M",
+      "turns": 17,
+      "costUsd": 0.6914357999999999,
+      "peakContext": 45845,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-2",
+      "model": "default",
+      "size": "S",
+      "turns": 8,
+      "costUsd": 0.1139276,
+      "peakContext": 17844,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-3",
+      "model": "default",
+      "size": "M",
+      "turns": 13,
+      "costUsd": 0.26226869999999997,
+      "peakContext": 43647,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-4",
+      "model": "default",
+      "size": "M",
+      "turns": 26,
+      "costUsd": 0.360287,
+      "peakContext": 45986,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-5",
+      "model": "default",
+      "size": "M",
+      "turns": 21,
+      "costUsd": 0.4303291,
+      "peakContext": 53087,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-6",
+      "model": "default",
+      "size": "M",
+      "turns": 17,
+      "costUsd": 0.2698255,
+      "peakContext": 39323,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-7",
+      "model": "strong",
+      "size": "M",
+      "turns": 26,
+      "costUsd": 1.0428243000000001,
+      "peakContext": 67659,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-8",
+      "model": "strong",
+      "size": "L",
+      "turns": 12,
+      "costUsd": 0.7700478,
+      "peakContext": 57988,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-9",
+      "model": "strong",
+      "size": "M",
+      "turns": 21,
+      "costUsd": 1.0911560999999999,
+      "peakContext": 67692,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-10",
+      "model": "strong",
+      "size": "L",
+      "turns": 41,
+      "costUsd": 2.3598939000000003,
+      "peakContext": 123181,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 6,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-11",
+      "model": "default",
+      "size": "M",
+      "turns": 16,
+      "costUsd": 0.3748593,
+      "peakContext": 48669,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-12",
+      "model": "default",
+      "size": "M",
+      "turns": 19,
+      "costUsd": 0.35678450000000006,
+      "peakContext": 51681,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-13",
+      "model": "strong",
+      "size": "M",
+      "turns": 21,
+      "costUsd": 2.0167495,
+      "peakContext": 75612,
+      "sessions": 1,
+      "verifyRounds": 3,
+      "deviations": 4,
+      "budgetExceeded": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-14",
+      "model": "default",
+      "size": "M",
+      "turns": 11,
+      "costUsd": 0.2453544,
+      "peakContext": 38423,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-15",
+      "model": "default",
+      "size": "M",
+      "turns": 17,
+      "costUsd": 0.440843,
+      "peakContext": 66492,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-16",
+      "model": "default",
+      "size": "S",
+      "turns": 12,
+      "costUsd": 0.1938487,
+      "peakContext": 28739,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-17",
+      "model": "default",
+      "size": "XS",
+      "turns": 10,
+      "costUsd": 0.09248510000000001,
+      "peakContext": 17923,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-18",
+      "model": "default",
+      "size": "XS",
+      "turns": 9,
+      "costUsd": 0.08883280000000002,
+      "peakContext": 18026,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-19",
+      "model": "default",
+      "size": "XS",
+      "turns": 4,
+      "costUsd": 0.0616588,
+      "peakContext": 14688,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-20",
+      "model": "default",
+      "size": "XS",
+      "turns": 8,
+      "costUsd": 0.1272066,
+      "peakContext": 24006,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-21",
+      "model": "default",
+      "size": "S",
+      "turns": 13,
+      "costUsd": 0.2754499,
+      "peakContext": 45976,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-22",
+      "model": "default",
+      "size": "S",
+      "turns": 8,
+      "costUsd": 0.0889432,
+      "peakContext": 17892,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    }
+  ],
+  "deviations": [
+    {
+      "spec": "008-improve",
+      "task": "IM-1",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "stats.tokens is a single count, not split into input, output and cache tokens.",
+      "why": "The brief lists the stats fields as turns, peakContext, tokens, costUsd and durationMs, so I took `tokens` as one total.",
+      "question": {
+        "text": "Should improve.finished stats carry one token total or separate input/output/cacheRead/cacheWrite counts?",
+        "options": [
+          "one `tokens` count",
+          "separate inputTokens/outputTokens/cacheRead/cacheWrite"
+        ],
+        "chosen": "one `tokens` count"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-1",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "sessionId on improve.finished can be null.",
+      "why": "A failed improve session can end before the SDK reports an id. session.finished handles that case the same way.",
+      "question": {
+        "text": "Is improve.finished.sessionId always a string, or nullable for sessions that failed before getting an id?",
+        "options": [
+          "string",
+          "string | null"
+        ],
+        "chosen": "string | null"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-3",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The 'last N merged specs' number in the message is the count of listed specs, not the configured n.",
+      "why": "The message builder only receives the chosen histories; with fewer than n specs the real count is more accurate.",
+      "question": {
+        "text": "Should the message say the configured improveEvery or the number of specs actually listed?",
+        "options": [
+          "number of listed specs",
+          "configured improveEvery"
+        ],
+        "chosen": "number of listed specs"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "--print returns null and prints just the message; the message is printed before any terminal/account step and nothing else is output.",
+      "why": "Brief says --print prints the message and returns null; no extra framing specified.",
+      "question": {
+        "text": "Should --print output add framing around the message, as review --print does?",
+        "options": [
+          "message only",
+          "framing like review"
+        ],
+        "chosen": "message only"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-5",
+      "kind": "scope",
+      "decision": null,
+      "what": "Added src/cli/commands/unshelve.spec.ts, which did not exist, with a --no-merge case and a merge case that offers.",
+      "why": "The brief asks for at least the --no-merge test, and no unshelve CLI spec existed to extend.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-7",
+      "kind": "spec-bug",
+      "decision": null,
+      "what": "The improve summary (schema, history.json, --json, IMPROVE table) has one `tokens` total instead of inputTokens, outputTokens, cacheRead and cacheWrite. The table columns are SESSIONS, TURNS, TOKENS, PEAK CTX, COST instead of IN, OUT, CACHE READ.",
+      "why": "IM-1 built ImproveStats with a single `tokens` count (its own recorded ambiguity), so the split numbers the brief asks for don't exist in the events.",
+      "question": {
+        "text": "improve.finished stats only carry a token total. Should the summary invent split fields, or use the total?",
+        "options": [
+          "one `tokens` total in the summary and table",
+          "split fields with the total in inputTokens and zeros elsewhere",
+          "change ImproveStats in eventSchema to split tokens"
+        ],
+        "chosen": "one `tokens` total in the summary and table"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-7",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The review-marks commit subject depends on what it carries: `reviewed deviations`, `reviewed improvements`, or `reviewed deviations and improvements`.",
+      "why": "The brief names one commit but no subject. Keeping the old subject for deviations alone leaves existing behaviour and tests unchanged.",
+      "question": {
+        "text": "What subject should the unshelve review-marks commit have now that it can carry improvements?",
+        "options": [
+          "subject naming what is carried, keeping `reviewed deviations` for deviations only",
+          "always `reviewed findings`"
+        ],
+        "chosen": "subject naming what is carried, keeping `reviewed deviations` for deviations only"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-7",
+      "kind": "scope",
+      "decision": null,
+      "what": "Added a shared test fixture, test/fixtures/improve.ts.",
+      "why": "Archive, unshelve, aggregate and stats specs all need the same realistic finding and improve.finished event. docs/testing.md asks for shared fakes rather than stubs written per spec.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-9",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The report_improvements tool does not map an unknown spec to the run's last spec. It accepts any non-empty spec string, and the caller does the mapping.",
+      "why": "The tool factory has to keep the ToolsFactory shape (onCall only), and IM-10's 'Done when' tests 'unknown spec → owner' in improveRun, which knows the run's specs.",
+      "question": {
+        "text": "Where is an unknown `spec` in a report mapped to the run's last spec: in the tool handler (factory needs the spec names) or in improveRun?",
+        "options": [
+          "in improveRun (tool accepts any spec)",
+          "in the tool handler, with spec names passed to the factory"
+        ],
+        "chosen": "in improveRun (tool accepts any spec)"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-9",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The deviations in ImproveContext carry only id, kind, what, why and question, without the task id or decision.",
+      "why": "The brief says the context type holds exactly IMD-14, and IMD-14 lists only those fields.",
+      "question": {
+        "text": "Should a deviation in the improve context also carry its task id and decision?",
+        "options": [
+          "exactly IMD-14: id, kind, what, why, question",
+          "also task and decision"
+        ],
+        "chosen": "exactly IMD-14: id, kind, what, why, question"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-9",
+      "kind": "scope",
+      "decision": null,
+      "what": "Extended test/fakes/fakeQuery.ts with an optional `tools` factory and added the test/fixtures/improvements.ts fixture. The improve session tests are in a new sdkSession.improve.spec.ts.",
+      "why": "The fake must run improve tool handlers to test classification. sdkSession.spec.ts had to stay unchanged.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-10",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "When every account becomes weekly-low after at least one segment ran (e.g. after a limit hit), the result is 'failed' ('weekly usage left below the minimum'), and an improve.finished event with the stats is written. It is 'skipped' only when no segment ran.",
+      "why": "A skip writes no event, so the cost of the segments that ran would be lost; IMD-20 counts failed sessions as cost.",
+      "question": {
+        "text": "Every account turns weekly-low mid-session, after segments already ran: is that 'skipped' (no event) or 'failed' (event with stats)?",
+        "options": [
+          "skipped, no event",
+          "failed with an event carrying the stats; skipped only before any segment ran"
+        ],
+        "chosen": "failed with an event carrying the stats; skipped only before any segment ran"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-10",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "An abort (second Ctrl+C or SIGTERM) still writes improve.finished with outcome 'stopped' and error 'interrupted', with the stats, and commits the log. The result kind is 'interrupted'.",
+      "why": "IMD-18 allows only reported, failed or stopped; the session's cost should still count once.",
+      "question": {
+        "text": "Which improve.finished outcome does an aborted improve session record?",
+        "options": [
+          "no event",
+          "outcome 'failed' with error 'interrupted'",
+          "outcome 'stopped' with error 'interrupted'"
+        ],
+        "chosen": "outcome 'stopped' with error 'interrupted'"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-10",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "improveRun logs its own skip and failure messages (`improve skipped — …`, `improve failed: …`) and returns the bare reason or why.",
+      "why": "It is the only place that knows those reasons. The caller (IM-12) logs only its own skip reasons.",
+      "question": {
+        "text": "Who logs the skip and failure lines for reasons found inside improveRun: improveRun or the run command?",
+        "options": [
+          "improveRun logs them",
+          "the caller logs them from the result"
+        ],
+        "chosen": "improveRun logs them"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-10",
+      "kind": "constraint",
+      "decision": null,
+      "what": "improveRun creates its own account pool from deps (accounts and usageStore) instead of sharing the run's pool.",
+      "why": "runSpec builds its pool internally per spec and offers no way to pass one in. The usageStore carries the run's snapshots and blocks over, and changing runSpec's interface belongs to IM-12, if at all.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-10",
+      "kind": "scope",
+      "decision": null,
+      "what": "Added improveLimitResumePrompt() and improveErrorRetryPrompt() to src/session/improvePrompt.ts, and exported toolDetail from runSpec.ts.",
+      "why": "The task follow-ups (limitResumePrompt, errorRetryPrompt) tell the agent to call complete_task, which the improve session doesn't have. toolDetail is reused for the improve activity line.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-10",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The run's workspace is derived from the specs: shared when there are several specs or runsShared(owner) is true; the main checkout when config.worktree is false.",
+      "why": "The brief's options carry no workspace field; this mirrors how run.ts chooses the workspace for runSpec.",
+      "question": {
+        "text": "How does improveRun know the run's workspace without a workspace option?",
+        "options": [
+          "add a workspace option",
+          "derive it: several specs or runsShared(owner) → shared, else own; the checkout without worktrees"
+        ],
+        "chosen": "derive it: several specs or runsShared(owner) → shared, else own; the checkout without worktrees"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-11",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Failed or stopped improve.finished events without stats (non-owner specs of run --all) print no line; reported events with no findings and no stats print none, and `improve: no findings` has no cost.",
+      "why": "The brief lists those lines without cost and prints nothing for an event with neither findings nor stats; the owner's event carries the failure and stop.",
+      "question": {
+        "text": "Should a failed or stopped improve.finished event without stats print a line, and does `improve: no findings` carry the cost?",
+        "options": [
+          "print only when stats is present, no cost on no-findings/failed/stopped",
+          "print for every event, cost on every line"
+        ],
+        "chosen": "print only when stats is present, no cost on no-findings/failed/stopped"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-11",
+      "kind": "scope",
+      "decision": null,
+      "what": "ControlState.improve is optional and RunControls exposes improveOpen(); wiring in run.ts is not done.",
+      "why": "Keeps existing cases unchanged; run.ts is IM-12's part.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-12",
+      "kind": "scope",
+      "decision": null,
+      "what": "The brief names no change to the controls-shape assertions on createInkReporter, and I made none. Existing cases pass unchanged.",
+      "why": "No existing test asserted the exact shape of the controls, so there was nothing to update.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-12",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "When a stop was requested before the improve step, the skip is logged only if the run ended with exit code 0. Other exit codes skip silently.",
+      "why": "IMD-12 lists skip messages only for runs that ended 0.",
+      "question": {
+        "text": "Should a non-zero exit code log an improve skip reason?",
+        "options": [
+          "Log nothing on a non-zero exit code",
+          "Log 'improve skipped — <reason>' for every exit code"
+        ],
+        "chosen": "Log nothing on a non-zero exit code"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-13",
+      "kind": "constraint",
+      "decision": null,
+      "what": "Kept the heading `# Deviation review` in reviewPrompt.md instead of renaming it to cover improvements.",
+      "why": "An existing test in the review command spec checks for this heading, and the spec's rules say existing tests stay unchanged.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-13",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Deviation ids of an improvement are looked up while the context is gathered, against every deviation of the spec (reviewed ones included). buildReview only formats the result.",
+      "why": "An improvement names deviations whatever this review selected. Looking them up only among the selected (unreviewed) ones would list reviewed deviations as unknown ids.",
+      "question": {
+        "text": "Should the deviations an improvement explains be looked up among the selected deviations only, or among all of the spec's deviations?",
+        "options": [
+          "all deviations of the spec, when the context is gathered",
+          "only the selected deviations, in buildReview"
+        ],
+        "chosen": "all deviations of the spec, when the context is gathered"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-13",
+      "kind": "scope",
+      "decision": null,
+      "what": "review.ts passes `improvements: []` to gatherReviewContext, and the review test fixtures got `improvements: []` fields.",
+      "why": "Without them the code doesn't typecheck. Selecting improvements in the CLI belongs to IM-14.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-13",
+      "kind": "constraint",
+      "decision": null,
+      "what": "Two verification rounds failed on 5 s timeouts in git-heavy specs this task doesn't touch (unshelveSpec, runAll, runSpec, improveRun, close). I blocked the task. On the retry nothing changed: the machine's load average was 2 (it was 13–17 before), and `npm run check` passed with 1089/1089 tests in 29 s.",
+      "why": "The failing verify runs took 99 s and the machine was heavily loaded, so the timeouts were most likely CPU contention, not this change.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-14",
+      "kind": "scope",
+      "decision": null,
+      "what": "The three-part 'Reviewing' line joins as 'a, b and c'. The same joining is used for the mark question.",
+      "why": "The brief only says two parts are joined with 'and'. Joining three parts with commas is the natural extension.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-15",
+      "kind": "scope",
+      "decision": null,
+      "what": "Added an SRD note to SRD-34 as well as SRD-2, SRD-33 and SRD-40, and kept the review feature doc's depends_on unchanged.",
+      "why": "SRD-34 (reviewed marks) gained improvements.reviewed. A review → improve dependency would form a cycle with improve → review.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-15",
+      "kind": "scope",
+      "decision": null,
+      "what": "Dropped the keywords `config` (setup/config) and `improve` (specs/format) to stay within 8 keywords.",
+      "why": "specrun check warns above 8 keywords; the dropped words were the least useful for searching.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-18",
+      "kind": "scope",
+      "decision": null,
+      "what": "No new test for a lock failure logging the line, and no line-reporter integration test.",
+      "why": "The outer catch is unchanged. I didn't find an existing lock-failure case or a run-level spec for a failed improve run, and the brief makes the integration test conditional.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-21",
+      "kind": "scope",
+      "decision": null,
+      "what": "Bare `run --task` now refuses with '--task needs a spec'; I added blockedTask to test/fixtures/taskEvents.ts and `--task` to the refusal test's cases.",
+      "why": "The brief says flags that need a spec keep refusing. Without this, bare `--task` would silently list. The fixture was needed to test the blocked-only case.",
+      "question": null,
+      "reviewed": false
+    },
+    {
+      "spec": "008-improve",
+      "task": "IM-21",
+      "kind": "scope",
+      "decision": null,
+      "what": "The bare list loads config with loadConfig without calling ensureConfig, so a repo without a config fails with the usual config error instead of offering the init wizard.",
+      "why": "The brief says the list is printed before anything else is touched.",
+      "question": null,
+      "reviewed": false
+    }
+  ]
+}
