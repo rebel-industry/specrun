@@ -6,9 +6,11 @@ import {
   type ProjectDefaults,
   type WizardAnswers,
 } from '../configWizard.js';
+import { DEFAULT_INDEX_FILE } from '../../config/configSchema.js';
 import type { Prompter } from '../prompter.js';
 import { askAfterRun, afterRunSummary } from './afterRun.js';
 import { askDocs, docsSummary } from './docs.js';
+import { askPrettier, prettierSummary } from './prettier.js';
 import { askLimits, limitsSummary } from './limits.js';
 import { askProjects, projectsSummary } from './projects.js';
 import { editVerifySteps, verifySummary } from './verify.js';
@@ -21,6 +23,10 @@ export interface WizardInput {
   repoRoot: string;
   write: (text: string) => void;
   check: (steps: readonly VerifyStep[]) => Promise<CheckResult>;
+}
+
+async function askPrettierChoice(input: WizardInput, answers: WizardAnswers): Promise<void> {
+  await askPrettier(input, answers, input.existing.indexFile ?? DEFAULT_INDEX_FILE);
 }
 
 async function askVerify(input: WizardInput, answers: WizardAnswers): Promise<void> {
@@ -56,6 +62,7 @@ export async function walkFirstRun(input: WizardInput): Promise<WizardAnswers> {
   }
   await askVerify(input, answers);
   await askDocs(input, answers);
+  if (input.defaults.prettier) await askPrettierChoice(input, answers);
   await askLimits(input.prompter, answers);
   await askAfterRun(input.prompter, answers);
   await tryCheck(input, answers);
@@ -63,6 +70,8 @@ export async function walkFirstRun(input: WizardInput): Promise<WizardAnswers> {
 }
 
 const DONE = '7';
+// A letter keeps the numbers of the other items stable; shown only for repos with Prettier.
+const PRETTIER = 'p';
 
 /** Re-run: repeats the section menu until Done; nothing is written by it. */
 export async function runMenu(input: WizardInput): Promise<WizardAnswers> {
@@ -76,6 +85,9 @@ export async function runMenu(input: WizardInput): Promise<WizardAnswers> {
       { key: '4', label: `Docs          ${docsSummary(input.repoRoot, answers)}` },
       { key: '5', label: `Projects      ${projectsSummary(answers)}` },
       { key: '6', label: `After a run   ${afterRunSummary(answers)}` },
+      ...(input.defaults.prettier
+        ? [{ key: PRETTIER, label: `Prettier      ${prettierSummary(answers)}` }]
+        : []),
       { key: DONE, label: 'Done — write and exit' },
     ];
     const choice = await input.prompter.choose('Choice', options, DONE);
@@ -85,6 +97,7 @@ export async function runMenu(input: WizardInput): Promise<WizardAnswers> {
     else if (choice === '4') await askDocs(input, answers);
     else if (choice === '5') await askProjects(input, answers);
     else if (choice === '6') await askAfterRun(input.prompter, answers);
+    else if (choice === PRETTIER) await askPrettierChoice(input, answers);
     else return answers;
   }
 }

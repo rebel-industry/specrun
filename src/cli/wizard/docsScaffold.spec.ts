@@ -1,7 +1,9 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { format } from 'prettier';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { SPECRUN_PRETTIER_STYLE } from '../../config/prettierStyle.js';
 import { ConfigSchema } from '../../config/configSchema.js';
 import { checkFeatureMap } from '../../features/checkFeatureMap.js';
 import { loadFeatureMapAt } from '../../features/loadFeatureMap.js';
@@ -24,6 +26,17 @@ const put = (file: string, text: string): void => {
   mkdirSync(join(dir, file, '..'), { recursive: true });
   writeFileSync(join(dir, file), text);
 };
+
+describe('scaffolds follow the Prettier style (CTD-18)', () => {
+  it.each([
+    ['map', renderEmptyMap('billing-api')],
+    ['glossary', renderEmptyGlossary('billing-api')],
+  ])('leaves the empty %s unchanged', async (_name, markdown) => {
+    expect(await format(markdown, { parser: 'markdown', ...SPECRUN_PRETTIER_STYLE })).toBe(
+      markdown,
+    );
+  });
+});
 
 describe('empty map', () => {
   it('loads and passes checkFeatureMap without problems', () => {

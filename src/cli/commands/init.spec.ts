@@ -667,3 +667,96 @@ describe('specrun init after-a-run section', () => {
     expect(config()).not.toHaveProperty('chimeOnFinish');
   });
 });
+
+describe('specrun init: Prettier (CTD-18)', () => {
+  const STYLE = { singleQuote: true, printWidth: 100 };
+  const writeConfig = (): void =>
+    writeFileSync(
+      join(dir, 'specrun.config.json'),
+      JSON.stringify({
+        specsDir: 'specrun/specs',
+        worktree: false,
+        setup: null,
+        verify: [{ name: 'check', command: 'npm run check' }],
+      }),
+    );
+  const exists = (file: string): boolean => existsSync(join(dir, file));
+  const usePrettier = (): void =>
+    writeFileSync(
+      join(dir, 'package.json'),
+      JSON.stringify({ devDependencies: { prettier: '^3' } }),
+    );
+
+  it('writes <specsDir>/.prettierrc with the style on option 1', async () => {
+    usePrettier();
+    writeConfig();
+    await initInteractive(['p', '1', '7']);
+    expect(JSON.parse(read('specrun/specs/.prettierrc'))).toEqual(STYLE);
+    expect(exists('.prettierignore')).toBe(false);
+  });
+
+  it('adds specsDir and an outside indexFile to .prettierignore once, also on a re-run', async () => {
+    usePrettier();
+    writeConfig();
+    await initInteractive(['p', '2', '7']);
+    await initInteractive(['p', '2', '7']);
+    expect(read('.prettierignore')).toBe('specrun/specs/\nspecrun/INDEX.md\n');
+    expect(exists('specrun/specs/.prettierrc')).toBe(false);
+  });
+
+  it('writes nothing on option 3', async () => {
+    usePrettier();
+    writeConfig();
+    await initInteractive(['p', '3', '7']);
+    expect(exists('specrun/specs/.prettierrc')).toBe(false);
+    expect(exists('.prettierignore')).toBe(false);
+  });
+
+  it('keeps an existing .prettierrc and warns when it differs', async () => {
+    usePrettier();
+    writeConfig();
+    mkdirSync(join(dir, 'specrun/specs'), { recursive: true });
+    writeFileSync(join(dir, 'specrun/specs/.prettierrc'), '{ "semi": false }\n');
+    const { deps } = await initInteractive(['p', '1', '7']);
+    expect(read('specrun/specs/.prettierrc')).toBe('{ "semi": false }\n');
+    expect(deps.out.join('')).toContain('differs from specrun');
+  });
+
+  it('does not warn when the existing .prettierrc has the style', async () => {
+    usePrettier();
+    writeConfig();
+    mkdirSync(join(dir, 'specrun/specs'), { recursive: true });
+    writeFileSync(
+      join(dir, 'specrun/specs/.prettierrc'),
+      '{ "printWidth": 100, "singleQuote": true }\n',
+    );
+    const { deps } = await initInteractive(['p', '1', '7']);
+    expect(deps.out.join('')).not.toContain('differs');
+  });
+
+  it('asks in the first run right after the docs when the repo uses Prettier', async () => {
+    writePackage({ check: 'true' });
+    writeFileSync(join(dir, '.prettierrc'), '{}\n');
+    const { prompts } = await initInteractive([
+      ...['', '', '', '', ''],
+      ...['n', 'n', '1', '', '', '', '', '', 'n'],
+    ]);
+    const asked = prompts.findIndex((prompt) => prompt.includes('Prettier formats'));
+    expect(prompts[asked - 1]).toBe('Glossary on? [y/N] ');
+    expect(prompts[asked + 1]).toContain('5-hour window');
+    expect(JSON.parse(read('specrun/specs/.prettierrc'))).toEqual(STYLE);
+  });
+
+  it('asks nothing without Prettier', async () => {
+    writeConfig();
+    const { prompts } = await initInteractive(['7']);
+    expect(prompts.join('')).not.toContain('Prettier');
+  });
+
+  it('writes nothing for Prettier without questions', async () => {
+    usePrettier();
+    await init('--yes');
+    expect(exists('specrun/specs/.prettierrc')).toBe(false);
+    expect(exists('.prettierignore')).toBe(false);
+  });
+});

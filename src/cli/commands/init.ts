@@ -61,13 +61,20 @@ function removeStaleIndexes(repoRoot: string, config: Config, deps: CliDeps): vo
   }
 }
 
+const VERBS: Record<PlannedFileChange['kind'], string> = {
+  create: 'created',
+  delete: 'deleted',
+  prettierrc: 'created',
+  ignore: 'updated',
+};
+
 function applyChanges(
   repoRoot: string,
   changes: readonly PlannedFileChange[],
   deps: CliDeps,
 ): void {
   applyPlannedChanges(repoRoot, changes, (change) =>
-    deps.stdout(`✔ ${change.kind === 'create' ? 'created' : 'deleted'} ${change.path}\n`),
+    deps.stdout(`✔ ${VERBS[change.kind]} ${change.path}\n`),
   );
 }
 
@@ -132,8 +139,11 @@ export async function setupConfig(
   ensureLine(join(repoRoot, '.gitattributes'), '**/events.jsonl merge=union');
   deps.stdout(`${raw === null ? 'Wrote' : 'Updated'} ${CONFIG_FILE}\n`);
   applyChanges(repoRoot, answers.plannedChanges, deps);
-  if (answers.plannedChanges.length > 0 || resolvedProjectsOnDisk(repoRoot) !== projectsBefore) {
-    regenerateIndexes(repoRoot, answers.plannedChanges, deps);
+  const documentChanges = answers.plannedChanges.filter(
+    (change) => change.kind === 'create' || change.kind === 'delete',
+  );
+  if (documentChanges.length > 0 || resolvedProjectsOnDisk(repoRoot) !== projectsBefore) {
+    regenerateIndexes(repoRoot, documentChanges, deps);
   }
   if (!options.interactive && !defaults.checkFound && existing.verify === undefined) {
     deps.stdout(`No check script found — edit "verify" in ${CONFIG_FILE}.\n`);

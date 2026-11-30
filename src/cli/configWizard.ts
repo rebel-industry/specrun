@@ -33,6 +33,8 @@ export interface ProjectDefaults {
   checkFound: boolean;
   /** Ignored `.env*` files of the main checkout, which a new worktree would miss. */
   envFiles: string[];
+  /** A `prettier` dependency in package.json or a Prettier config file in the repo root. */
+  prettier: boolean;
 }
 
 export interface WizardAnswers {
@@ -58,7 +60,12 @@ export interface WizardAnswers {
 }
 
 export type PlannedFileChange =
-  { kind: 'create'; path: string; content: string } | { kind: 'delete'; path: string };
+  | { kind: 'create'; path: string; content: string }
+  | { kind: 'delete'; path: string }
+  /** `.prettierrc` of specsDir (CTD-18): written only when the file does not exist yet. */
+  | { kind: 'prettierrc'; path: string; content: string }
+  /** A line of the root `.prettierignore`, added once. */
+  | { kind: 'ignore'; path: string; lines: string[] };
 
 // Lenient: a hand-edited config with a wrong value still prefills everything else.
 const ExistingSchema = z.looseObject({
@@ -77,6 +84,7 @@ const ExistingSchema = z.looseObject({
   projects: z.array(z.unknown()).optional().catch(undefined),
   featuresDir: z.string().min(1).optional().catch(undefined),
   glossary: z.string().min(1).optional().catch(undefined),
+  indexFile: z.string().min(1).optional().catch(undefined),
   limits: z
     .looseObject({
       sessionMinLeft: z.number().optional().catch(undefined),
@@ -98,6 +106,38 @@ function scriptsOf(repoRoot: string): Record<string, unknown> | null {
   return typeof scripts === 'object' && scripts !== null
     ? (scripts as Record<string, unknown>)
     : {};
+}
+
+const PRETTIER_CONFIG_FILES = [
+  '.prettierrc',
+  '.prettierrc.json',
+  '.prettierrc.yaml',
+  '.prettierrc.yml',
+  '.prettierrc.json5',
+  '.prettierrc.js',
+  '.prettierrc.cjs',
+  '.prettierrc.mjs',
+  '.prettierrc.ts',
+  '.prettierrc.cts',
+  '.prettierrc.mts',
+  '.prettierrc.toml',
+  'prettier.config.js',
+  'prettier.config.cjs',
+  'prettier.config.mjs',
+  'prettier.config.ts',
+  'prettier.config.cts',
+  'prettier.config.mts',
+];
+
+function usesPrettier(repoRoot: string): boolean {
+  if (PRETTIER_CONFIG_FILES.some((file) => existsSync(join(repoRoot, file)))) return true;
+  const pkg = readJsonFile(join(repoRoot, 'package.json'));
+  if (!pkg.ok || typeof pkg.value !== 'object' || pkg.value === null) return false;
+  const record = pkg.value as Record<string, unknown>;
+  return ['dependencies', 'devDependencies'].some((key) => {
+    const deps = record[key];
+    return typeof deps === 'object' && deps !== null && 'prettier' in deps;
+  });
 }
 
 async function ignoredEnvFiles(repoRoot: string, run: ProcessRunner): Promise<string[]> {
@@ -123,14 +163,14 @@ export async function detectDefaults(
   const pm = lock?.pm ?? 'npm';
   const setup = lock?.setup ?? (scripts === null ? null : 'npm install');
   const envFiles = await ignoredEnvFiles(repoRoot, run);
-  if (scripts === null) return { setup, check: PLACEHOLDER_CHECK, checkFound: false, envFiles };
-  if ('check' in scripts) return { setup, check: `${pm} run check`, checkFound: true, envFiles };
+  const prettier = usesPrettier(repoRoot);
+  const found = { setup, envFiles, prettier };
+  if (scripts === null) return { ...found, check: PLACEHOLDER_CHECK, checkFound: false };
+  if ('check' in scripts) return { ...found, check: `${pm} run check`, checkFound: true };
   const guessed = GUESSED_SCRIPTS.filter((name) => name in scripts);
-  if (guessed.length === 0) {
-    return { setup, check: `${pm} run check`, checkFound: false, envFiles };
-  }
+  if (guessed.length === 0) return { ...found, check: `${pm} run check`, checkFound: false };
   const check = guessed.map((name) => `${pm} run ${name}`).join(' && ');
-  return { setup, check, checkFound: true, envFiles };
+  return { ...found, check, checkFound: true };
 }
 
 export function parseExisting(raw: unknown): Existing {

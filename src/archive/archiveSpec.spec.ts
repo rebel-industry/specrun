@@ -1,6 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { format } from 'prettier';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { eventLine, makeTempRepo, writeDemoSpec } from '../../test/fixtures/specRepo.js';
 import {
@@ -9,6 +10,7 @@ import {
   improvementFinding,
 } from '../../test/fixtures/improve.js';
 import { doneTask } from '../../test/fixtures/taskEvents.js';
+import { SPECRUN_PRETTIER_STYLE } from '../config/prettierStyle.js';
 import { ConfigSchema } from '../config/configSchema.js';
 import { SpecrunError } from '../errors.js';
 import { runCommand } from '../process/run.js';
@@ -97,6 +99,14 @@ async function archiveError(force = false): Promise<SpecrunError> {
 }
 
 describe('archiveSpec', () => {
+  it('writes an archive note that keeps the README Prettier-stable (CTD-18)', async () => {
+    bothDone();
+    commitAll();
+    await archive();
+    const readme = readFileSync(join(repo, 'specrun/specs/archive/demo/README.md'), 'utf8');
+    expect(await format(readme, { parser: 'markdown', ...SPECRUN_PRETTIER_STYLE })).toBe(readme);
+  });
+
   it('replaces the spec folder by README + history and commits only those paths', async () => {
     bothDone();
     commitAll();

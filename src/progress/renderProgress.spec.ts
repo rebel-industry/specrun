@@ -1,4 +1,5 @@
 import { format } from 'prettier';
+import { SPECRUN_PRETTIER_STYLE } from '../config/prettierStyle.js';
 import { describe, expect, it } from 'vitest';
 import type { NewEvent, SpecrunEvent } from '../events/eventSchema.js';
 import { deriveState } from '../events/taskState.js';
@@ -165,7 +166,9 @@ describe('renderProgress', () => {
 
   it('is already Prettier-formatted, so committing it keeps format:check green', async () => {
     const markdown = renderProgress(spec, deriveState(spec, mixedStates()));
-    expect(await format(markdown, { parser: 'markdown', printWidth: 100 })).toBe(markdown);
+    expect(await format(markdown, { parser: 'markdown', ...SPECRUN_PRETTIER_STYLE })).toBe(
+      markdown,
+    );
   });
 
   it('keeps copied free text Prettier-stable', async () => {
@@ -205,7 +208,7 @@ describe('renderProgress', () => {
     );
     const markdown = renderProgress(spec, deriveState(spec, events));
     expect(markdown).toContain('_above_');
-    expect(await format(markdown, { parser: 'markdown', singleQuote: true, printWidth: 100 })).toBe(
+    expect(await format(markdown, { parser: 'markdown', ...SPECRUN_PRETTIER_STYLE })).toBe(
       markdown,
     );
   });

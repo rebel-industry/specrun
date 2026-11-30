@@ -269,6 +269,17 @@ away (its section **After a run** asks for the chime, the silent window, `improv
 `improveEvery`); `specrun init --yes` writes the detected defaults without asking (`--force` to change an
 existing file).
 
+In a repo that uses Prettier (a `prettier` dependency or a config file in the root), `init` also
+asks once how Prettier treats the documents specrun writes. specrun renders them in one style,
+`{ singleQuote: true, printWidth: 100 }`, and a different Prettier config in your repo would make
+`format` checks fail on files nobody edits by hand. The choices: write `<specsDir>/.prettierrc`
+with that style (recommended; Prettier uses the nearest config, so it wins for everything under
+the specs folder), add `<specsDir>/` to the root `.prettierignore`, or leave Prettier alone. An
+existing `<specsDir>/.prettierrc` is never overwritten. The index file and the feature-map and
+glossary scaffolds live outside the specs folder: the ignore option covers the index file too,
+otherwise they are formatted with your own Prettier config. `init --yes` writes nothing for
+Prettier; the re-run menu has a Prettier item.
+
 | Key                  | Default                                                                                                    | Meaning                                                                                                                                                                                                                                                                                                                                                |
 | -------------------- | ---------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `worktree`           | `true`                                                                                                     | Run each spec in its own worktree (see [Workspace](#workspace))                                                                                                                                                                                                                                                                                        |

@@ -10,6 +10,7 @@ code:
   - src/config/globalConfig.ts
   - src/cli/wizard/
   - src/cli/wizard/afterRun.ts
+  - src/cli/wizard/prettier.ts
 tests:
   - src/config/configSchema.spec.ts
   - src/config/loadConfig.spec.ts
@@ -57,7 +58,8 @@ Lets a user set up a repository for specrun and tune how runs behave from one fi
 - An invalid configuration fails with a message naming the key.
 - A user can declare `projects` (name, root, optional summary, feature map folder and index file) to put a monorepo in project mode; without them the repo stays in single-map mode.
 - A check step can be limited to some projects with the step key `projects`; a step without it always runs.
-- Re-running init shows a section menu (workspace, verify steps, docs, projects, limits, after a run) and changes only the section picked.
+- In a repo that uses Prettier, init asks once how Prettier treats the documents specrun generates: write `<specsDir>/.prettierrc` with specrun's style, add `<specsDir>/` to `.prettierignore`, or leave it alone; an existing `.prettierrc` is never overwritten. Non-interactive init writes nothing for it.
+- Re-running init shows a section menu (workspace, verify steps, docs, projects, limits, after a run, and Prettier in a repo that uses it) and changes only the section picked.
 - A user can add, edit, reorder and remove check steps in init, including final steps that run once per spec.
 - A user can add projects in init: folders that look like apps are detected and proposed with their check commands, and each project's feature map is scaffolded.
 - A user can switch the feature map and the glossary on or off in init; scaffolding is created and deleting it is confirmed.

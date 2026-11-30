@@ -1,5 +1,6 @@
 import { format } from 'prettier';
 import { describe, expect, it } from 'vitest';
+import { SPECRUN_PRETTIER_STYLE } from '../config/prettierStyle.js';
 import type { AdrDoc, AdrSet } from '../adr/loadAdrs.js';
 import type { FeatureDoc, FeatureMap } from '../features/loadFeatureMap.js';
 import { renderIndex, renderOverviewIndex, renderProjectIndex } from './renderIndex.js';
@@ -238,8 +239,30 @@ describe('renderOverviewIndex', () => {
     };
     const markdown = renderIndex(map, adrs, config);
     expect(markdown).toContain('Usage _limits_');
-    expect(await format(markdown, { parser: 'markdown', singleQuote: true, printWidth: 100 })).toBe(
+    expect(await format(markdown, { parser: 'markdown', ...SPECRUN_PRETTIER_STYLE })).toBe(
       markdown,
     );
+  });
+});
+
+describe('Prettier style of every index renderer (CTD-18)', () => {
+  const styled = (markdown: string): Promise<string> =>
+    format(markdown, { parser: 'markdown', ...SPECRUN_PRETTIER_STYLE });
+
+  it('leaves the root, project and overview index unchanged', async () => {
+    const map = mapOf([['editor/classes', 'Class editor', 'Edit unit classes']], []);
+    const adrs: AdrSet = { adrs: [adr('class-export-json', 'accepted')], problems: [] };
+    const project = { name: 'bro', featuresDir: 'tools/bro/specrun/features' };
+    const overview = [
+      { name: 'bro', root: 'tools/bro', summary: 'Unit editor', indexFile: 'tools/bro/INDEX.md' },
+      { name: 'engine', root: 'engine', summary: null, indexFile: null },
+    ];
+    for (const markdown of [
+      renderIndex(map, adrs, config),
+      renderProjectIndex(project, map, adrs, config),
+      renderOverviewIndex(overview, adrs, config),
+    ]) {
+      expect(await styled(markdown)).toBe(markdown);
+    }
   });
 });

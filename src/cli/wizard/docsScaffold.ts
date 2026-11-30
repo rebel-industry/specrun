@@ -1,5 +1,6 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
+import { ensureLine } from '../../git/ensureLine.js';
 import { FEATURE_MAP_FILE, loadFeatureMapAt } from '../../features/loadFeatureMap.js';
 import type { PlannedFileChange } from '../configWizard.js';
 
@@ -15,8 +16,8 @@ flowchart LR
 
 ## Features
 
-| ID | Title | Summary |
-| -- | ----- | ------- |
+| ID  | Title | Summary |
+| --- | ----- | ------- |
 `;
 }
 
@@ -110,7 +111,14 @@ export function applyPlannedChanges(
 ): void {
   for (const change of changes) {
     const target = join(repoRoot, change.path);
-    if (change.kind === 'create') {
+    if (change.kind === 'ignore') {
+      for (const line of change.lines) ensureLine(target, line);
+    } else if (change.kind === 'prettierrc') {
+      // Never overwrite a config the repo already has in specsDir.
+      if (existsSync(target)) continue;
+      mkdirSync(dirname(target), { recursive: true });
+      writeFileSync(target, change.content);
+    } else if (change.kind === 'create') {
       mkdirSync(dirname(target), { recursive: true });
       writeFileSync(target, change.content);
     } else {
