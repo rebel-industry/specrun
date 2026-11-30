@@ -14,6 +14,7 @@ code:
   - src/runner/
   - src/session/
   - src/cli/commands/run.ts
+  - src/cli/runExecutor.ts
   - src/runner/improveRun.ts
   - src/runner/accountPool.ts
 tests:
