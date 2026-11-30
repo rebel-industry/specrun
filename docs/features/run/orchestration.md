@@ -17,6 +17,7 @@ code:
   - src/cli/runExecutor.ts
   - src/runner/improveRun.ts
   - src/runner/accountPool.ts
+  - src/session/compaction.ts
 tests:
   - src/runner/runSpec.spec.ts
   - src/runner/runAll.spec.ts
@@ -24,6 +25,7 @@ tests:
   - src/session/buildPrompt.spec.ts
   - src/session/specrunTools.spec.ts
   - src/session/followUps.spec.ts
+  - src/session/compaction.spec.ts
   - src/runner/improveRun.spec.ts
   - src/runner/accountPool.spec.ts
   - src/cli/commands/run.spec.ts
@@ -33,6 +35,7 @@ specs:
   - 006-epics
   - 007-monorepo-support
   - 008-improve
+  - 009-context-and-turns
 adrs:
   - monorepo-projects
 keywords:
@@ -64,6 +67,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - A plain run re-verifies a task that was blocked by a red check, on its restored work, and does the same for a task interrupted after it was reported complete.
 - A run with the retry option restores the parked work of any other blocked task and continues its session on it.
 - A transient error ends a session, such as an overloaded service or a dropped connection. The run waits and continues the session up to the configured count in a row before it blocks the task.
+- A long session of a task whose size sets a compaction size is compacted by the agent SDK; the task prompt is given again after each compaction, so the agent keeps its brief.
 - A user can run without naming a spec and see which specs could be started (with the retry option where only blocked tasks are left), without starting anything.
 - A user can run every spec of the repository in one go, one after another in a shared workspace, and gets a summary row per spec.
 - When the base conflicts with the shared branch on a later all-specs run, an agent session resolves the conflicts; the run then commits and checks the merge before the specs run. A session that cannot resolve them, or leaves conflict markers, aborts the merge and the run. A conflict only in the generated index is regenerated and needs no session.

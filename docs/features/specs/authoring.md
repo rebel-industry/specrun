@@ -25,6 +25,7 @@ specs:
   - 004-multi-account
   - 006-epics
   - 007-monorepo-support
+  - 009-context-and-turns
 adrs:
   - monorepo-projects
 keywords:

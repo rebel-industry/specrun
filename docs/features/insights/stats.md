@@ -19,6 +19,7 @@ specs:
   - 004-multi-account
   - 007-monorepo-support
   - 008-improve
+  - 009-context-and-turns
 adrs:
   - monorepo-projects
 keywords:
@@ -46,6 +47,7 @@ evidence-backed proposals to improve specs, rules and sizes. Output format: [jso
 - A user can list the deviations agents reported, optionally filtered by kind (spec bug, ambiguity, constraint, test trap, scope).
 - A user can see the token use of planning sessions next to run costs.
 - A user can see how long verify rounds and each verify step took per spec, and what share of the task time verify took, to judge changes to the verify setup.
+- A user can see how many verify steps went green only on their rerun, to spot flaky checks.
 - A user can ask for feedback after runs and get proposals for briefs, task rules, skills, CLAUDE.md and sizes, each with its evidence.
 - With several accounts a user can see segments, turns and cost per account.
 - A user can read stats and deviations as machine-readable output, also during a run.
@@ -59,6 +61,10 @@ evidence-backed proposals to improve specs, rules and sizes. Output format: [jso
 - Feedback never changes anything without the user's OK, and never edits the run log or the task list.
 - With very few tasks the numbers are reported but few proposals are made.
 - Improve sessions are no task samples: groups, calibration and the account table stay as they are.
+
+## Pitfalls
+
+- Turns are counted per session segment; counts recorded before context compaction and rerun support are too low for resumed tasks and are not corrected.
 
 ## Out of scope
 

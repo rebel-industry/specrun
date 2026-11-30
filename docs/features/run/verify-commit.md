@@ -8,6 +8,7 @@ depends_on:
   - setup/config
 code:
   - src/verify/
+  - src/verify/verifyLock.ts
   - src/git/git.ts
   - src/git/commitMessage.ts
   - src/config/configDiff.ts
@@ -15,6 +16,7 @@ code:
   - src/runner/selfHosted.ts
 tests:
   - src/verify/verify.spec.ts
+  - src/verify/verifyLock.spec.ts
   - src/git/git.spec.ts
   - src/git/commitMessage.spec.ts
   - src/config/configDiff.spec.ts
@@ -23,6 +25,7 @@ specs:
   - 005-retry-blocked
   - 006-epics
   - 007-monorepo-support
+  - 009-context-and-turns
 adrs:
   - monorepo-projects
 keywords:
@@ -45,6 +48,8 @@ so only checked work lands on the spec branch. Design: [SRD-6, SRD-22, SRD-24, S
 ## Capabilities
 
 - After a task is reported complete, the user's configured check steps run in order; the first red step stops them.
+- A red step runs once more before it counts as red, so a flaky check does not send the task back to the agent.
+- Verifies of several specrun runs on one machine take turns; a waiting verify says whom it waits for and takes over a lock left by a dead process.
 - A red check gives the same agent session the failure summary so it can fix its work, up to a configured number of rounds.
 - A green check produces one commit on the spec branch, with the agent's message and summary.
 - Every commit carries the task and session as trailers, plus any extra trailers the user configured.

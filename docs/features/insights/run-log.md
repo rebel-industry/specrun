@@ -20,6 +20,7 @@ tests:
 specs:
   - 005-retry-blocked
   - 008-improve
+  - 009-context-and-turns
 keywords:
   - run log
   - events.jsonl
@@ -48,6 +49,7 @@ table and per-session analytics from it. Design: [SRD-2, SRD-5](../../v1/README.
 - A user can see in the log when parked work was restored for a retry; the status still derives from the log, and older logs keep their statuses.
 - A user can see in the log a new session's id as soon as it is known, before the session ends, so a crash mid-session still knows which session to resume; it doesn't count as an extra session.
 - A user can read the status and analytics as machine-readable output.
+- A user can see in the log which verify steps ran a second time after going red and how they ended.
 - A user can see in the log the findings and the outcome of an unattended improve session per spec, and which improvements were reviewed.
 
 ## Expectations
@@ -62,3 +64,4 @@ table and per-session analytics from it. Design: [SRD-2, SRD-5](../../v1/README.
 
 - Phase numbers in the analysis are estimates.
 - Files read or edited through shell commands are recognized from the command text; Python scripts and commands with unknown paths count as edits without a file, searches (`grep`) not as reads.
+- Turns are counted per session segment; counts recorded before context compaction and rerun support are too low for resumed tasks and are not corrected.
