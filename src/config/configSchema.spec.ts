@@ -29,6 +29,7 @@ describe('ConfigSchema', () => {
       chimeSilentBetween: { from: '00:00', to: '08:00' },
       improveEvery: 10,
       improveAfterRun: false,
+      tagOnClose: true,
       projects: [],
     });
   });

@@ -101,11 +101,12 @@ const archived = (): boolean =>
 const branches = (): string => git(repo, 'branch', '--list');
 
 describe('closeSpec', () => {
-  it('fast-forwards, skips verify and archives, removing the worktree and branch', async () => {
+  it('merges with a merge commit, skips verify and archives, removing the worktree and branch', async () => {
     finishTasks(worktree);
     const { result, steps } = await close();
 
-    expect(result).toMatchObject({ into: 'main', merge: 'fast-forward', commits: 1, verify: null });
+    expect(result).toMatchObject({ into: 'main', merge: 'merge-commit', commits: 1, verify: null });
+    expect(git(repo, 'log', '-1', '--format=%P', 'HEAD~1').split(' ')).toHaveLength(2);
     expect(result.archive.removed).toEqual({
       worktree: '.specrun/worktrees/demo',
       branch: 'specrun/demo',
@@ -128,6 +129,69 @@ describe('closeSpec', () => {
     expect(result.verify?.ok).toBe(true);
     expect(steps.map((s) => s.step)).toEqual(['merge', 'verify', 'verify-step', 'archive']);
     expect(git(repo, 'log', '-1', '--format=%P', 'HEAD~1').split(' ')).toHaveLength(2);
+  });
+
+  describe('spec tags (TGD-3)', () => {
+    const divergeMain = (): void => {
+      writeFileSync(join(repo, 'other.txt'), 'meanwhile\n');
+      git(repo, 'add', '-A');
+      git(repo, 'commit', '-q', '-m', 'meanwhile');
+    };
+    const tagged = (): string => git(repo, 'rev-parse', 'refs/tags/spec/demo^{commit}');
+
+    it('tags the merge commit of a verified merge; the archive commit comes after it', async () => {
+      finishTasks(worktree);
+      divergeMain();
+
+      const { result } = await close();
+      const mergeCommit = git(repo, 'rev-parse', 'HEAD~1');
+      expect(result.verify?.ok).toBe(true);
+      expect(result.tags).toEqual([{ tag: 'spec/demo', commit: mergeCommit, movedFrom: null }]);
+      expect(tagged()).toBe(mergeCommit);
+      expect(git(repo, 'log', '-1', '--format=%P', mergeCommit).split(' ')).toHaveLength(2);
+      expect(git(repo, 'log', '-1', '--format=%P', 'HEAD')).toBe(mergeCommit);
+      expect(git(repo, 'cat-file', '-t', 'refs/tags/spec/demo')).toBe('commit');
+    });
+
+    it('sets no tag on a red verify and tags the merge commit when the close runs again', async () => {
+      finishTasks(worktree);
+      divergeMain();
+
+      await expect(
+        close({}, ConfigSchema.parse({ verify: [{ name: 'check', command: 'exit 1' }] })),
+      ).rejects.toThrow('Verify failed');
+      expect(git(repo, 'tag', '--list')).toBe('');
+      const mergeCommit = git(repo, 'rev-parse', 'HEAD');
+
+      const { result } = await close();
+      expect(result.merge).toBe('already');
+      expect(result.tags).toEqual([{ tag: 'spec/demo', commit: mergeCommit, movedFrom: null }]);
+      expect(tagged()).toBe(mergeCommit);
+    });
+
+    it('moves an existing spec tag that points elsewhere and reports its old commit', async () => {
+      const old = git(repo, 'rev-parse', 'HEAD');
+      git(repo, 'tag', 'spec/demo', old);
+      finishTasks(worktree);
+
+      const { result } = await close();
+      const mergeCommit = git(repo, 'rev-parse', 'HEAD~1');
+      expect(result.tags).toEqual([{ tag: 'spec/demo', commit: mergeCommit, movedFrom: old }]);
+      expect(tagged()).toBe(mergeCommit);
+    });
+
+    it('merges with a merge commit but sets no tag with tagOnClose: false', async () => {
+      finishTasks(worktree);
+      const config = ConfigSchema.parse({
+        verify: [{ name: 'ok', command: 'true' }],
+        tagOnClose: false,
+      });
+
+      const { result } = await close({}, config);
+      expect(result).toMatchObject({ merge: 'merge-commit', tags: [] });
+      expect(git(repo, 'log', '-1', '--format=%P', 'HEAD~1').split(' ')).toHaveLength(2);
+      expect(git(repo, 'tag', '--list')).toBe('');
+    });
   });
 
   it('adds the verifyFinal steps after a real merge', async () => {
@@ -449,7 +513,7 @@ describe('closeSpec', () => {
     const { result } = await close();
     expect(result).toMatchObject({
       into: 'main',
-      merge: 'fast-forward',
+      merge: 'merge-commit',
       deletedBranch: 'specrun/demo',
     });
     expect(git(repo, 'branch', '--show-current')).toBe('main');

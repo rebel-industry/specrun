@@ -187,6 +187,23 @@ describe('unshelveSpec', () => {
     );
   });
 
+  it('tags nothing with --no-merge (TGD-7)', async () => {
+    await shelved();
+    await unshelve({ merge: false });
+    expect(git(repo, 'tag', '--list')).toBe('');
+  });
+
+  it('tags the merge commit of a merging unshelve (TGD-3)', async () => {
+    await shelved();
+    const { result } = await unshelve();
+    const mergeCommit = git(repo, 'rev-parse', 'HEAD~1');
+    expect(git(repo, 'log', '-1', '--format=%s', mergeCommit)).toBe("Merge branch 'specrun/demo'");
+    expect(result.closed?.tags).toEqual([
+      { tag: 'spec/demo', commit: mergeCommit, movedFrom: null },
+    ]);
+    expect(git(repo, 'rev-parse', 'refs/tags/spec/demo^{commit}')).toBe(mergeCommit);
+  });
+
   it('hands a conflicting merge to the resolver, then archives', async () => {
     await shelved();
     writeFileSync(join(repo, 'feature.txt'), 'main\n');

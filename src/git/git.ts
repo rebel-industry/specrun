@@ -71,9 +71,18 @@ export interface Git {
    */
   merge(
     branch: string,
-    mode: 'ff-only' | 'merge',
+    mode: 'ff-only' | 'merge' | 'no-ff',
     onConflict?: 'abort' | 'keep',
   ): Promise<{ ok: true } | { ok: false; error: string; conflicts: string[]; kept: boolean }>;
+  /** The commit the tag `name` points at (peeled); null when there is no such tag. */
+  tagTarget(name: string): Promise<string | null>;
+  /** Sets the lightweight tag `name` on `sha`, moving it when it exists (`git tag -f`). */
+  setTag(name: string, sha: string): Promise<void>;
+  /**
+   * TGD-4: the oldest commit on HEAD's first-parent chain that contains `branch` — the merge commit
+   * that brought it in, or its tip after a fast-forward; null when HEAD doesn't contain it.
+   */
+  mergePoint(branch: string): Promise<string | null>;
   /** Whether a merge is in progress (`MERGE_HEAD` exists). */
   mergeInProgress(): Promise<boolean>;
   /** `git merge --abort`; no error when no merge is in progress. */
@@ -120,6 +129,12 @@ export interface Git {
     message: CommitMessageParts,
   ): Promise<string>;
 }
+
+const MERGE_MODE_ARGS: Record<'ff-only' | 'merge' | 'no-ff', string[]> = {
+  'ff-only': ['--ff-only'],
+  merge: ['--no-edit'],
+  'no-ff': ['--no-ff', '--no-edit'],
+};
 
 export function createGit(cwd: string, run: ProcessRunner): Git {
   const git = async (args: string[], input?: string): Promise<string> => {
@@ -336,7 +351,7 @@ export function createGit(cwd: string, run: ProcessRunner): Git {
     },
 
     async merge(branch, mode, onConflict = 'abort') {
-      const args = mode === 'ff-only' ? ['--ff-only'] : ['--no-edit'];
+      const args = MERGE_MODE_ARGS[mode];
       const result = await run('git', ['merge', '-q', ...args, branch], { cwd });
       if (result.code === 0) return { ok: true };
       const error = (result.stdout + result.stderr).trim() || `exit code ${result.code}`;
@@ -345,6 +360,35 @@ export function createGit(cwd: string, run: ProcessRunner): Git {
       // A conflicted merge would leave the checkout half-merged; put it back unless asked to keep.
       if (!kept) await api.abortMerge();
       return { ok: false, error, conflicts, kept };
+    },
+
+    async tagTarget(name) {
+      const result = await run(
+        'git',
+        ['rev-parse', '--verify', '--quiet', `refs/tags/${name}^{commit}`],
+        { cwd },
+      );
+      return result.code === 0 ? result.stdout.trim() : null;
+    },
+
+    async setTag(name, sha) {
+      await git(['tag', '-f', name, sha]);
+    },
+
+    async mergePoint(branch) {
+      const tip = await api.resolve(branch);
+      if (!(await api.isAncestor(tip, 'HEAD'))) return null;
+      // The first-parent chain down to the tip (excluding what the tip's parents reach) and the
+      // commits descending from the tip: the answer is the last of the chain's leading run of those.
+      const chain = lines(await git(['rev-list', '--first-parent', 'HEAD', '--not', `${tip}^@`]));
+      const containing = new Set(lines(await git(['rev-list', '--ancestry-path', `${tip}..HEAD`])));
+      containing.add(tip);
+      let point: string | null = null;
+      for (const sha of chain) {
+        if (!containing.has(sha)) break;
+        point = sha;
+      }
+      return point;
     },
 
     async mergeInProgress() {

@@ -343,6 +343,69 @@ describe('createGit', () => {
     expect(sh(dir, 'status', '--porcelain')).toBe('');
   });
 
+  describe('merge commits and spec tags', () => {
+    const commitFile = (name: string, content: string): string => {
+      writeFileSync(join(dir, name), content);
+      sh(dir, 'add', '-A');
+      sh(dir, 'commit', '-q', '-m', `add ${name}`);
+      return sh(dir, 'rev-parse', 'HEAD').trim();
+    };
+    const parents = (ref: string): string[] =>
+      sh(dir, 'rev-list', '--parents', '-n', '1', ref).trim().split(' ').slice(1);
+
+    const specBranchAhead = (): string => {
+      sh(dir, 'switch', '-q', '-c', 'specrun/invoice-export');
+      const tip = commitFile('export.ts', 'export const format = "csv";\n');
+      sh(dir, 'switch', '-q', 'main');
+      return tip;
+    };
+
+    it("'no-ff' makes a merge commit where a fast-forward was possible", async () => {
+      const tip = specBranchAhead();
+      const before = sh(dir, 'rev-parse', 'HEAD').trim();
+      expect(await git.merge('specrun/invoice-export', 'no-ff')).toEqual({ ok: true });
+      expect(parents('HEAD')).toEqual([before, tip]);
+      expect(sh(dir, 'log', '-1', '--format=%s').trim()).toBe(
+        "Merge branch 'specrun/invoice-export'",
+      );
+    });
+
+    it('reads no tag, sets a lightweight tag and moves it', async () => {
+      const first = sh(dir, 'rev-parse', 'HEAD').trim();
+      expect(await git.tagTarget('spec/invoice-export')).toBeNull();
+      await git.setTag('spec/invoice-export', first);
+      expect(await git.tagTarget('spec/invoice-export')).toBe(first);
+      expect(sh(dir, 'cat-file', '-t', 'refs/tags/spec/invoice-export').trim()).toBe('commit');
+
+      const second = commitFile('b.txt', 'two\n');
+      await git.setTag('spec/invoice-export', second);
+      expect(await git.tagTarget('spec/invoice-export')).toBe(second);
+      expect(sh(dir, 'cat-file', '-t', 'refs/tags/spec/invoice-export').trim()).toBe('commit');
+    });
+
+    it('finds the merge commit of a no-ff merge with later commits on top', async () => {
+      specBranchAhead();
+      commitFile('b.txt', 'main moved on\n');
+      await git.merge('specrun/invoice-export', 'no-ff');
+      const mergeCommit = sh(dir, 'rev-parse', 'HEAD').trim();
+      commitFile('c.txt', 'after the merge\n');
+      commitFile('d.txt', 'later still\n');
+      expect(await git.mergePoint('specrun/invoice-export')).toBe(mergeCommit);
+    });
+
+    it('finds the branch tip after a fast-forward by hand with later commits on top', async () => {
+      const tip = specBranchAhead();
+      sh(dir, 'merge', '-q', '--ff-only', 'specrun/invoice-export');
+      commitFile('c.txt', 'after the merge\n');
+      expect(await git.mergePoint('specrun/invoice-export')).toBe(tip);
+    });
+
+    it('returns null when HEAD does not contain the branch', async () => {
+      specBranchAhead();
+      expect(await git.mergePoint('specrun/invoice-export')).toBeNull();
+    });
+  });
+
   describe('oldestCommitAdding', () => {
     const addFile = (path: string): string => {
       mkdirSync(join(dir, path, '..'), { recursive: true });

@@ -56,9 +56,9 @@ describe('specrun close', () => {
 
     const out = deps.out.join('');
     expect(out).toContain(
-      'merging specrun/demo into main: 1 commit(s), fast-forward\narchiving demo …\n',
+      'merging specrun/demo into main: 1 commit(s), merge commit\narchiving demo …\n',
     );
-    expect(out).toContain('Closed demo: merged specrun/demo into main (fast-forward, 1 commit(s))');
+    expect(out).toContain('Closed demo: merged specrun/demo into main (merge-commit, 1 commit(s))');
     expect(out).toContain('Archived demo → specrun/specs/archive/demo');
     expect(out).toContain('removed worktree .specrun/worktrees/demo and branch specrun/demo');
     expect(out).toContain('Nothing was pushed');

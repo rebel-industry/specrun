@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { refuseProposedAdrs } from '../adr/proposedAdrs.js';
-import { createGit } from '../git/git.js';
+import { createGit, type Git } from '../git/git.js';
 import { runsShared, SHARED_BRANCH } from '../git/workspace.js';
 import { PROTECTED_BRANCHES, worktreePath } from '../git/worktree.js';
 import { resolveIndexConflict } from '../index/resolveIndexConflict.js';
@@ -63,7 +63,7 @@ export interface MergeConflict {
 }
 
 export type CloseStep =
-  | { step: 'merge'; branch: string; into: string; commits: number; fastForward: boolean }
+  | { step: 'merge'; branch: string; into: string; commits: number }
   | { step: 'resolve'; branch: string; into: string; conflicts: string[] }
   | { step: 'verify'; steps: string[] }
   /** CTD-10: the merge verify waits for another specrun's verify (`pid`). */
@@ -76,12 +76,25 @@ export interface MergeResult {
   branch: string;
   into: string;
   /** `already`: the branch was merged before (e.g. by hand), nothing to merge. */
-  merge: 'already' | 'fast-forward' | 'merge-commit';
+  merge: 'already' | 'merge-commit';
   commits: number;
   /** Files whose conflicts `resolveConflicts` resolved; empty for a clean merge. */
   resolved: string[];
-  /** Null after a fast-forward or no merge: the tree is the one the last task verified. */
+  /**
+   * TGD-2: null when HEAD was an ancestor of the branch (the merge commit has the branch tip's tree,
+   * the one the last task verified) or nothing was merged.
+   */
   verify: VerifyResult | null;
+  /** TGD-3: the spec tags set on the merge point; `[]` with `tagOnClose: false`. */
+  tags: SpecTag[];
+}
+
+export interface SpecTag {
+  /** `spec/<spec>`. */
+  tag: string;
+  commit: string;
+  /** TGD-5: where an existing tag pointed before it was moved; null when new or already there. */
+  movedFrom: string | null;
 }
 
 export interface CloseResult extends MergeResult {
@@ -214,7 +227,7 @@ export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise
   await refuseDirty(worktree, deps);
 
   const merged = await mergeInto(
-    { branch, into: options.into, again: `specrun close ${name}`, logName: name },
+    { branch, into: options.into, again: `specrun close ${name}`, logName: name, specs: [name] },
     specProjects(loaded.spec),
     deps,
   );
@@ -237,18 +250,21 @@ export interface MergeTarget {
   /** The command that resumes after a fix. */
   again: string;
   logName: string;
+  /** TGD-3: the specs whose tag `spec/<spec>` goes on the merge point. */
+  specs: readonly string[];
 }
 
 /**
- * Merges `branch` into the target (`into`, else the main checkout's branch) and verifies a real
- * merge with the checks of `projects` (MRD-7); red keeps the merge and throws.
+ * Merges `branch` into the target (`into`, else the main checkout's branch) with a merge commit
+ * (TGD-1), verifies a merge whose tree no task verified with the checks of `projects` (MRD-7; red
+ * keeps the merge and throws) and tags the merge point for every spec (TGD-3).
  */
 export async function mergeInto(
   target: MergeTarget,
   projects: ProjectScope,
   deps: CloseDeps,
 ): Promise<MergeResult> {
-  const { branch, into: intoOption, again, logName } = target;
+  const { branch, into: intoOption, again, logName, specs } = target;
   const { repoRoot, config } = deps;
   const git = createGit(repoRoot, deps.run);
   const current = await git.currentBranch();
@@ -268,12 +284,13 @@ export async function mergeInto(
   let held: Lock | null = null;
   try {
     if (commits > 0) {
-      const fastForward = await git.isAncestor('HEAD', branch);
+      // TGD-2: then the merge commit gets the branch tip's tree, which the last task verified.
+      const tipTree = await git.isAncestor('HEAD', branch);
       // CTD-13: the wait comes before the merge, so an interrupt leaves the repo untouched.
-      held = fastForward ? null : await acquireMergeVerifyLock(deps);
-      deps.onProgress?.({ step: 'merge', branch, into, commits, fastForward });
+      held = tipTree ? null : await acquireMergeVerifyLock(deps);
+      deps.onProgress?.({ step: 'merge', branch, into, commits });
       // Kept even without a resolver: a conflict in the generated index alone needs none (IXD-12).
-      const merged = await git.merge(branch, fastForward ? 'ff-only' : 'merge', 'keep');
+      const merged = await git.merge(branch, 'no-ff', 'keep');
       const byHand = `merge it by hand (git merge ${branch}), then run ${again} again`;
       if (!merged.ok && !merged.kept) {
         throw new SpecrunError('git-failed', `Merging ${branch} into ${into} failed (aborted)`, [
@@ -297,10 +314,9 @@ export async function mergeInto(
           resolved = left;
         }
       }
-      merge = fastForward ? 'fast-forward' : 'merge-commit';
+      merge = 'merge-commit';
 
-      // Only a real merge makes a tree no task verified.
-      if (!fastForward) {
+      if (!tipTree) {
         const steps = finalVerifySteps(config, projects);
         const takenLock = held;
         held = null;
@@ -326,11 +342,32 @@ export async function mergeInto(
       }
     }
 
-    return { branch, into, merge, commits, resolved, verify };
+    const tags = config.tagOnClose ? await tagMergePoint(git, branch, specs) : [];
+    return { branch, into, merge, commits, resolved, verify, tags };
   } finally {
     // Only set when the merge or the conflict resolution ended before the verify took it over.
     held?.release();
   }
+}
+
+/** TGD-4/TGD-5: sets `spec/<spec>` on the merge point, moving a tag that points elsewhere. */
+async function tagMergePoint(
+  git: Git,
+  branch: string,
+  specs: readonly string[],
+): Promise<SpecTag[]> {
+  const commit = await git.mergePoint(branch);
+  if (commit === null) {
+    throw new SpecrunError('git-failed', `${branch} is not merged into HEAD — nothing to tag`);
+  }
+  const tags: SpecTag[] = [];
+  for (const spec of specs) {
+    const tag = `spec/${spec}`;
+    const current = await git.tagTarget(tag);
+    if (current !== commit) await git.setTag(tag, commit);
+    tags.push({ tag, commit, movedFrom: current === commit ? null : current });
+  }
+  return tags;
 }
 
 /** Waits for the machine's verify lock; an abort ends the close before anything is merged. */

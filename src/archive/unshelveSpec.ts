@@ -365,7 +365,7 @@ export async function unshelveSpec(
   if (!options.merge) return { ...result, closed: null };
 
   const merged = await mergeInto(
-    { branch, into, again: `specrun close ${name}`, logName: name },
+    { branch, into, again: `specrun close ${name}`, logName: name, specs: [name] },
     await projectsOnBranch(git, branch, relDir),
     deps,
   );

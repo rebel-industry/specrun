@@ -109,7 +109,13 @@ export async function closeAll(options: CloseAllOptions, deps: CloseDeps): Promi
   await refuseDirty(worktree, deps);
 
   const merged = await mergeInto(
-    { branch: SHARED_BRANCH, into: options.into, again: 'specrun close --all', logName: 'all' },
+    {
+      branch: SHARED_BRANCH,
+      into: options.into,
+      again: 'specrun close --all',
+      logName: 'all',
+      specs: members,
+    },
     projectsOfSpecs(root, config, members),
     deps,
   );

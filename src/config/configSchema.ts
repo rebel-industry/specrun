@@ -130,6 +130,8 @@ export const ConfigSchema = z
     improveEvery: z.number().int().positive().nullable().default(10),
     /** IMD-7: start an improve session after every run, as `run --improve` does. */
     improveAfterRun: z.boolean().default(false),
+    /** TGD-6: tag the merge commit of every close `spec/<spec>`; false: merge commit only. */
+    tagOnClose: z.boolean().default(true),
     /** MRD-1: `[]` is single-map mode (one feature map for the repo), otherwise project mode. */
     projects: z.array(ProjectSchema).default([]),
   })

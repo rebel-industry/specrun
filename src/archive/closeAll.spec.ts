@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeAdrOfSpecs } from '../../test/fixtures/adr.js';
@@ -68,7 +68,7 @@ describe('closeAll', () => {
     expect(result).toMatchObject({
       branch: 'specrun/all',
       into: 'main',
-      merge: 'fast-forward',
+      merge: 'merge-commit',
       removedWorktree: '.specrun/worktrees/.all',
     });
     expect(result.archived.map((a) => a.spec)).toEqual(['demo']);
@@ -76,6 +76,24 @@ describe('closeAll', () => {
     expect(existsSync(join(repo, 'feature.txt'))).toBe(true);
     expect(existsSync(shared)).toBe(false);
     expect(git(repo, 'branch', '--list')).not.toContain('specrun/all');
+  });
+
+  it('tags every member on the one merge commit', async () => {
+    const specs = join(shared, 'specrun', 'specs');
+    cpSync(join(specs, 'demo'), join(specs, 'billing'), { recursive: true });
+    writeFileSync(
+      join(specs, 'billing', 'events.jsonl'),
+      sharedRun.replace('"demo"', '"billing"') + doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1),
+    );
+    ranShared(doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1));
+
+    const result = await closeAll({ force: false }, { ...deps, repoRoot: repo });
+    const mergeCommit = git(repo, 'log', '--first-parent', '--merges', '-1', '--format=%H');
+    expect(result.archived.map((a) => a.spec).sort()).toEqual(['billing', 'demo']);
+    expect(result.tags.map((t) => t.tag).sort()).toEqual(['spec/billing', 'spec/demo']);
+    expect(result.tags.every((t) => t.commit === mergeCommit && t.movedFrom === null)).toBe(true);
+    expect(git(repo, 'rev-parse', 'refs/tags/spec/demo^{commit}')).toBe(mergeCommit);
+    expect(git(repo, 'rev-parse', 'refs/tags/spec/billing^{commit}')).toBe(mergeCommit);
   });
 
   it('refuses unfinished specs before merging', async () => {

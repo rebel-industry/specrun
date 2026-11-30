@@ -49,10 +49,8 @@ export interface CloseOverrides {
 
 export function progressLine(step: CloseStep): string {
   switch (step.step) {
-    case 'merge': {
-      const how = step.fastForward ? 'fast-forward' : 'merge commit';
-      return `merging ${step.branch} into ${step.into}: ${step.commits} commit(s), ${how}`;
-    }
+    case 'merge':
+      return `merging ${step.branch} into ${step.into}: ${step.commits} commit(s), merge commit`;
     case 'resolve':
       return (
         `conflicts in ${step.conflicts.join(', ')} — starting Claude Code to resolve them ` +
