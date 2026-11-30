@@ -144,6 +144,7 @@ with a `Specrun-Plan-Session` trailer and `commitTrailers`. An invalid spec stay
 ## Running
 
 ```sh
+specrun run                # list the specs that can be started
 specrun run <spec> [--task <id>] [--retry-blocked] [--base <ref>] [--model <alias>] [--account <name>] [-b] [--no-ui] [--chime | --no-chime] [-i | --improve | --no-improve]
 specrun run --all [--dry-run] [--retry-blocked] [--base <ref>] [--model <alias>] [--account <name>] [-b] [--no-ui] [--chime | --no-chime] [-i | --improve | --no-improve]
 ```

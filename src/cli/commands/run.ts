@@ -41,6 +41,7 @@ import {
   type ImproveRunOptions,
   type ImproveRunResult,
 } from '../../runner/improveRun.js';
+import { runnableSpecLines, runnableSpecs } from '../../runner/runnableSpecs.js';
 import { listSpecs } from '../../spec/loadSpec.js';
 import { createInkReporter, type InkReporter } from '../../ui/createInkReporter.js';
 import { afterRun, allDone, openTasks, type AfterRunInput } from '../afterRun.js';
@@ -192,8 +193,11 @@ export function buildRunOptions(
 }
 
 function checkFlags(spec: string | undefined, flags: RunFlags): void {
-  if ((spec === undefined) === (flags.all !== true)) {
+  if (spec !== undefined && flags.all === true) {
     throw new SpecrunError('spec-missing', 'Name a spec, or use --all');
+  }
+  if (spec === undefined && flags.task !== undefined) {
+    throw new SpecrunError('spec-invalid', '--task needs a spec');
   }
   if (flags.all === true && flags.task !== undefined) {
     throw new SpecrunError('spec-invalid', '--task needs a spec, not --all');
@@ -253,6 +257,13 @@ export function register(
     .action(async (spec: string | undefined, flags: RunFlags) => {
       checkFlags(spec, flags);
       const repoRoot = findRepoRoot(deps.cwd);
+      if (spec === undefined && flags.all !== true) {
+        // IMD-42: read-only; before accounts, config change checks and locks.
+        const setExit = overrides.setExitCode ?? ((code) => void (process.exitCode = code));
+        deps.stdout(runnableSpecLines(runnableSpecs(repoRoot, loadConfig(repoRoot))));
+        setExit(0);
+        return;
+      }
       await ensureConfig(repoRoot, deps);
       // SRD-41: replaced when a task commits a config change, so a run started afterwards uses it.
       let config = loadConfig(repoRoot);

@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { Command } from 'commander';
+import { stringify } from 'yaml';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createScriptedPrompter } from '../../../test/fakes/fakePrompter.js';
 import { captureDeps, makeTempRepo, writeDemoSpec } from '../../../test/fixtures/specRepo.js';
-import { doneTask } from '../../../test/fixtures/taskEvents.js';
+import { blockedTask, doneTask } from '../../../test/fixtures/taskEvents.js';
 import { SpecrunError } from '../../errors.js';
 import type { ImproveRunOptions, ImproveRunResult } from '../../runner/improveRun.js';
 import { nullReporter } from '../../runner/reporter.js';
@@ -387,13 +388,70 @@ describe('specrun run', () => {
   });
 
   it('refuses a spec together with --all, --task with --all and --dry-run without it', async () => {
-    for (const args of [['demo', '--all'], ['--all', '--task', 'D-1'], ['demo', '--dry-run'], []]) {
+    for (const args of [
+      ['demo', '--all'],
+      ['--all', '--task', 'D-1'],
+      ['demo', '--dry-run'],
+      ['--task', 'D-1'],
+    ]) {
       const program = new Command('specrun');
       register(program, captureDeps(dir), { isTTY: false, keepAwake: false });
       await expect(program.parseAsync(['node', 'specrun', 'run', ...args])).rejects.toBeInstanceOf(
         SpecrunError,
       );
     }
+  });
+
+  it('lists runnable specs on a bare run and starts nothing', async () => {
+    const specs = join(dir, 'specrun', 'specs');
+    const addSpec = (name: string, log: string): void => {
+      mkdirSync(join(specs, name, 'tasks'), { recursive: true });
+      writeFileSync(
+        join(specs, name, 'tasks.yaml'),
+        stringify({
+          title: name,
+          tasks: [{ id: 'X-1', title: 'One', phase: 1, needs: [], model: 'default', size: 'S' }],
+        }),
+      );
+      writeFileSync(join(specs, name, 'tasks', 'X-1.md'), '# X-1\n');
+      writeFileSync(join(specs, name, 'events.jsonl'), log);
+    };
+    addSpec('billing', blockedTask('X-1'));
+    addSpec('archive-me', doneTask('X-1', 1, 0));
+    const cliDeps = captureDeps(dir);
+    const exit: number[] = [];
+    const program = new Command('specrun');
+    const never = (): Promise<never> => Promise.reject(new Error('started a session'));
+    register(program, cliDeps, {
+      isTTY: false,
+      keepAwake: false,
+      runSpec: never,
+      runAll: never,
+      setExitCode: (code) => void exit.push(code),
+    });
+    await program.parseAsync(['node', 'specrun', 'run']);
+    expect(cliDeps.out.join('')).toBe(
+      [
+        'Ready to run:',
+        '  billing --retry-blocked  0/1  1 runnable',
+        '  demo                     0/2  1 runnable',
+        'Run one: specrun run <spec>',
+        '',
+      ].join('\n'),
+    );
+    expect(exit).toEqual([0]);
+  });
+
+  it('prints Nothing to run on a bare run when no spec has work', async () => {
+    writeFileSync(
+      join(dir, 'specrun', 'specs', 'demo', 'events.jsonl'),
+      doneTask('D-1', 1, 0) + doneTask('D-2', 1, 0),
+    );
+    const cliDeps = captureDeps(dir);
+    const program = new Command('specrun');
+    register(program, cliDeps, { isTTY: false, keepAwake: false, setExitCode: () => undefined });
+    await program.parseAsync(['node', 'specrun', 'run']);
+    expect(cliDeps.out.join('')).toBe('Nothing to run\n');
   });
 
   it('asks the questions only after a complete run on a terminal', async () => {
