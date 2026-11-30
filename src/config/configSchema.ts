@@ -10,7 +10,7 @@ const TurnsSchema = z.tuple([z.number().int().nonnegative(), z.number().int().po
 export const SizeSchema = z.strictObject({
   turns: TurnsSchema.refine(([min, max]) => min <= max, { message: 'min must be ≤ max' }),
   usd: z.number().positive(),
-  /** CTD-5: context size at which a session of this size compacts; unset: never. */
+  /** CTD-5: compaction window; the SDK compacts some 20–35k tokens before the context reaches it; unset: never. */
   compactAt: z.number().int().min(100_000).max(1_000_000).optional(),
 });
 export type Size = z.infer<typeof SizeSchema>;
