@@ -89,6 +89,8 @@ Prefix `TGD-`.
 | TGD-8  | Texts                 | Progress: `merging <branch> into <into>: <n> commit(s), merge commit`. Report, after the archive and deleted-branch lines, one line per tag: `  tagged spec/<spec> — undo the spec with: git revert -m 1 spec/<spec>`, or for a moved tag `  moved tag spec/<spec> from <sha7> — undo the spec with: git revert -m 1 spec/<spec>`. No line with `tagOnClose: false`. Same lines in `close`, `close --all` and a merging `unshelve`. |
 | TGD-9  | No squash             | Specs are not squash-merged: archived review and improve sessions look up per-task commits (§2 "Why not squash"). The rollback handle is the merge commit plus the spec tag.                                                                                                                                                                                                                                                        |
 | TGD-10 | Docs                  | Dated notes `(2026-11-30)` on SRD-30, SRD-32 and SRD-36 in `docs/v1/README.md`; the repo `README.md` (close sections, command table, config table row `tagOnClose`); feature docs `specs/lifecycle` and `setup/config`. No ADR — it extends the SRD rows of close.                                                                                                                                                                  |
+| TGD-11 | Report order          | Decided in review 2026-12-01 (TG-2 deviation, overturned): the living-docs hint of the archive report prints once, last before the remote-branch and `Nothing was pushed` lines, after every indented detail line (history, removed worktree, deleted branch, spec tags) in `archive`, `close`, `close --all` and `unshelve`. Fix task TG-4.                                                                                        |
+| TGD-12 | Keywords              | Decided in review 2026-12-01 (TG-3 deviation, confirmed): `specs/lifecycle` drops the keyword `improve offer` to make room for `tag` (max 8); `improve offer` moves to `insights/improve`, which owns the offer. Fix task TG-4.                                                                                                                                                                                                     |
 
 ### UI/UX
 
@@ -138,6 +140,8 @@ Answered by the product owner on 2026-11-30.
 | Q6  | Lightweight or annotated?                                                                   | **Lightweight** (TGD-3)                                                  |
 | Q7  | Tag already exists elsewhere?                                                               | **Move it** (TGD-5)                                                      |
 | Q8  | Texts and the rest of the approach (no verify for a former fast-forward, no tag on shelve)? | **As proposed** (TGD-2, TGD-7, TGD-8)                                    |
+| Q9  | Tag line after the living-docs hint (review 2026-12-01)?                                    | **Hint goes last** (TGD-11)                                              |
+| Q10 | Keyword `improve offer` dropped (review 2026-12-01)?                                        | **Confirmed; moves to insights/improve** (TGD-12)                        |
 
 ## 6. Out of scope
 

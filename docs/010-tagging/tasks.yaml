@@ -26,3 +26,9 @@ tasks:
     needs: all
     size: S
     features: [specs/lifecycle, setup/config]
+  - id: TG-4
+    phase: 1
+    title: Living-docs hint last in reports; improve offer keyword
+    needs: [TG-2]
+    size: XS
+    features: [specs/lifecycle, insights/improve]
