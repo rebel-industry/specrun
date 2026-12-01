@@ -1,5 +1,7 @@
 # Spec tags on close
 
+> Archived on 2026-12-01 by `specrun archive`. The full spec folder (briefs, prompts, run log) is in git at `a644927`: `git ls-tree -r --name-only a644927 -- docs/010-tagging`.
+
 Closing a spec always leaves a merge commit on the target branch and tags it `spec/<spec>`, so a
 spec that broke something can be undone in one step (`git revert -m 1 spec/<spec>`, or
 `git reset --hard spec/<spec>^1`). The per-task commits stay in history; nothing is squashed or

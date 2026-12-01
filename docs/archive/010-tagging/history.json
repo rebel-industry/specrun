@@ -1,0 +1,161 @@
+{
+  "version": 1,
+  "spec": "010-tagging",
+  "title": "Spec tags on close",
+  "archivedAt": "2026-12-01T05:59:43.501Z",
+  "commit": "a6449272ecf4cde470b3dd794c11cd006f99b252",
+  "outcome": {
+    "kind": "merged",
+    "shelved": null
+  },
+  "planning": {
+    "sessions": 1,
+    "turns": 31,
+    "inputTokens": 64,
+    "outputTokens": 29586,
+    "cacheRead": 2373932,
+    "cacheWrite": 87341,
+    "peakContext": 114950,
+    "subagentTokens": 0
+  },
+  "verify": {
+    "runs": 4,
+    "failed": 0,
+    "sumMs": 201715,
+    "p50Ms": 48820,
+    "p90Ms": 55147,
+    "maxMs": 55147,
+    "sessionMs": 730453,
+    "steps": [
+      {
+        "name": "typecheck",
+        "runs": 4,
+        "failed": 0,
+        "sumMs": 2573,
+        "p50Ms": 606,
+        "p90Ms": 727,
+        "maxMs": 727,
+        "flaky": 0
+      },
+      {
+        "name": "test",
+        "runs": 4,
+        "failed": 0,
+        "sumMs": 180752,
+        "p50Ms": 43712,
+        "p90Ms": 49411,
+        "maxMs": 49411,
+        "flaky": 0
+      },
+      {
+        "name": "format",
+        "runs": 4,
+        "failed": 0,
+        "sumMs": 14508,
+        "p50Ms": 3606,
+        "p90Ms": 3924,
+        "maxMs": 3924,
+        "flaky": 0
+      },
+      {
+        "name": "features",
+        "runs": 4,
+        "failed": 0,
+        "sumMs": 3882,
+        "p50Ms": 827,
+        "p90Ms": 1163,
+        "maxMs": 1163,
+        "flaky": 0
+      }
+    ]
+  },
+  "projects": [],
+  "samples": [
+    {
+      "spec": "010-tagging",
+      "task": "TG-1",
+      "model": "strong",
+      "size": "L",
+      "turns": 21,
+      "costUsd": 1.0731663,
+      "peakContext": 68779,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "010-tagging",
+      "task": "TG-2",
+      "model": "default",
+      "size": "S",
+      "turns": 9,
+      "costUsd": 0.13997939999999998,
+      "peakContext": 25129,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "010-tagging",
+      "task": "TG-3",
+      "model": "default",
+      "size": "S",
+      "turns": 9,
+      "costUsd": 0.1273994,
+      "peakContext": 22235,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "010-tagging",
+      "task": "TG-4",
+      "model": "default",
+      "size": "XS",
+      "turns": 24,
+      "costUsd": 0.2502964000000001,
+      "peakContext": 30699,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": true
+    }
+  ],
+  "deviations": [
+    {
+      "spec": "010-tagging",
+      "task": "TG-2",
+      "kind": "scope",
+      "decision": null,
+      "what": "The tag line is not the very last line of a close report: archiveLines' hint line about living docs can follow the removed-worktree line, and the tag line comes after it; only 'Nothing was pushed' follows.",
+      "why": "The hint is part of archiveLines output, which the brief says to leave unchanged; the tag lines are appended after the deleted-branch/removed line as specified.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "010-tagging",
+      "task": "TG-3",
+      "kind": "scope",
+      "decision": null,
+      "what": "Removed the keyword 'improve offer' from specs/lifecycle and regenerated docs/INDEX.md",
+      "why": "Adding the keyword 'tag' made 9 keywords; specrun check requires 3–8.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "010-tagging",
+      "task": "TG-3",
+      "kind": "scope",
+      "decision": null,
+      "what": "Prettier re-aligned the SRD table in docs/v1/README.md, so its diff touches many rows",
+      "why": "The table column widths changed with the longer SRD-30 row; Prettier is the formatting source of truth.",
+      "question": null,
+      "reviewed": true
+    }
+  ],
+  "improvements": [],
+  "improve": null
+}
