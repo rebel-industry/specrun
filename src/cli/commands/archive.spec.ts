@@ -49,6 +49,7 @@ describe('specrun archive', () => {
       /^Archived demo → specrun\/specs\/archive\/demo \(commit [0-9a-f]{7}\)\n/,
     );
     expect(output).toContain('history.json: 2 task samples, 0 deviations');
+    expect(output.trimEnd().split('\n').at(-1)).toMatch(/^Move behaviour that still holds/);
     expect(existsSync(specDir)).toBe(false);
   });
 

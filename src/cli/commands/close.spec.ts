@@ -64,7 +64,47 @@ describe('specrun close', () => {
     expect(out).toContain('Nothing was pushed');
     const undo = 'undo the spec with: git revert -m 1 spec/demo';
     const lines = out.trimEnd().split('\n');
-    expect(lines.at(-2)).toBe(`  tagged spec/demo — ${undo}`);
+    expect(lines.at(-3)).toBe(`  tagged spec/demo — ${undo}`);
+    expect(lines.at(-2)).toBe(
+      'Move behaviour that still holds into the living docs — the archive is hidden from search (.ignore).',
+    );
+    expect(out.split(lines.at(-2) as string).length - 1).toBe(1);
+  });
+
+  it('prints the living-docs hint once for close --all with two specs', async () => {
+    const hint = 'Move behaviour that still holds into the living docs';
+    const sharedRun = eventLine({
+      t: 'run.started',
+      spec: 'demo',
+      branch: 'specrun/all',
+      base: 'HEAD',
+      version: '0.0.0',
+      options: { workspace: 'shared' },
+    });
+    git(repo, 'worktree', 'remove', '--force', join(repo, '.specrun', 'worktrees', 'demo'));
+    git(repo, 'branch', '-D', 'specrun/demo');
+    const shared = join(repo, '.specrun', 'worktrees', '.all');
+    git(repo, 'worktree', 'add', '-q', '-b', 'specrun/all', shared);
+    const specs = join(shared, 'specrun', 'specs');
+    cpSync(join(specs, 'demo'), join(specs, 'billing'), { recursive: true });
+    const done = doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1);
+    writeFileSync(
+      join(specs, 'billing', 'events.jsonl'),
+      sharedRun.replace('"demo"', '"billing"') + done,
+    );
+    writeFileSync(join(specs, 'demo', 'events.jsonl'), sharedRun + done);
+    writeFileSync(join(shared, 'feature.txt'), 'feature\n');
+    git(shared, 'add', '-A');
+    git(shared, 'commit', '-q', '-m', 'feat: both');
+    const deps = captureDeps(repo);
+    const program = new Command('specrun');
+    register(program, deps, { run, isAlive: () => false });
+    await program.parseAsync(['node', 'specrun', 'close', '--all']);
+
+    const lines = deps.out.join('').trimEnd().split('\n');
+    expect(lines.filter((line) => line.startsWith(hint))).toHaveLength(1);
+    expect(lines.at(-2)).toMatch(/^Move behaviour/);
+    expect(lines.at(-1)).toMatch(/^Nothing was pushed/);
   });
 
   it('reports a moved tag with the commit it was at', async () => {

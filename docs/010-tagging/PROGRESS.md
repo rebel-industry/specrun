@@ -2,11 +2,12 @@
 
 # Spec tags on close — Progress
 
-| Phase | Task | Title                                             | Size | Model   | Status | Sessions | Turns | Peak ctx | Cost  | Commit  | Summary                                                                                                                                                                                                                      |
-| ----- | ---- | ------------------------------------------------- | ---- | ------- | ------ | -------- | ----- | -------- | ----- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| 1     | TG-1 | Merge commit and spec tag in mergeInto            | L    | strong  | done   | 1        | 21    | 69k      | $1.07 | f740724 | mergeInto now always merges with --no-ff (verify skipped when HEAD was an ancestor of the branch), then tags the merge point spec/<spec> for every closed spec (moving a stale tag), gated by the new tagOnClose config key. |
-| 1     | TG-2 | Close and unshelve report the merge and spec tags | S    | default | done   | 1        | 9     | 25k      | $0.14 | 7f45c2b | Close, close --all and merging unshelve now report spec tag lines (tagged / moved tag) with the revert command.                                                                                                              |
-| 1     | TG-3 | Update the feature map and docs                   | S    | default | done   | 1        | 9     | 22k      | $0.13 | c339293 | Updated README, SRD-30/32/36 notes, lifecycle and config feature docs for the spec tag and --no-ff close.                                                                                                                    |
+| Phase | Task | Title                                                   | Size | Model   | Status             | Sessions | Turns | Peak ctx | Cost  | Commit  | Summary                                                                                                                                                                                                                                   |
+| ----- | ---- | ------------------------------------------------------- | ---- | ------- | ------------------ | -------- | ----- | -------- | ----- | ------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 1     | TG-1 | Merge commit and spec tag in mergeInto                  | L    | strong  | done               | 1        | 21    | 69k      | $1.07 | f740724 | mergeInto now always merges with --no-ff (verify skipped when HEAD was an ancestor of the branch), then tags the merge point spec/<spec> for every closed spec (moving a stale tag), gated by the new tagOnClose config key.              |
+| 1     | TG-2 | Close and unshelve report the merge and spec tags       | S    | default | done               | 1        | 9     | 25k      | $0.14 | 7f45c2b | Close, close --all and merging unshelve now report spec tag lines (tagged / moved tag) with the revert command.                                                                                                                           |
+| 1     | TG-4 | Living-docs hint last in reports; improve offer keyword | XS   | default | done (over budget) | 1        | 24    | 31k      | $0.25 | —       | The living-docs hint now prints once, after the tag lines and before the remote-branch and `Nothing was pushed` lines, in `archive`, `close <spec>`, `close --all` and `unshelve`; `insights/improve` gained the keyword `improve offer`. |
+| 1     | TG-3 | Update the feature map and docs                         | S    | default | done               | 1        | 9     | 22k      | $0.13 | c339293 | Updated README, SRD-30/32/36 notes, lifecycle and config feature docs for the spec tag and --no-ff close.                                                                                                                                 |
 
 ## Deviations
 
@@ -16,5 +17,5 @@
 
 ## Totals
 
-- Tasks: 3 (3 done · 0 blocked · 0 interrupted · 0 todo)
-- Sessions: 3 · Turns: 39 · Cost: $1.34 · Time: 7m
+- Tasks: 4 (4 done · 0 blocked · 0 interrupted · 0 todo)
+- Sessions: 4 · Turns: 63 · Cost: $1.59 · Time: 12m

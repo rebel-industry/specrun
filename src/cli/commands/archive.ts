@@ -7,6 +7,10 @@ import type { CliDeps } from '../cliDeps.js';
 import { offerImprove } from '../offerImprove.js';
 import type { ImproveOverrides } from './improve.js';
 
+/** Printed once per report, after every indented detail line. */
+export const LIVING_DOCS_HINT =
+  'Move behaviour that still holds into the living docs — the archive is hidden from search (.ignore).';
+
 /** The report of an archive, shared with `specrun close`. */
 export function archiveLines(name: string, result: ArchiveResult): string[] {
   const lines = [`Archived ${name} → ${result.archiveDir} (commit ${result.commit.slice(0, 7)})`];
@@ -19,9 +23,6 @@ export function archiveLines(name: string, result: ArchiveResult): string[] {
     lines.push(`  removed worktree ${result.removed.worktree} and branch ${result.removed.branch}`);
   }
   if (result.forced.length > 0) lines.push(`  forced: ${result.forced.join(', ')}`);
-  lines.push(
-    'Move behaviour that still holds into the living docs — the archive is hidden from search (.ignore).',
-  );
   return lines;
 }
 
@@ -42,7 +43,7 @@ export function register(
         { spec: name, force: flags.force === true },
         { repoRoot, config, run: runCommand, now: deps.now, isAlive: isProcessAlive },
       );
-      deps.stdout(`${archiveLines(name, result).join('\n')}\n`);
+      deps.stdout(`${[...archiveLines(name, result), LIVING_DOCS_HINT].join('\n')}\n`);
       await offerImprove(
         { repoRoot, config, archived: [name] },
         deps,

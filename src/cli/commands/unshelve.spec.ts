@@ -85,7 +85,11 @@ async function unshelve(
 describe('specrun unshelve', () => {
   it('reports the spec tag after a merge', async () => {
     const tag = '  tagged spec/demo — undo the spec with: git revert -m 1 spec/demo';
-    expect((await unshelve([], [])).out).toContain(tag);
+    const { out } = await unshelve([], []);
+    expect(out).toContain(tag);
+    expect(out).toContain(
+      `${tag}\nMove behaviour that still holds into the living docs — the archive is hidden from search (.ignore).\n`,
+    );
   });
 
   it('reports no spec tag after --no-merge', async () => {

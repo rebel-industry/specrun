@@ -12,7 +12,7 @@ import { withAbortOnSignal } from '../abortOnSignal.js';
 import { machineVerifyLock, type CliDeps } from '../cliDeps.js';
 import { conflictResolvers } from '../conflictSession.js';
 import { offerImprove } from '../offerImprove.js';
-import { archiveLines } from './archive.js';
+import { archiveLines, LIVING_DOCS_HINT } from './archive.js';
 import {
   merged,
   progressLine as closeProgressLine,
@@ -68,7 +68,7 @@ export function unshelveLines(name: string, result: UnshelveResult): string[] {
     ...archiveLines(name, closed.archive),
   );
   if (closed.deletedBranch !== null) lines.push(`  deleted branch ${closed.deletedBranch}`);
-  lines.push(...tagLines(closed));
+  lines.push(...tagLines(closed), LIVING_DOCS_HINT);
   if (result.remote !== null) {
     lines.push(
       `The remote branch stays — git push ${result.remote} --delete ${result.branch} to remove it.`,

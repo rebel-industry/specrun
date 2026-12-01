@@ -28,6 +28,7 @@ tests:
   - src/session/improvePrompt.spec.ts
 specs:
   - 008-improve
+  - 010-tagging
 keywords:
   - improve
   - improve session
@@ -36,6 +37,7 @@ keywords:
   - improveAfterRun
   - architecture
   - specrun improve
+  - improve offer
 ---
 
 # Improve sessions

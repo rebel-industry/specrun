@@ -4,7 +4,7 @@
 
 ## Features
 
-- `insights/improve` Improve sessions [improve, improve session, improvement, improveEvery, improveAfterRun, architecture, specrun improve] — Look for refactorings after specs finish and settle them in the review
+- `insights/improve` Improve sessions [improve, improve session, improvement, improveEvery, improveAfterRun, architecture, specrun improve, improve offer] — Look for refactorings after specs finish and settle them in the review
 - `insights/review` Deviation review [review, deviations, verdict, overturn, proposed ADR, specrun review, improvement] — Settle agents' reported deviations with Claude Code
 - `insights/run-log` Run log and analytics [run log, events.jsonl, PROGRESS.md, analytics, task status, transcript, improve.finished] — See task status, progress and session analytics derived from the run log
 - `insights/stats` Stats, deviations and feedback [stats, cost, deviations, feedback, history, calibration, projects, improve] — See cost and deviations of finished runs and get improvement proposals

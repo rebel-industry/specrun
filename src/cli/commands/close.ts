@@ -32,7 +32,7 @@ import { stepDuration } from '../eventLines.js';
 import { offerImprove } from '../offerImprove.js';
 import { createRunExecutor } from '../runExecutor.js';
 import { settle } from '../settle.js';
-import { archiveLines } from './archive.js';
+import { archiveLines, LIVING_DOCS_HINT } from './archive.js';
 import { runReview } from './review.js';
 
 /** Seams for tests: git and the verify commands, the lock owner check and the Claude Code process. */
@@ -218,6 +218,7 @@ export async function runClose(
           ...result.archived.flatMap(({ spec, archive }) => archiveLines(spec, archive)),
           `  removed ${worktree}branch ${result.branch}`,
           ...tagLines(result),
+          LIVING_DOCS_HINT,
         ],
       };
     }
@@ -231,6 +232,7 @@ export async function runClose(
         ...archiveLines(target.spec, result.archive),
         ...(result.deletedBranch === null ? [] : [`  deleted branch ${result.deletedBranch}`]),
         ...tagLines(result),
+        LIVING_DOCS_HINT,
       ],
     };
   };
