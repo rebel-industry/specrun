@@ -5,7 +5,7 @@ import { createRequire } from 'node:module';
 import { dirname, join, relative } from 'node:path';
 import type { Config } from '../config/configSchema.js';
 import { SpecrunError } from '../errors.js';
-import { runsShared } from '../git/workspace.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 import { systemClock } from '../limits/clock.js';
 import { keepAwake } from '../limits/keepAwake.js';
 import { createUsageStore } from '../limits/usageStore.js';
@@ -283,7 +283,7 @@ export async function createRunExecutor(
               buildRunOptions(
                 spec,
                 runFlags,
-                runsShared(repoRoot, config, spec) ? 'shared' : 'own',
+                specWorkspace({ repoRoot, config }, spec).shared ? 'shared' : 'own',
               ),
               runDeps,
             );

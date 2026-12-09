@@ -6,11 +6,11 @@ depends_on:
   - setup/config
 code:
   - src/git/worktree.ts
-  - src/git/workspace.ts
+  - src/workspace/specWorkspace.ts
   - src/git/ensureLine.ts
 tests:
   - src/git/worktree.spec.ts
-  - src/git/workspace.spec.ts
+  - src/workspace/specWorkspace.spec.ts
 specs: []
 keywords:
   - worktree

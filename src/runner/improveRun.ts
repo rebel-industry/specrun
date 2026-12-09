@@ -5,7 +5,12 @@ import type { Improvement, ImproveStats, NewEvent, SpecrunEvent } from '../event
 import { EVENTS_FILE, createEventStore, type EventStore } from '../events/eventStore.js';
 import { deriveState } from '../events/taskState.js';
 import { createGit, type Git } from '../git/git.js';
-import { runsShared, sharedWorktreePath, SHARED_ID } from '../git/workspace.js';
+import {
+  CHECKOUT_LOCK,
+  specWorkspace,
+  sharedWorktreePath,
+  SHARED_ID,
+} from '../workspace/specWorkspace.js';
 import { worktreePath } from '../git/worktree.js';
 import { NO_USAGE_STORE } from '../limits/usageStore.js';
 import type { UsageSnapshot } from '../limits/usage.js';
@@ -29,7 +34,7 @@ import { deviationEntries, deviationId } from '../stats/aggregate.js';
 import { createAccountPool, type RunAccount } from './accountPool.js';
 import { acquireLock, isProcessAlive, lockFile, type Lock } from './lock.js';
 import { IMPROVE_ACTIVITY } from './reporter.js';
-import { CHECKOUT_LOCK, toolDetail, type RunSpecDeps } from './runSpec.js';
+import { toolDetail, type RunSpecDeps } from './runSpec.js';
 import { NO_STOP } from './stopRequest.js';
 
 export interface ImproveRunOptions {
@@ -137,7 +142,7 @@ function workspaceOf(
   specs: number,
 ): { cwd: string; shared: boolean } {
   const { repoRoot, config } = deps;
-  const shared = specs > 1 || runsShared(repoRoot, config, owner);
+  const shared = specs > 1 || specWorkspace({ repoRoot, config }, owner).shared;
   if (!config.worktree) return { cwd: repoRoot, shared };
   return { cwd: shared ? sharedWorktreePath(repoRoot) : worktreePath(repoRoot, owner), shared };
 }

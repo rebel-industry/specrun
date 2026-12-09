@@ -3,7 +3,12 @@ import { relative } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { refuseProposedAdrs, uniqueIds } from '../adr/proposedAdrs.js';
 import { createGit } from '../git/git.js';
-import { ranShared, SHARED_BRANCH, SHARED_ID, sharedWorktreePath } from '../git/workspace.js';
+import {
+  ranShared,
+  SHARED_BRANCH,
+  SHARED_ID,
+  sharedWorktreePath,
+} from '../workspace/specWorkspace.js';
 import { lockFile, readLockPid } from '../runner/lock.js';
 import { listSpecs } from '../spec/loadSpec.js';
 import { projectsOfSpecs } from '../spec/specProjects.js';

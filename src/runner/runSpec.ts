@@ -26,7 +26,7 @@ import {
 import { buildCommitMessage } from '../git/commitMessage.js';
 import { recordAnalytics } from '../analytics/recordAnalytics.js';
 import { createGit } from '../git/git.js';
-import { SHARED_BRANCH, SHARED_ID } from '../git/workspace.js';
+import { CHECKOUT_LOCK, SHARED_BRANCH, SHARED_ID } from '../workspace/specWorkspace.js';
 import { ensureCheckout, ensureWorktree, type WorktreeStep } from '../git/worktree.js';
 import { isTransientError, TRANSIENT_WAITS_MS } from '../session/transientError.js';
 import type { Clock } from '../limits/clock.js';
@@ -190,9 +190,6 @@ export function toolDetail(input: unknown): string {
   const detail = file_path ?? path ?? command ?? pattern ?? description ?? '';
   return detail.split('\n')[0] ?? '';
 }
-
-/** Every spec run in place shares the main checkout, so only one of them may run at a time. */
-export const CHECKOUT_LOCK = '.checkout';
 
 export function workspacePhase(repoRoot: string, step: WorktreeStep): RunPhase {
   switch (step.step) {

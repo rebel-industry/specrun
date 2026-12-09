@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { createGit } from '../git/git.js';
-import { runsShared, SHARED_BRANCH } from '../git/workspace.js';
+import { specWorkspace, SHARED_BRANCH } from '../workspace/specWorkspace.js';
 import { worktreePath } from '../git/worktree.js';
 import { lockFile, readLockPid } from '../runner/lock.js';
 import { loadSpec, specDir } from '../spec/loadSpec.js';
@@ -71,7 +71,7 @@ export async function shelveSpec(options: ShelveOptions, deps: ShelveDeps): Prom
       'let it finish or stop it before shelving',
     ]);
   }
-  if (runsShared(repoRoot, config, name)) {
+  if (specWorkspace({ repoRoot, config }, name).shared) {
     throw new SpecrunError('spec-invalid', `"${name}" runs on ${SHARED_BRANCH} with other specs`, [
       'shelving a spec of specrun run --all is not supported',
     ]);

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { refuseProposedAdrs } from '../adr/proposedAdrs.js';
 import { createGit, type Git } from '../git/git.js';
-import { runsShared, SHARED_BRANCH } from '../git/workspace.js';
+import { specWorkspace, SHARED_BRANCH } from '../workspace/specWorkspace.js';
 import { PROTECTED_BRANCHES, worktreePath } from '../git/worktree.js';
 import { resolveIndexConflict } from '../index/resolveIndexConflict.js';
 import { lockFile, readLockPid } from '../runner/lock.js';
@@ -142,7 +142,7 @@ async function locateClosable(name: string, deps: CloseDeps): Promise<ClosableSp
     ]);
   }
   // SRD-32: its branch holds the other specs' work too.
-  if (runsShared(repoRoot, config, name)) {
+  if (specWorkspace({ repoRoot, config }, name).shared) {
     throw new SpecrunError('spec-invalid', `"${name}" runs on ${SHARED_BRANCH} with other specs`, [
       'close them together with specrun close --all',
     ]);

@@ -5,7 +5,12 @@ import { SpecrunError } from '../errors.js';
 import { EVENTS_FILE, readEvents } from '../events/eventStore.js';
 import { deriveState, runnableTasks, type SpecState } from '../events/taskState.js';
 import { createGit } from '../git/git.js';
-import { SHARED_BRANCH, SHARED_ID, sharedWorktreePath } from '../git/workspace.js';
+import {
+  CHECKOUT_LOCK,
+  SHARED_BRANCH,
+  SHARED_ID,
+  sharedWorktreePath,
+} from '../workspace/specWorkspace.js';
 import {
   ensureCheckout,
   ensureWorktree,
@@ -21,7 +26,6 @@ import { acquireLock, isProcessAlive, lockFile, type Lock } from './lock.js';
 import { resolveMerge } from './resolveMerge.js';
 import type { RunReporter } from './reporter.js';
 import {
-  CHECKOUT_LOCK,
   runSpec,
   workspacePhase,
   type RunResult,

@@ -24,7 +24,7 @@ import { isProcessAlive, lockFile, readLockPid } from '../../runner/lock.js';
 import { formatUsd } from '../../progress/renderProgress.js';
 import { SpecrunError } from '../../errors.js';
 import { mergedSpecs, specsUntilOffer } from '../../improve/mergedSpecs.js';
-import { SHARED_BRANCH } from '../../git/workspace.js';
+import { SHARED_BRANCH } from '../../workspace/specWorkspace.js';
 import { listSpecs, loadSpec } from '../../spec/loadSpec.js';
 import type { Config } from '../../config/configSchema.js';
 import { activeSpecFiles, type ActiveSpecFiles, type CliDeps } from '../cliDeps.js';

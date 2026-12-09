@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import type { Command } from 'commander';
 import { CONFIG_FILE, loadConfig, findRepoRoot } from '../../config/loadConfig.js';
 import { SpecrunError } from '../../errors.js';
-import { runsShared } from '../../git/workspace.js';
+import { specWorkspace } from '../../workspace/specWorkspace.js';
 import { runCommand } from '../../process/run.js';
 import { planAll } from '../../runner/runAll.js';
 import { runnableSpecLines, runnableSpecs } from '../../runner/runnableSpecs.js';
@@ -133,7 +133,7 @@ export function register(
       const isTTY = overrides.isTTY ?? process.stdout.isTTY === true;
       const answerable = flags.ui && isTTY && deps.interactive;
       if (code !== 0 || !answerable || !allDone(repoRoot, config, specs)) return;
-      const shared = spec === undefined || runsShared(repoRoot, config, spec);
+      const shared = spec === undefined || specWorkspace({ repoRoot, config }, spec).shared;
       await (overrides.afterRun ?? afterRun)(
         {
           repoRoot,

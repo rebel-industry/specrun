@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { archiveRoot } from '../archive/history.js';
 import type { Config } from '../config/configSchema.js';
 import { SpecrunError } from '../errors.js';
-import { specWorkspace } from '../git/workspace.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 import { specDir } from '../spec/loadSpec.js';
 
 const NAME_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -55,7 +55,7 @@ export function resolvePlanFolder(repoRoot: string, config: Config, name: string
   const archived = folderNames(archiveRoot(repoRoot, config)).find(matches);
   const active = folderNames(root).find(matches);
   if (active !== undefined) {
-    if (specWorkspace(repoRoot, config, active).kind !== 'checkout') {
+    if (specWorkspace({ repoRoot, config }, active).kind !== 'checkout') {
       throw new SpecrunError('spec-invalid', `Spec "${active}" has a worktree`, [
         'edit the spec in its worktree',
       ]);
