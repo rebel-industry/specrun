@@ -172,10 +172,7 @@ export async function verifiedMerge(
 
     let verify: VerifyResult | null = null;
     if (!tipTree) {
-      // runVerify releases the lock it is handed; from here on it is no longer ours to release.
-      const taken = held;
-      held = null;
-      verify = await verifyMerge(context, taken);
+      verify = await verifyMerge(context);
     }
     const tags = await tagMergePoint(git, config, input);
     return {
@@ -347,7 +344,7 @@ async function undo(context: MergeContext): Promise<void> {
 }
 
 /** VMD-3/VMD-6: verifies the merged tree; a red verify keeps or undoes the merge and throws. */
-async function verifyMerge(context: MergeContext, lock: Lock | null): Promise<VerifyResult> {
+async function verifyMerge(context: MergeContext): Promise<VerifyResult> {
   const { input, config, into } = context;
   const steps = finalVerifySteps(config, input.projects);
   input.onProgress?.({ step: 'verify', steps: steps.map((step) => step.name) });
@@ -357,7 +354,6 @@ async function verifyMerge(context: MergeContext, lock: Lock | null): Promise<Ve
     logFile: input.logFile,
     run: context.run,
     onStep: (finished) => input.onProgress?.({ step: 'verify-step', finished }),
-    ...(lock === null ? {} : { lock: () => Promise.resolve(lock) }),
   });
   if (verify.ok) return verify;
   const summary = verify.summary.split('\n');

@@ -2,7 +2,6 @@ import { appendFile, mkdir, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import type { Config } from '../config/configSchema.js';
 import { runShell, type ProcessRunner } from '../process/run.js';
-import type { Lock } from '../runner/lock.js';
 
 export type VerifyStep = Config['verify'][number];
 
@@ -67,11 +66,6 @@ export interface RunVerifyInput {
   run: ProcessRunner;
   /** After each step; `next` is the step that runs now, null when this was the last one. */
   onStep?: (finished: VerifyStepResult, next: string | null) => void;
-  /**
-   * CTD-10: taken before the first step (waiting is not part of `durationMs`) and released after
-   * the last one, reruns included, also on an error. Without it nothing is locked.
-   */
-  lock?: () => Promise<Lock>;
 }
 
 const MAX_SUMMARY_LINES = 80;
@@ -118,15 +112,6 @@ function logSection(title: string, output: string): string {
 }
 
 export async function runVerify(input: RunVerifyInput): Promise<VerifyResult> {
-  const lock = input.lock === undefined ? null : await input.lock();
-  try {
-    return await runSteps(input);
-  } finally {
-    lock?.release();
-  }
-}
-
-async function runSteps(input: RunVerifyInput): Promise<VerifyResult> {
   const { steps, cwd, logFile, run } = input;
   await mkdir(dirname(logFile), { recursive: true });
   await writeFile(logFile, '');

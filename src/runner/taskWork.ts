@@ -25,7 +25,7 @@ import type { LoadedSpec } from '../spec/loadSpec.js';
 import type { SpecTask } from '../spec/specSchema.js';
 import { specProjects, taskProjects } from '../spec/specProjects.js';
 import { runVerify, verifySteps, type VerifyResult } from '../verify/verify.js';
-import type { VerifyLock } from '../verify/verifyLock.js';
+import { holdVerifyLock, type VerifyLock } from '../verify/verifyLock.js';
 import {
   configDeviation,
   invalidConfigResult,
@@ -327,30 +327,26 @@ export function createTaskWork(deps: TaskWorkDeps): TaskWork {
         round,
         steps: steps.map((step) => step.name),
       };
-      const verifyLock = deps.verifyLock;
-      if (verifyLock === undefined) reporter.phase(verifyPhase);
-      const result = await runVerify({
-        steps,
-        cwd: worktree,
-        logFile,
-        run: deps.run,
-        // CTD-10: inside the try, so an abort while waiting still resets the index.
-        ...(verifyLock === undefined
-          ? {}
-          : {
-              lock: async () => {
-                const lock = await verifyLock.acquire({
-                  signal: deps.signal,
-                  onWait: (pid) => reporter.phase({ kind: 'verify-wait', task: task.id, pid }),
-                  onWarning: (message) => reporter.log('warn', `${task.id}: ${message}`),
-                });
-                reporter.phase(verifyPhase);
-                return lock;
-              },
-            }),
-        onStep: (finished, next) =>
-          reporter.phase({ kind: 'verify-step', task: task.id, finished, next }),
+      // CTD-10: inside the try, so an abort while waiting still resets the index.
+      const lock = await holdVerifyLock(deps.verifyLock, {
+        signal: deps.signal,
+        onWait: (pid) => reporter.phase({ kind: 'verify-wait', task: task.id, pid }),
+        onWarning: (message) => reporter.log('warn', `${task.id}: ${message}`),
       });
+      let result: VerifyResult;
+      try {
+        reporter.phase(verifyPhase);
+        result = await runVerify({
+          steps,
+          cwd: worktree,
+          logFile,
+          run: deps.run,
+          onStep: (finished, next) =>
+            reporter.phase({ kind: 'verify-step', task: task.id, finished, next }),
+        });
+      } finally {
+        lock.release();
+      }
       return { result, round, logFile, tree };
     } finally {
       // A fix session reads `git diff` for its whole work, not only what came after.

@@ -98,6 +98,7 @@ interface Harness {
   config?: Config;
   validateWorktreeConfig?: WorktreeConfigValidator;
   verifyLock?: VerifyLock;
+  run?: ProcessRunner;
   signal?: AbortSignal;
   onPhase?: (phase: RunPhase) => void;
   onConfigChange?: (config: Config) => void;
@@ -124,7 +125,7 @@ function start(h: Harness = {}): Started {
     spec: loaded,
     config,
     git: createGit(worktree, run),
-    run,
+    run: h.run ?? run,
     append: (event) => store.append(event),
     currentState: () => deriveState(loaded.spec, store.read().events),
     reporter: {
@@ -456,6 +457,40 @@ describe('taskWork.settle', () => {
     expect(ofType('verify.finished')).toEqual([]);
     expect(git(worktree, 'diff', '--cached', '--name-only')).toBe('');
     expect(readFileSync(lockFile, 'utf8')).toBe('4242\n');
+  });
+
+  it('holds the verify lock while the steps run and releases it after (CTD-10)', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    const lockFile = verifyLockFile(join(dir, 'home'));
+    const phases: RunPhase[] = [];
+    const { work, task } = start({
+      config: makeConfig({
+        verify: [{ name: 'locked', command: `cat ${lockFile} > held.txt` }],
+      }),
+      verifyLock: createVerifyLock({ file: lockFile, pid: 4243, isAlive: () => true, clock }),
+      onPhase: (phase) => phases.push(phase),
+    });
+
+    await work.settle(task('A-1'), complete({ 'a.txt': 'a' }), 'session');
+
+    expect(readFileSync(join(worktree, 'held.txt'), 'utf8')).toBe('4243\n');
+    expect(phases.some((phase) => phase.kind === 'verify')).toBe(true);
+    expect(existsSync(lockFile)).toBe(false);
+  });
+
+  it('releases the verify lock when a step cannot run (CTD-10)', async () => {
+    setupRepo([{ id: 'A-1' }]);
+    const lockFile = verifyLockFile(join(dir, 'home'));
+    const failing: ProcessRunner = () => Promise.reject(new Error('spawn sh ENOENT'));
+    const { work, task } = start({
+      verifyLock: createVerifyLock({ file: lockFile, pid: 4243, isAlive: () => true, clock }),
+      run: failing,
+    });
+
+    await expect(work.settle(task('A-1'), complete({ 'a.txt': 'a' }), 'session')).rejects.toThrow(
+      'spawn sh ENOENT',
+    );
+    expect(existsSync(lockFile)).toBe(false);
   });
 });
 
