@@ -1,5 +1,7 @@
 # Deepen the session runner: session driver, task work, resume position
 
+> Archived on 2026-12-09 by `specrun archive`. The full spec folder (briefs, prompts, run log) is in git at `05e3d46`: `git ls-tree -r --name-only 05e3d46 -- docs/012-deepen-session-runner`.
+
 Every unattended agent session — a task, the improve session after a run, the merge-conflict
 session of `run --all` — runs through one **session driver**: account choice, pause check, limit
 waits, transient retries, one reminder, undoing an agent commit, transcripts, `session.*` events

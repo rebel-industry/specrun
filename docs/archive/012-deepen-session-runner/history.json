@@ -1,0 +1,552 @@
+{
+  "version": 1,
+  "spec": "012-deepen-session-runner",
+  "title": "Deepen the session runner: session driver, task work, resume position",
+  "archivedAt": "2026-12-09T20:58:49.012Z",
+  "commit": "05e3d466538eacc89e426750e6d8b591cdc19174",
+  "outcome": {
+    "kind": "merged",
+    "shelved": null
+  },
+  "planning": {
+    "sessions": 1,
+    "turns": 40,
+    "inputTokens": 82,
+    "outputTokens": 70742,
+    "cacheRead": 5753120,
+    "cacheWrite": 203658,
+    "peakContext": 229311,
+    "subagentTokens": 0
+  },
+  "verify": {
+    "runs": 9,
+    "failed": 0,
+    "sumMs": 399478,
+    "p50Ms": 44539,
+    "p90Ms": 52038,
+    "maxMs": 52038,
+    "sessionMs": 2548891,
+    "steps": [
+      {
+        "name": "typecheck",
+        "runs": 9,
+        "failed": 0,
+        "sumMs": 6459,
+        "p50Ms": 713,
+        "p90Ms": 855,
+        "maxMs": 855,
+        "flaky": 0
+      },
+      {
+        "name": "test",
+        "runs": 9,
+        "failed": 0,
+        "sumMs": 347462,
+        "p50Ms": 38704,
+        "p90Ms": 46346,
+        "maxMs": 46346,
+        "flaky": 0
+      },
+      {
+        "name": "format",
+        "runs": 9,
+        "failed": 0,
+        "sumMs": 36243,
+        "p50Ms": 4043,
+        "p90Ms": 4240,
+        "maxMs": 4240,
+        "flaky": 0
+      },
+      {
+        "name": "features",
+        "runs": 9,
+        "failed": 0,
+        "sumMs": 9314,
+        "p50Ms": 1035,
+        "p90Ms": 1098,
+        "maxMs": 1098,
+        "flaky": 0
+      }
+    ]
+  },
+  "projects": [],
+  "samples": [
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-1",
+      "model": "strong",
+      "size": "M",
+      "turns": 35,
+      "costUsd": 1.2685712999999998,
+      "peakContext": 75148,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-2",
+      "model": "strong",
+      "size": "M",
+      "turns": 18,
+      "costUsd": 0.8547094,
+      "peakContext": 59666,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-3",
+      "model": "strong",
+      "size": "L",
+      "turns": 26,
+      "costUsd": 2.5583749,
+      "peakContext": 141764,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 5,
+      "budgetExceeded": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-4",
+      "model": "strong",
+      "size": "L",
+      "turns": 41,
+      "costUsd": 2.397667300000001,
+      "peakContext": 134295,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 5,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-5",
+      "model": "strong",
+      "size": "M",
+      "turns": 27,
+      "costUsd": 1.3537604,
+      "peakContext": 83810,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 4,
+      "budgetExceeded": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-6",
+      "model": "strong",
+      "size": "M",
+      "turns": 33,
+      "costUsd": 1.7393121000000002,
+      "peakContext": 99144,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 4,
+      "budgetExceeded": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-7",
+      "model": "strong",
+      "size": "L",
+      "turns": 30,
+      "costUsd": 2.495851299999999,
+      "peakContext": 131987,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-8",
+      "model": "default",
+      "size": "M",
+      "turns": 12,
+      "costUsd": 0.23107589999999997,
+      "peakContext": 35366,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-9",
+      "model": "default",
+      "size": "S",
+      "turns": 6,
+      "costUsd": 0.15912600000000002,
+      "peakContext": 32570,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    }
+  ],
+  "deviations": [
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-1",
+      "kind": "scope",
+      "decision": null,
+      "what": "Changed runSpec.ts pendingConflicts (not in the brief's list): it filtered with `'task' in event`, which would silently miss scoped session.started events. It now uses the new exported eventTask helper, which deriveState uses too.",
+      "why": "Without this change a restore's conflicts would never clear once a session started, which changes behaviour. A single shared helper avoids duplicating the scope narrowing.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-1",
+      "kind": "scope",
+      "decision": null,
+      "what": "runSpec.spec.ts: three assertions that read `e.task` from session.started now read the scope (two via eventTask), and the toMatchObject expectations for analytics.session and session.identified now expect `scope`.",
+      "why": "These expectations read the field that was renamed, so they are part of the expected fixture switch to scope. What they assert has not changed.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-2",
+      "kind": "scope",
+      "decision": null,
+      "what": "No multi-run git scenario in runSpec.spec.ts was replaced by the new fixtures.",
+      "why": "Every multi-run scenario that touches segment, totals, round or conflicts also asserts other behaviour (restores, prompts, commits, log files), and three of them are the guards the brief says to keep. None checks only one of these values, so none could be deleted without losing coverage.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-2",
+      "kind": "scope",
+      "decision": null,
+      "what": "retryTask and reverifyTask no longer take the unused SpecState parameter.",
+      "why": "They only needed it for continueLatest, which this brief removes. Keeping the parameter would leave an unused one.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-3",
+      "kind": "spec-bug",
+      "decision": null,
+      "what": "SessionDriverDeps gained an optional `run?: ProcessRunner` (default runCommand) for the git HEAD check.",
+      "why": "DSD-3 requires the driver to read and soft-reset HEAD, but the deps in DSD-1 have no git runner; an optional runner keeps DS-4's executor wiring as the brief lists it while tests inject one.",
+      "question": {
+        "text": "How does the driver get git for the HEAD policy when DSD-1's deps have no runner?",
+        "options": [
+          "Optional `run` dep defaulting to runCommand",
+          "Required `run` dep",
+          "A `git` field in DriveInput"
+        ],
+        "chosen": "Optional `run` dep defaulting to runCommand"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-3",
+      "kind": "spec-bug",
+      "decision": null,
+      "what": "DriveInput gained an optional `base?: { turns; costUsd }` for the turn updates.",
+      "why": "DSD-6 says turn updates add the task's totals before the drive, but DriveInput (DSD-2) carries no such value and the driver has no spec state.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-3",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "settle receives ClosingCall<S> via a generic scope parameter on drive.",
+      "why": "DSD-2 says call is the payload for task/merge and the improvements for improve; a single generic keeps callers typed without casts.",
+      "question": {
+        "text": "How should settle's `call` be typed across scopes?",
+        "options": [
+          "Generic scope S with ClosingCall<S> (payload or improvements)",
+          "Union CompleteTaskPayload | ReportedImprovement[] that callers narrow",
+          "The raw ToolCall"
+        ],
+        "chosen": "Generic scope S with ClosingCall<S> (payload or improvements)"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-3",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Failure sources for improve/merge: no-call → 'protocol', improve blocked → 'error', merge blocked → 'agent' with the block_task kind (fallback 'error' without a call).",
+      "why": "DSD-4 gives only the reason texts for improve/merge, not the cause source.",
+      "question": {
+        "text": "Which cause source do improve/merge failures carry?",
+        "options": [
+          "Same sources as the task rules (protocol/agent/error)",
+          "Always 'error'"
+        ],
+        "chosen": "Same sources as the task rules (protocol/agent/error)"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-3",
+      "kind": "scope",
+      "decision": null,
+      "what": "recordAnalytics' briefPath became `string | null` (null skips the brief); analytics events go through the drive's `log`, so reporter.event also sees them.",
+      "why": "DSD-6: analytics for every scope, the brief only for task scope; `log` is where the drive's events go.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "improveRun's burn moved from ImproveRunOptions into ImproveRunDeps.burn (runExecutor passes flags.burn there) instead of being dropped outright.",
+      "why": "The brief drops ImproveRunOptions.burn, but improveRun keeps its own account pool until DS-5. Dropping burn completely would have changed behaviour for `--burn --improve`.",
+      "question": {
+        "text": "Where does improveRun get `burn` from until DS-5 moves it onto the driver, once ImproveRunOptions.burn is gone?",
+        "options": [
+          "Optional burn field in ImproveRunDeps",
+          "Drop burn for the improve session until DS-5",
+          "Keep ImproveRunOptions.burn"
+        ],
+        "chosen": "Optional burn field in ImproveRunDeps"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "runAll's merge session and account travel in a new RunAllDeps.merge field ({ session, account }).",
+      "why": "RunSpecDeps lost `session` and `accounts`, but mergeBase still calls resolveMerge with a session and an account until DS-6.",
+      "question": {
+        "text": "How does mergeBase get the session and account for resolveMerge now that RunSpecDeps no longer has them?",
+        "options": [
+          "A `merge: { session, account }` field in RunAllDeps",
+          "Top-level `session` and `accounts` fields in RunAllDeps"
+        ],
+        "chosen": "A `merge: { session, account }` field in RunAllDeps"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-4",
+      "kind": "scope",
+      "decision": null,
+      "what": "Added RunExecutorOverrides.createSessionDriver as a test seam. run.spec.ts now checks --burn and the accounts through the driver deps it captures, and the improve test reads burn from the improve deps instead of the options.",
+      "why": "These tests asserted options.burn and deps.accounts, which no longer exist. Without the seam there is nothing left to observe them through.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-4",
+      "kind": "scope",
+      "decision": null,
+      "what": "runSpec.spec: the limit-hit test became a smoke test (limit wait → resume → commit). The deleted cases are the ones the brief lists; 'runSpec with the implicit account' moved to sessionDriver.spec.ts.",
+      "why": "Brief: keep one smoke case and move the implicit-account case if DS-3 did not cover it.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The task drive reads model, compactAt and verifyCommands once, from the config in force when the drive starts, instead of before every segment.",
+      "why": "DriveInput takes these as values. Only `config` is read per segment. A config change within a task's own fix rounds could only shift compaction or analytics commands, which is a negligible difference.",
+      "question": {
+        "text": "Should compactAt and the analytics verify commands follow a mid-task config change segment by segment?",
+        "options": [
+          "Read them once at drive start",
+          "Extend DriveInput with per-segment getters"
+        ],
+        "chosen": "Read them once at drive start"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-5",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Kept the 'skips when every account is weekly-low' case (weekly skip before any segment) and deleted the 'fails silently when every account turns weekly-low after a segment' case; kept 'reports after the reminder'.",
+      "why": "The brief lists ~365 (weekly skip) for deletion but also names 'weekly skip before a segment records nothing' among the cases to keep. That case is improve-specific (no event, skipped result), so it stays. The case at 477 is not on the delete list.",
+      "question": {
+        "text": "Which weekly case should improveRun.spec keep: the skip before any segment (~365) or the weekly-low after a segment (~448)?",
+        "options": [
+          "Keep the skip-before-segment case, delete the after-segment case",
+          "Delete both weekly cases"
+        ],
+        "chosen": "Keep the skip-before-segment case, delete the after-segment case"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-5",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The reported-with-findings line is now always '✔ improve: N findings (…)'. It still appends ' · $cost' when a legacy event carries stats.",
+      "why": "DSD-9 says the line must no longer depend on stats. New events have no cost, and keeping the suffix for legacy stats changes nothing for old logs.",
+      "question": {
+        "text": "Should the findings line drop the cost suffix entirely or keep it for legacy events with stats?",
+        "options": [
+          "Keep the cost suffix only when stats is present",
+          "Drop the cost suffix entirely"
+        ],
+        "chosen": "Keep the cost suffix only when stats is present"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-5",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The improve drive's verifyCommands are finalVerifySteps over the union of the run's spec projects (null when a spec has no projects).",
+      "why": "The brief passes verifyCommands but does not say which ones. The improve session spans every spec of the run.",
+      "question": {
+        "text": "Which verify commands should the improve drive pass for analytics?",
+        "options": [
+          "finalVerifySteps over the union of the run's spec projects",
+          "The owner spec's final verify steps only",
+          "No commands"
+        ],
+        "chosen": "finalVerifySteps over the union of the run's spec projects"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-5",
+      "kind": "scope",
+      "decision": null,
+      "what": "run.spec.ts: the improve test that asserted deps.burn now checks that improveRun gets the run's driver and that the driver was created with burn=true.",
+      "why": "ImproveRunDeps.burn no longer exists. Burn now reaches the improve session only through the driver.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-6",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The buffered merge session log is written straight after the merge drive returns, which means before the merge verify. If the verify fails, the spec logs are reset to their state before the merge, so the log is appended and committed a second time.",
+      "why": "DSD-10 says to write the log when the drive returns. But the verify failure path runs git reset --hard to the commit before the merge, and that would also throw away the log commit.",
+      "question": {
+        "text": "The merge verify fails after the session log commit, and the reset would drop that commit. What happens to the merge session's events?",
+        "options": [
+          "Write the buffer again after the reset",
+          "Write the buffer only after the merge verify",
+          "Accept losing the events on a verify failure"
+        ],
+        "chosen": "Write the buffer again after the reset"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-6",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "When the merge ends the run (stopped, weekly or interrupted), every spec is marked not-run, including specs that would have been skipped as done. Tallies are read from the shared worktree, from the main checkout when the spec is missing there, and fall back to zero if the spec can't be loaded.",
+      "why": "DSD-11 says every spec is not-run. After the aborted merge, specs that only exist on the base are missing from the shared worktree.",
+      "question": {
+        "text": "Which tally does a not-run spec get when the merge ended the run before the specs were loaded?",
+        "options": [
+          "Read it from the shared worktree, falling back to the main checkout, else zero",
+          "Always report a zero tally"
+        ],
+        "chosen": "Read it from the shared worktree, falling back to the main checkout, else zero"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-6",
+      "kind": "scope",
+      "decision": null,
+      "what": "Added appendEvents to src/events/eventStore.ts. It shares a private writeEvents helper with createEventStore.append.",
+      "why": "DSD-10 requires appending the buffered events with their own runId and time. EventStore.append would stamp them again with new values.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-6",
+      "kind": "scope",
+      "decision": null,
+      "what": "SideSessionView gained a `kind` field ('improve' | 'merge'), and the panel line prints '▸ <kind> · <label>'.",
+      "why": "Before the rename the line hard-coded '▸ improve'. A merge session would have been shown as improve.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-7",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "runSpec.spec.ts keeps more than the four named orchestration cases. Also kept are the parked-work cases that test only runSpec dispatch: 'leaves an agent-blocked task alone', 'names the flag only…', 'says nothing was parked…', 'hands the conflicting files to the session with --retry-blocked', 'resumes the logged session with the conflicts after an interrupt…' and 'verifies a task interrupted after complete_task without a session'. 'blocks a re-verify that is still red…' was cut down to its runSpec-only log messages. The task-work assertions of all of these moved to taskWork.spec.ts.",
+      "why": "These cases test nextAction dispatch, notRunnable hints, follow-up prompts and run-level log lines that stayed in runSpec. taskWork.spec cannot reach them, so deleting them would remove the only coverage of behaviour this refactor keeps.",
+      "question": {
+        "text": "Should runSpec.spec keep only the four named orchestration cases, even where the other parked-work cases test runSpec-only dispatch?",
+        "options": [
+          "Keep exactly four cases and delete every other moved case",
+          "Keep the four plus the cases whose assertions only runSpec can satisfy; move everything about task work"
+        ],
+        "chosen": "Keep the four plus the cases whose assertions only runSpec can satisfy; move everything about task work"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-7",
+      "kind": "scope",
+      "decision": null,
+      "what": "Besides the listed cases, these also moved from runSpec.spec to taskWork.spec: the verifyFinal-last-task and MRD-7 step-selection cases, 'no index file without a feature map', the budget check and the CTD-10 abort-while-waiting case (its taskWork half: index reset, no verify.finished, lock untouched). Added: a block-without-work case, a fresh-budget 'verify' mode case, and checks on begin() counting and on the event order (task.completed → verify.finished → config.committed → task.committed).",
+      "why": "They exercise code that now lives in taskWork, and the event-order side effects of the brief needed a direct check.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-7",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The fix-round budget and the 'fix round n of m' prompt read verifyFixRounds from the config in force after this settle adopted the task's config change. The old code read the remaining budget from the config in force before the change.",
+      "why": "It is simpler with a single source of truth, and the two only differ when a task changes verifyFixRounds in its own config edit.",
+      "question": {
+        "text": "Which config's verifyFixRounds governs a settle whose own completion changes specrun.config.json?",
+        "options": [
+          "The config in force before this settle's change (old behaviour)",
+          "The config in force after adopting this settle's change"
+        ],
+        "chosen": "The config in force after adopting this settle's change"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "012-deepen-session-runner",
+      "task": "DS-9",
+      "kind": "scope",
+      "decision": null,
+      "what": "Did not edit docs/json-output.md or the ADRs.",
+      "why": "DS-8 already updated json-output.md, and the ADRs already list the spec under specs:.",
+      "question": null,
+      "reviewed": true
+    }
+  ],
+  "improvements": [],
+  "improve": null
+}
