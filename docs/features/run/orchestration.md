@@ -36,6 +36,7 @@ specs:
   - 007-monorepo-support
   - 008-improve
   - 009-context-and-turns
+  - 011-deepen-spec-workspace
 adrs:
   - monorepo-projects
 keywords:
@@ -83,7 +84,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - The agent only edits files; the runner owns git and `tasks.yaml` is never written by it.
 - Task status is derived from the run log, never stored separately.
 - A later phase may run while an earlier one waits for a blocked task; phases only order work.
-- The all-specs run refuses to start while a spec has its own worktree or branch.
+- The all-specs run refuses to start while a spec has its own worktree or branch, including a custom branch that already exists.
 - A failing, stopped or interrupted spec ends the all-specs run with that spec's exit code.
 - Without a global configuration the run uses one implicit account and behaves as before.
 - A blocked task is recovered by a plain run (red check) or by a run with the retry option (all other causes); starting over without the parked work is a deliberate status override.

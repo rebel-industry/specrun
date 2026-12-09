@@ -17,6 +17,7 @@ specs:
   - 004-multi-account
   - 006-epics
   - 008-improve
+  - 011-deepen-spec-workspace
 keywords:
   - review
   - deviations
@@ -40,6 +41,7 @@ needed already gathered, so decisions are quick and end up in the right place.
 - The session starts with gathered context: config, spec location, relevant decision rows, task rules, and per task the deviations, commit and brief.
 - A user can pick the Claude account a review session runs on.
 - A user can see the context and instructions without starting a session.
+- The review of a spec of an all-specs run checks merged state against `specrun/all`.
 - Each deviation is judged as confirm, overturn, rule fix or noise, and the user decides what is recorded or changed.
 - The review opens with an overview of every deviation and its proposed verdict, then asks until each one is decided.
 - Every option of a question shows a preview of what it changes, what it costs and what it rules out.

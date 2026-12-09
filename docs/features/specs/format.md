@@ -20,6 +20,7 @@ specs:
   - 005-retry-blocked
   - 007-monorepo-support
   - 008-improve
+  - 011-deepen-spec-workspace
 adrs:
   - monorepo-projects
 keywords:
@@ -47,6 +48,7 @@ correct where it stands. Design: [SRD-5, SRD-20](../../v1/README.md).
 - A spec can add its own rules to every task's prompt.
 - A user can validate a spec and gets every problem named (ids, needs, cycles, missing briefs).
 - A user can see all specs at a glance, or one spec's task table, branch, worktree and lock.
+- A spec of an all-specs run shows the shared branch `specrun/all`.
 - A user can get the same status as JSON for scripts.
 - A user can override a task's status by hand, with a required reason that is recorded.
 - A user can see why a task is blocked, whether parked work exists and what the next run will do with it.

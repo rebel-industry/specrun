@@ -29,6 +29,7 @@ specs:
   - 007-monorepo-support
   - 008-improve
   - 010-tagging
+  - 011-deepen-spec-workspace
 adrs:
   - monorepo-projects
 keywords:

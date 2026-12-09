@@ -9,8 +9,8 @@
 | 1     | SW-3 | Runner, review and check read the Spec workspace           | M    | default | done   | 1        | 9     | 24k      | $0.14 | 6c33337 | Runner, review and check now use specWorkspace; the review context shows workspace.branch() (specrun/all for run --all specs).                                                                                                                                                          |
 | 1     | SW-4 | CLI commands read the Spec workspace; activeSpecFiles goes | L    | default | done   | 1        | 12    | 36k      | $0.21 | 86bac8d | CLI commands now read the Spec workspace; activeSpecFiles/ActiveSpecFiles removed; status shows workspace.branch() (specrun/all for run --all specs, also with worktree:false).                                                                                                         |
 | 1     | SW-5 | Archive commands use the Spec workspace                    | M    | default | done   | 1        | 15    | 40k      | $0.27 | afa5a84 | Moved archive, shelve, close, close --all and unshelve onto the Spec workspace (refuseWhileRunning, path/worktree/kind, branch()) and added four lock smoke cases.                                                                                                                      |
-| 1     | SW-6 | Runs take their locks through the Spec workspace           | M    | strong  | done   | 1        | 12    | 33k      | $0.42 | —       | runSpec, runAll and improveRun now take their locks through one acquireRunLocks handle and derive branches and workspace paths via the Spec workspace module; acquireAll and takeLocks are deleted.                                                                                     |
-| 1     | SW-7 | Update the feature map and CLAUDE.md layout                | S    | default | todo   | —        | —     | —        | —     | —       |                                                                                                                                                                                                                                                                                         |
+| 1     | SW-6 | Runs take their locks through the Spec workspace           | M    | strong  | done   | 1        | 12    | 33k      | $0.42 | a7929f0 | runSpec, runAll and improveRun now take their locks through one acquireRunLocks handle and derive branches and workspace paths via the Spec workspace module; acquireAll and takeLocks are deleted.                                                                                     |
+| 1     | SW-7 | Update the feature map and CLAUDE.md layout                | S    | default | done   | 1        | 7     | 24k      | $0.12 | —       | Added workspace/ to CLAUDE.md layout and 011-deepen-spec-workspace to the five touched feature docs, with lines for the two user-visible changes.                                                                                                                                       |
 
 ## Deviations
 
@@ -25,5 +25,5 @@
 
 ## Totals
 
-- Tasks: 7 (6 done · 0 blocked · 0 interrupted · 1 todo)
-- Sessions: 6 · Turns: 70 · Cost: $1.86 · Time: 17m
+- Tasks: 7 (7 done · 0 blocked · 0 interrupted · 0 todo)
+- Sessions: 7 · Turns: 77 · Cost: $1.98 · Time: 17m

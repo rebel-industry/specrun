@@ -25,6 +25,7 @@ src/
   events/     event schema, append-only JSONL store, state reducer
   progress/   generated PROGRESS.md
   git/        worktree, commit, parking of blocked work
+  workspace/  spec workspace: location, branch, events file, run locks
   verify/     verify steps runner + failure summary
   limits/     plan usage windows, pause policy, waiting
   process/    child-process runner (spawn with timeout)

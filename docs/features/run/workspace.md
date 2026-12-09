@@ -11,7 +11,8 @@ code:
 tests:
   - src/git/worktree.spec.ts
   - src/workspace/specWorkspace.spec.ts
-specs: []
+specs:
+  - 011-deepen-spec-workspace
 keywords:
   - worktree
   - branch
