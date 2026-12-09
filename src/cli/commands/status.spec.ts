@@ -1,4 +1,4 @@
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
@@ -83,6 +83,24 @@ describe('specrun status', () => {
     expect(output).toMatch(/D-1\s+First\s+S\s+default\s+todo/);
     expect(output).toContain(`worktree: ${worktree}`);
     expect(output).toContain('not running');
+  });
+
+  it('shows the shared branch of a spec that last ran on specrun/all in place', async () => {
+    const specDir = writeDemoSpec(dir);
+    const configFile = join(dir, 'specrun.config.json');
+    const config = JSON.parse(readFileSync(configFile, 'utf8')) as object;
+    writeFileSync(configFile, JSON.stringify({ ...config, worktree: false }));
+    const started = eventLine({
+      t: 'run.started',
+      spec: 'demo',
+      branch: 'specrun/all',
+      base: 'HEAD',
+      version: '0.0.0',
+      options: { workspace: 'shared' },
+    });
+    writeFileSync(join(specDir, 'events.jsonl'), started);
+    expect(await status('demo')).toContain('branch:   specrun/all\n');
+    expect(JSON.parse(await status('demo', '--json'))).toMatchObject({ branch: 'specrun/all' });
   });
 
   it('shows running (pid N) while the lock holder is alive', async () => {

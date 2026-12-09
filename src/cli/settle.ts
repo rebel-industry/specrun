@@ -7,7 +7,8 @@ import {
   unfinishedCount,
   type RemainingWork,
 } from '../archive/remainingWork.js';
-import { activeSpecFiles, type CliDeps } from './cliDeps.js';
+import type { CliDeps } from './cliDeps.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 import { askYes } from './prompter.js';
 import {
   dirtyWorkspaces,
@@ -42,7 +43,9 @@ function runQuestion(works: readonly RemainingWork[], retryBlocked: boolean): st
 export async function settle(input: SettleInput, deps: CliDeps): Promise<boolean> {
   const { repoRoot, config, specs } = input;
   const read = (): RemainingWork[] =>
-    specs.map((name) => remainingWork(activeSpecFiles(repoRoot, config, name).base, config, name));
+    specs.map((name) =>
+      remainingWork(specWorkspace({ repoRoot, config }, name).path, config, name),
+    );
   const stop = (): false => {
     const lines = read()
       .map(notClosingLine)

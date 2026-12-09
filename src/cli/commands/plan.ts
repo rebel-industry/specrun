@@ -27,7 +27,8 @@ import {
 import { formatTokens } from '../../progress/renderProgress.js';
 import { loadSpec, SPEC_FILE } from '../../spec/loadSpec.js';
 import { accountForSession, type SessionAccountSeams } from '../accountsFor.js';
-import { activeSpecFiles, type CliDeps } from '../cliDeps.js';
+import type { CliDeps } from '../cliDeps.js';
+import { specWorkspace } from '../../workspace/specWorkspace.js';
 
 /** Seams for tests: the Claude Code process, git, the exit code, the session id and the config dir. */
 export interface PlanOverrides {
@@ -101,7 +102,7 @@ export async function runPlan(
     commitMessageFile: relative(repoRoot, commitMessageFile),
   });
 
-  const eventsFile = activeSpecFiles(repoRoot, config, spec).eventsFile;
+  const eventsFile = specWorkspace({ repoRoot, config }, spec).eventsFile;
   let sessionId: string;
   if (resume) {
     const earlier = existsSync(eventsFile)

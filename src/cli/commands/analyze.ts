@@ -9,12 +9,12 @@ import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { SpecrunError } from '../../errors.js';
 import { createEventStore } from '../../events/eventStore.js';
 import { formatTokens } from '../../progress/renderProgress.js';
-import { isProcessAlive, lockFile, readLockPid } from '../../runner/lock.js';
 import { loadSpec } from '../../spec/loadSpec.js';
 import { AnalyzeJsonSchema, type AnalyzeJson } from '../../stats/jsonOutput.js';
 import { specProjects } from '../../spec/specProjects.js';
 import { finalVerifySteps } from '../../verify/verify.js';
-import { activeSpecFiles, type CliDeps } from '../cliDeps.js';
+import type { CliDeps } from '../cliDeps.js';
+import { specWorkspace } from '../../workspace/specWorkspace.js';
 import { loadSpecInputs } from '../specInputs.js';
 
 type AnalyzedTask = AnalyzeJson['specs'][number]['tasks'][number];
@@ -96,16 +96,9 @@ export function register(program: Command, deps: CliDeps): void {
         if (flags.reindex === true) {
           reindexed = 0;
           for (const input of loadSpecInputs(repoRoot, config, name === undefined ? [] : [name])) {
-            const pid = readLockPid(lockFile(repoRoot, input.name));
-            if (pid !== null && isProcessAlive(pid)) {
-              throw new SpecrunError(
-                'locked',
-                `A run holds the lock of "${input.name}" (pid ${pid})`,
-                ['stop it (Ctrl-C) before reindexing'],
-              );
-            }
-            const files = activeSpecFiles(repoRoot, config, input.name);
-            const loaded = loadSpec(files.base, config, input.name);
+            const files = specWorkspace({ repoRoot, config }, input.name);
+            files.refuseWhileRunning('stop it (Ctrl-C) before reindexing');
+            const loaded = loadSpec(files.path, config, input.name);
             const store = createEventStore({
               file: files.eventsFile,
               runId: `analyze-${randomUUID()}`,

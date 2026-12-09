@@ -20,14 +20,13 @@ import {
   type NextAction,
   type SpecState,
 } from '../../events/taskState.js';
-import { isProcessAlive, lockFile, readLockPid } from '../../runner/lock.js';
 import { formatUsd } from '../../progress/renderProgress.js';
 import { SpecrunError } from '../../errors.js';
 import { mergedSpecs, specsUntilOffer } from '../../improve/mergedSpecs.js';
-import { SHARED_BRANCH } from '../../workspace/specWorkspace.js';
 import { listSpecs, loadSpec } from '../../spec/loadSpec.js';
 import type { Config } from '../../config/configSchema.js';
-import { activeSpecFiles, type ActiveSpecFiles, type CliDeps } from '../cliDeps.js';
+import type { CliDeps } from '../cliDeps.js';
+import { specWorkspace, type WorkspaceKind } from '../../workspace/specWorkspace.js';
 import { specsOfProject } from '../specInputs.js';
 import { table } from '../table.js';
 
@@ -38,8 +37,8 @@ interface Overview {
   done: number;
   total: number;
   blocked: number;
-  /** Where the live copy is: own worktree, the shared one of `run --all`, or the checkout. */
-  workspace: ActiveSpecFiles['workspace'];
+  /** Where the Spec workspace is: own worktree, the shared one of `run --all`, or the checkout. */
+  workspace: WorkspaceKind;
   runningPid: number | null;
   unreviewed: UnreviewedInfo;
   readyToClose: boolean;
@@ -78,14 +77,9 @@ function shelvedOverviews(
     }));
 }
 
-function runningPid(repoRoot: string, spec: string): number | null {
-  const pid = readLockPid(lockFile(repoRoot, spec));
-  return pid !== null && isProcessAlive(pid) ? pid : null;
-}
-
 function load(repoRoot: string, config: Config, name: string) {
-  const files = activeSpecFiles(repoRoot, config, name);
-  const { spec } = loadSpec(files.base, config, name);
+  const files = specWorkspace({ repoRoot, config }, name);
+  const { spec } = loadSpec(files.path, config, name);
   const state: SpecState = deriveState(spec, readEvents(files.eventsFile).events);
   return { files, spec, state };
 }
@@ -110,8 +104,8 @@ function overview(
   name: string,
 ): { info: Overview; closing: string } {
   const { files, spec, state } = load(repoRoot, config, name);
-  const work = remainingWork(files.base, config, name);
-  const pid = runningPid(repoRoot, name);
+  const work = remainingWork(files.path, config, name);
+  const pid = files.heldBy();
   const statuses = [...state.tasks.values()].map((task) => task.status);
   const info: Overview = {
     name,
@@ -119,7 +113,7 @@ function overview(
     done: statuses.filter((s) => s === 'done').length,
     total: spec.tasks.length,
     blocked: statuses.filter((s) => s === 'blocked').length,
-    workspace: files.workspace,
+    workspace: files.kind,
     runningPid: pid,
     unreviewed: unreviewedInfo(work),
     readyToClose: pid === null && isSettled(work),
@@ -205,16 +199,15 @@ export function register(program: Command, deps: CliDeps): void {
 
       if (
         !listSpecs(repoRoot, config).includes(name) &&
-        activeSpecFiles(repoRoot, config, name).worktree === null
+        specWorkspace({ repoRoot, config }, name).worktree === null
       ) {
         refuseShelved(repoRoot, config, name);
         throw new SpecrunError('spec-missing', `Spec "${name}" not found`);
       }
       const { files, spec, state } = load(repoRoot, config, name);
-      const work = remainingWork(files.base, config, name);
-      const pid = runningPid(repoRoot, name);
-      const branch =
-        files.workspace === 'shared' ? SHARED_BRANCH : (spec.branch ?? `specrun/${name}`);
+      const work = remainingWork(files.path, config, name);
+      const pid = files.heldBy();
+      const branch = files.branch();
       const tasks = spec.tasks.map((task) => {
         const s = state.tasks.get(task.id);
         const next = s === undefined ? null : nextAction(s, { retryBlocked: false });
@@ -269,7 +262,7 @@ export function register(program: Command, deps: CliDeps): void {
       deps.stdout(`worktree: ${files.worktree ?? '(none)'}\n`);
       deps.stdout(`run:      ${pid === null ? 'not running' : `running (pid ${pid})`}\n`);
       if (pid === null) {
-        const close = `specrun close ${files.workspace === 'shared' ? '--all' : name}`;
+        const close = `specrun close ${files.kind === 'shared' ? '--all' : name}`;
         deps.stdout(`next:     ${nextCommand(work) ?? close}\n`);
       }
     });

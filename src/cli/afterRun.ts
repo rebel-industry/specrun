@@ -2,7 +2,8 @@ import type { Config } from '../config/configSchema.js';
 import { readEvents } from '../events/eventStore.js';
 import { deriveState } from '../events/taskState.js';
 import { loadSpec } from '../spec/loadSpec.js';
-import { activeSpecFiles, type CliDeps } from './cliDeps.js';
+import type { CliDeps } from './cliDeps.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 import { askYes } from './prompter.js';
 import { dirtyWorkspaces, workspaceName } from './reviewCommit.js';
 import { settle, type SettleInput } from './settle.js';
@@ -14,12 +15,12 @@ export interface AfterRunInput extends Omit<SettleInput, 'reviewQuestion'> {
   closeCommand: string;
 }
 
-/** Tasks of `specs` that are not done, from each spec's live copy. */
+/** Tasks of `specs` that are not done, from each spec's Spec workspace. */
 export function openTasks(repoRoot: string, config: Config, specs: readonly string[]): number {
   let open = 0;
   for (const name of specs) {
-    const files = activeSpecFiles(repoRoot, config, name);
-    const { spec } = loadSpec(files.base, config, name);
+    const files = specWorkspace({ repoRoot, config }, name);
+    const { spec } = loadSpec(files.path, config, name);
     const state = deriveState(spec, readEvents(files.eventsFile).events);
     open += spec.tasks.filter((task) => state.tasks.get(task.id)?.status !== 'done').length;
   }

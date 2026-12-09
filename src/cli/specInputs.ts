@@ -5,7 +5,7 @@ import { readEvents } from '../events/eventStore.js';
 import { deriveState } from '../events/taskState.js';
 import { listSpecs, loadSpec, NO_PROJECTS_CONFIGURED } from '../spec/loadSpec.js';
 import type { SpecInput } from '../stats/aggregate.js';
-import { activeSpecFiles } from './cliDeps.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 
 export interface RunHistory {
   inputs: SpecInput[];
@@ -39,7 +39,7 @@ export function specsOfProject(
 ): string[] {
   assertKnownProject(config, project);
   const live = listSpecs(repoRoot, config).filter((name) => {
-    const { spec } = loadSpec(activeSpecFiles(repoRoot, config, name).base, config, name);
+    const { spec } = loadSpec(specWorkspace({ repoRoot, config }, name).path, config, name);
     return (spec.projects ?? []).includes(project);
   });
   const old = archived.filter((h) => h.projects.includes(project)).map((h) => h.spec);
@@ -82,11 +82,11 @@ export function loadSpecInputs(
   const known = listSpecs(repoRoot, config);
   const selected = names.length > 0 ? names : known;
   return selected.map((name) => {
-    const files = activeSpecFiles(repoRoot, config, name);
+    const files = specWorkspace({ repoRoot, config }, name);
     if (!known.includes(name) && files.worktree === null) {
       throw new SpecrunError('spec-missing', `Spec "${name}" not found`);
     }
-    const { spec } = loadSpec(files.base, config, name);
+    const { spec } = loadSpec(files.path, config, name);
     const events = readEvents(files.eventsFile).events;
     return { name, spec, state: deriveState(spec, events), events };
   });

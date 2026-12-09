@@ -4,9 +4,9 @@ import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { createEventStore, readEvents } from '../../events/eventStore.js';
 import { deriveState } from '../../events/taskState.js';
 import { SpecrunError } from '../../errors.js';
-import { isProcessAlive, lockFile, readLockPid } from '../../runner/lock.js';
 import { loadSpec } from '../../spec/loadSpec.js';
-import { activeSpecFiles, type CliDeps } from '../cliDeps.js';
+import type { CliDeps } from '../cliDeps.js';
+import { specWorkspace } from '../../workspace/specWorkspace.js';
 
 const STATUSES = ['todo', 'done', 'blocked'] as const;
 type ManualStatus = (typeof STATUSES)[number];
@@ -41,17 +41,12 @@ export function register(program: Command, deps: CliDeps): void {
         }
         const repoRoot = findRepoRoot(deps.cwd);
         const config = loadConfig(repoRoot);
-        const files = activeSpecFiles(repoRoot, config, name);
-        const { spec } = loadSpec(files.base, config, name);
+        const files = specWorkspace({ repoRoot, config }, name);
+        const { spec } = loadSpec(files.path, config, name);
         if (!spec.tasks.some((t) => t.id === task)) {
           throw new SpecrunError('spec-invalid', `Task "${task}" is not in spec "${name}"`);
         }
-        const pid = readLockPid(lockFile(repoRoot, name));
-        if (pid !== null && isProcessAlive(pid)) {
-          throw new SpecrunError('locked', `A run holds the lock of "${name}" (pid ${pid})`, [
-            'stop it (Ctrl-C) before changing a status',
-          ]);
-        }
+        files.refuseWhileRunning('stop it (Ctrl-C) before changing a status');
         if (status !== 'blocked' && flags.discardWork !== true) {
           refuseParkedWork(spec, files.eventsFile, name, task);
         }

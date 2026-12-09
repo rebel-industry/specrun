@@ -3,7 +3,6 @@ import { join } from 'node:path';
 import type { Config } from '../config/configSchema.js';
 import { systemClock } from '../limits/clock.js';
 import { isProcessAlive } from '../runner/lock.js';
-import { specWorkspace, type WorkspaceKind } from '../workspace/specWorkspace.js';
 import { createVerifyLock, verifyLockFile, type VerifyLock } from '../verify/verifyLock.js';
 import { createTerminalPrompter, type Prompter } from './prompter.js';
 
@@ -42,23 +41,4 @@ export function machineVerifyLock(deps: Pick<CliDeps, 'homedir'>): VerifyLock {
     isAlive: isProcessAlive,
     clock: systemClock,
   });
-}
-
-export interface ActiveSpecFiles {
-  /** Root the spec is read from: the worktree while it exists (SRD-4), else the checkout. */
-  base: string;
-  worktree: string | null;
-  workspace: WorkspaceKind;
-  eventsFile: string;
-}
-
-/** The worktree's copy is the live one during and after a run; the checkout's lags behind. */
-export function activeSpecFiles(repoRoot: string, config: Config, spec: string): ActiveSpecFiles {
-  const workspace = specWorkspace({ repoRoot, config }, spec);
-  return {
-    base: workspace.path,
-    worktree: workspace.worktree,
-    workspace: workspace.kind,
-    eventsFile: workspace.eventsFile,
-  };
 }

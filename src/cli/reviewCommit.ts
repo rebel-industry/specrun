@@ -4,7 +4,8 @@ import { SpecrunError } from '../errors.js';
 import { createGit } from '../git/git.js';
 import type { ProcessRunner } from '../process/run.js';
 import { listSpecs, loadSpec } from '../spec/loadSpec.js';
-import { activeSpecFiles, type CliDeps } from './cliDeps.js';
+import type { CliDeps } from './cliDeps.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 import { askYes } from './prompter.js';
 
 export interface ReviewWorkspaces {
@@ -24,7 +25,7 @@ export async function dirtyWorkspaces(input: ReviewWorkspaces): Promise<string[]
   const { repoRoot, config, specs } = input;
   const paths = new Set([
     repoRoot,
-    ...specs.map((name) => activeSpecFiles(repoRoot, config, name).base),
+    ...specs.map((name) => specWorkspace({ repoRoot, config }, name).path),
   ]);
   const found: string[] = [];
   for (const path of paths) {
@@ -33,15 +34,15 @@ export async function dirtyWorkspaces(input: ReviewWorkspaces): Promise<string[]
   return found;
 }
 
-/** Load errors of the live copies — a review can leave a tasks.yaml the next run rejects. */
+/** Load errors of the Spec workspaces — a review can leave a tasks.yaml the next run rejects. */
 function specProblems({ repoRoot, config, specs }: ReviewWorkspaces): string[] {
   const listed = listSpecs(repoRoot, config);
   const problems: string[] = [];
   for (const name of specs) {
-    const files = activeSpecFiles(repoRoot, config, name);
+    const files = specWorkspace({ repoRoot, config }, name);
     if (files.worktree === null && !listed.includes(name)) continue;
     try {
-      loadSpec(files.base, config, name);
+      loadSpec(files.path, config, name);
     } catch (error) {
       if (!(error instanceof SpecrunError)) throw error;
       problems.push(error.message);
