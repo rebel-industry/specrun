@@ -20,7 +20,7 @@ import { listSpecs, loadSpec, SPEC_FILE, specDir, type LoadedSpec } from '../spe
 import { projectsOfSpecs } from '../spec/specProjects.js';
 import { finalVerifySteps, runVerify } from '../verify/verify.js';
 import type { Lock } from './lock.js';
-import { resolveMerge } from './resolveMerge.js';
+import { resolveMerge, type ResolveMergeDeps } from './resolveMerge.js';
 import type { RunReporter } from './reporter.js';
 import {
   runSpec,
@@ -35,11 +35,11 @@ export interface RunAllOptions {
   base: string;
   retryBlocked: boolean;
   modelOverride?: string;
-  /** Passed on to every spec run (MAD-7). Default: false. */
-  burn?: boolean;
 }
 
 export interface RunAllDeps extends RunSpecDeps {
+  /** The session and account that resolve conflicts merging the base (until DS-6 drives it). */
+  merge: Pick<ResolveMergeDeps, 'session' | 'account'>;
   /** Seam for tests. */
   runSpec?: (options: RunSpecOptions, deps: RunSpecDeps) => Promise<RunResult>;
 }
@@ -132,8 +132,8 @@ async function mergeBase(
   base: string,
   names: readonly string[],
   deps: Pick<
-    RunSpecDeps,
-    'repoRoot' | 'config' | 'run' | 'reporter' | 'session' | 'accounts' | 'signal' | 'verifyLock'
+    RunAllDeps,
+    'repoRoot' | 'config' | 'run' | 'reporter' | 'merge' | 'signal' | 'verifyLock'
   >,
 ): Promise<number> {
   const git = createGit(workspace, deps.run);
@@ -169,7 +169,7 @@ async function mergeBase(
         conflicts: left,
         projects: projectsOfSpecs(workspace, deps.config, names),
       },
-      { ...deps, account: deps.accounts[0], git },
+      { ...deps, ...deps.merge, git },
     );
     if (!resolved.ok) {
       throw new SpecrunError(
@@ -328,7 +328,6 @@ export async function runAll(options: RunAllOptions, deps: RunAllDeps): Promise<
             ...(options.modelOverride === undefined
               ? {}
               : { modelOverride: options.modelOverride }),
-            ...(options.burn === undefined ? {} : { burn: options.burn }),
           },
           {
             ...deps,

@@ -6,11 +6,16 @@ import { EVENTS_FILE, createEventStore, type EventStore } from '../events/eventS
 import { deriveState } from '../events/taskState.js';
 import { createGit, type Git } from '../git/git.js';
 import { acquireRunLocks, sharedWorkspace, specWorkspace } from '../workspace/specWorkspace.js';
-import { NO_USAGE_STORE } from '../limits/usageStore.js';
+import { NO_USAGE_STORE, type UsageStore } from '../limits/usageStore.js';
 import type { UsageSnapshot } from '../limits/usage.js';
 import type { ProcessRunner } from '../process/run.js';
 import { PROGRESS_FILE, renderProgress } from '../progress/renderProgress.js';
-import type { CumulativeTotals, SegmentResult, SessionObserver } from '../session/agentSession.js';
+import type {
+  AgentSession,
+  CumulativeTotals,
+  SegmentResult,
+  SessionObserver,
+} from '../session/agentSession.js';
 import {
   buildImprovePrompt,
   improveErrorRetryPrompt,
@@ -37,26 +42,21 @@ export interface ImproveRunOptions {
   specs: readonly [string, ...string[]];
   /** `--model`; default `models.strong` (IMD-13). */
   modelOverride?: string;
-  /** MAD-7 / MAD-10: move past an account that only has to wait. Default: false. */
-  burn?: boolean;
 }
 
-/** Like `RunSpecDeps`; `session` is the improve session (`createImproveSdkSession`). */
+/** Like `RunSpecDeps`, plus its own session and accounts until it runs through the driver (DS-5). */
 export type ImproveRunDeps = Pick<
   RunSpecDeps,
-  | 'repoRoot'
-  | 'config'
-  | 'session'
-  | 'run'
-  | 'clock'
-  | 'accounts'
-  | 'reporter'
-  | 'signal'
-  | 'stop'
-  | 'pid'
-  | 'isAlive'
-  | 'usageStore'
+  'repoRoot' | 'config' | 'run' | 'clock' | 'reporter' | 'signal' | 'stop' | 'pid' | 'isAlive'
 > & {
+  /** The improve session (`createImproveSdkSession`). */
+  session: AgentSession;
+  /** In priority order (MAD-4). */
+  accounts: readonly [RunAccount, ...RunAccount[]];
+  /** Usage known from other commands, and where this session's readings go. Default: none. */
+  usageStore?: UsageStore;
+  /** MAD-7 / MAD-10: move past an account that only has to wait. Default: false. */
+  burn?: boolean;
   /** The fixed prompt texts; default: read from the shipped files. */
   promptParts?: ImprovePromptParts;
 };
@@ -294,7 +294,7 @@ async function improveIn(
       prompt,
       progress,
       append: appendTo(ownerLog),
-      burn: options.burn ?? false,
+      burn: deps.burn ?? false,
       phase: {
         kind: 'improve',
         specs: [...options.specs],

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { describeDiff, type ConfigDiff } from '../config/configDiff.js';
 import type { Config } from '../config/configSchema.js';
 import { CONFIG_FILE } from '../config/loadConfig.js';
@@ -24,7 +24,6 @@ import {
   type TaskState,
 } from '../events/taskState.js';
 import { buildCommitMessage } from '../git/commitMessage.js';
-import { recordAnalytics } from '../analytics/recordAnalytics.js';
 import { createGit } from '../git/git.js';
 import {
   acquireRunLocks,
@@ -33,28 +32,12 @@ import {
   specBranch,
 } from '../workspace/specWorkspace.js';
 import { ensureCheckout, ensureWorktree, type WorktreeStep } from '../git/worktree.js';
-import { isTransientError, TRANSIENT_WAITS_MS } from '../session/transientError.js';
 import type { Clock } from '../limits/clock.js';
-import type { UsageSnapshot } from '../limits/usage.js';
-import { NO_USAGE_STORE, type UsageStore } from '../limits/usageStore.js';
 import type { ProcessRunner } from '../process/run.js';
 import { PROGRESS_FILE, renderProgress } from '../progress/renderProgress.js';
-import type { AgentSession, SessionObserver } from '../session/agentSession.js';
-import {
-  buildPrompt,
-  loadProtocol,
-  PART_SEPARATOR,
-  type PromptParts,
-} from '../session/buildPrompt.js';
-import {
-  blockRetryPrompt,
-  crashResumePrompt,
-  limitResumePrompt,
-  errorRetryPrompt,
-  noCallNudgePrompt,
-  verifyFailedPrompt,
-} from '../session/followUps.js';
-import { toolDetail } from '../session/sessionDriver.js';
+import { buildPrompt, loadProtocol } from '../session/buildPrompt.js';
+import { blockRetryPrompt, crashResumePrompt, verifyFailedPrompt } from '../session/followUps.js';
+import type { SessionDriver } from '../session/sessionDriver.js';
 import { writeIndexes } from '../index/syncIndex.js';
 import { loadSpec, specDir } from '../spec/loadSpec.js';
 import type { SpecTask } from '../spec/specSchema.js';
@@ -70,7 +53,6 @@ import {
   type Propagation,
 } from './configChange.js';
 import { worktreeBuildValidator, type WorktreeConfigValidator } from './selfHosted.js';
-import { createAccountPool, type RunAccount } from './accountPool.js';
 import type { RunPhase, RunReporter } from './reporter.js';
 import { NO_STOP, type StopRequest } from './stopRequest.js';
 
@@ -85,21 +67,18 @@ export interface RunSpecOptions {
   workspace: 'own' | 'shared';
   /** Model alias for every session instead of the task's `default` / `strong` mapping. */
   modelOverride?: string;
-  /** MAD-7 / MAD-10: move past an account that only has to wait. Default: false. */
-  burn?: boolean;
 }
-
-export type { RunAccount } from './accountPool.js';
 
 export interface RunSpecDeps {
   /** Main checkout; the spec runs in its worktree. */
   repoRoot: string;
   config: Config;
-  session: AgentSession;
+  /** DSD-12: one per run; drives every task session (limits, accounts, retries, HEAD policy). */
+  driver: SessionDriver;
+  /** Whether the run has one account: words the weekly-limit end. Default: true. */
+  singleAccount?: boolean;
   run: ProcessRunner;
   clock: Clock;
-  /** In priority order (MAD-4); one implicit `default` account without a global config. */
-  accounts: readonly [RunAccount, ...RunAccount[]];
   reporter: RunReporter;
   /** Ctrl-C: aborts the current session or wait. */
   signal: AbortSignal;
@@ -113,8 +92,6 @@ export interface RunSpecDeps {
   onConfigChange?: (config: Config) => void;
   /** SRD-44: validates a task's config edit with the worktree's build. Default: its own build. */
   validateWorktreeConfig?: WorktreeConfigValidator;
-  /** Usage known from other commands, and where this run's readings go. Default: none. */
-  usageStore?: UsageStore;
   /** CTD-11: one verify at a time on the machine. Default: none, nothing is locked. */
   verifyLock?: VerifyLock;
 }
@@ -134,7 +111,7 @@ type SettleResult =
   | { kind: 'fix'; prompt: string };
 /** How a red verify with no fix round left is described: after fix rounds, or a re-verify (RBD-4). */
 type RedReason = 'fix-rounds' | 're-verify';
-/** The session loop's own verify progress (DS-7 moves it into the session driver). */
+/** A task's verify progress across its drive's settles (DS-7 moves it into the session driver). */
 type Rounds = { fixRounds: number; verifyRound: number };
 type Restore =
   { kind: 'restored'; conflicts: string[] } | { kind: 'conflict'; conflicts: string[] };
@@ -154,9 +131,6 @@ export { SNAPSHOT_MAX_AGE_MS } from '../limits/policy.js';
 
 const NO_ROUNDS = { fixRounds: 0, verifyRound: 0 } as const;
 
-// Follow-up prompts carry none of the initial parts.
-const NO_PARTS: PromptParts = { protocol: 0, spec: 0, brief: 0, deps: 0 };
-
 export function workspacePhase(repoRoot: string, step: WorktreeStep): RunPhase {
   switch (step.step) {
     case 'add':
@@ -170,11 +144,6 @@ export function workspacePhase(repoRoot: string, step: WorktreeStep): RunPhase {
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
-}
-
-function shorten(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim();
-  return line.length > 80 ? `${line.slice(0, 80)}…` : line;
 }
 
 function isAbort(error: unknown): boolean {
@@ -260,23 +229,11 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
     const git = createGit(worktree, deps.run);
     const validateWorktreeConfig = deps.validateWorktreeConfig ?? worktreeBuildValidator(deps.run);
     const protocol = loadProtocol();
-    const accounts = deps.accounts;
-    const single = accounts.length === 1;
     const append = (event: NewEvent): SpecrunEvent => {
       const saved = store.append(event);
       reporter.event(saved);
       return saved;
     };
-    const pool = createAccountPool({
-      accounts,
-      burn: options.burn ?? false,
-      clock,
-      usageStore: deps.usageStore ?? NO_USAGE_STORE,
-      reporter,
-      stop,
-      signal,
-      append,
-    });
     reporter.plan({ spec, events: store.read().events });
 
     const currentState = (): SpecState => deriveState(spec, store.read().events);
@@ -395,19 +352,6 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       reporter.log('warn', `${task.id} blocked (${source}): ${reason}`);
     };
 
-    /** SRD-6: the runner owns git — an agent commit is undone, its changes kept. */
-    const checkHead = async (task: string, before: string): Promise<void> => {
-      const after = await git.head();
-      if (after === before) return;
-      await git.resetSoft(before);
-      append({
-        t: 'protocol.violation',
-        task,
-        kind: 'agent-commit',
-        detail: `HEAD moved ${before.slice(0, 7)} → ${after.slice(0, 7)}; soft-reset, changes kept`,
-      });
-    };
-
     /** A task that already ran a session stays `interrupted` and resumes next run. */
     const stoppedWhileWaiting = (task: string): RunEnd => ({
       reason: 'stopped',
@@ -416,9 +360,10 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
 
     const pausedWeekly: RunEnd = {
       reason: 'paused-weekly',
-      message: single
-        ? 'weekly usage left below the minimum'
-        : 'weekly usage left below the minimum on every account',
+      message:
+        (deps.singleAccount ?? true)
+          ? 'weekly usage left below the minimum'
+          : 'weekly usage left below the minimum on every account',
     };
 
     /**
@@ -559,237 +504,66 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       return { kind: 'blocked', step: failed };
     };
 
-    /** The session segments of a task from `entry` on; null when it ended in a commit or a block. */
-    const runSessions = async (
+    /** DSD-12: the task's session segments from `entry` on; null when it ended in a commit or a block. */
+    const driveTask = async (
       task: SpecTask,
       entry: SessionEntry,
       rounds: Rounds = NO_ROUNDS,
     ): Promise<RunEnd | null> => {
-      const model = options.modelOverride ?? config.models[task.model];
-      const { attempt } = entry;
-      let { sessionId, segment, previous, next } = entry;
       let { fixRounds, verifyRound } = rounds;
-      // MAD-9: chosen in priority order at task start, then sticky.
-      let taskAccount: string | null = null;
-      let errorRetries = 0;
-
-      for (;;) {
-        const pause = await pool.pauseCheck(task.id, taskAccount);
-        if (pause === 'stop') return pausedWeekly;
-        if (pause === 'stopped') return stoppedWhileWaiting(task.id);
-        const account = pause;
-        pool.switchTo(task.id, account);
-        taskAccount = account.name;
-        const current = currentState();
-        let reason = next.reason;
-        let prompt = next.prompt;
-        let parts = NO_PARTS;
-        const compactAt = config.sizes[task.size].compactAt;
-        // Built for a resumed segment too when it compacts: the hook puts it back (CTD-6).
-        const built =
-          sessionId === null || compactAt !== undefined
-            ? buildPrompt({
-                spec: loaded,
-                task,
-                state: current,
-                protocol,
-                workspace: { config, repoRoot: worktree },
-              })
-            : null;
-        const compaction =
-          compactAt === undefined || built === null
-            ? null
-            : { window: compactAt, taskPrompt: built.text };
-        // No session to resume (first segment, or the SDK never reported an id): start fresh.
-        if (sessionId === null && built !== null) {
-          // RBD-5: a retry without a session to continue gets the retry text after the brief.
-          const retry = reason === 'block-retry';
-          reason = retry ? 'block-retry' : 'start';
-          prompt = retry ? `${built.text.trimEnd()}${PART_SEPARATOR}${prompt}\n` : built.text;
-          parts = built.parts;
-          segment = 0;
-          previous = null;
-        }
-        reporter.phase({ kind: 'agent', task: task.id });
-        append({
-          t: 'session.started',
-          scope: { kind: 'task', task: task.id },
-          account: account.name,
-          sessionId,
-          segment,
-          attempt,
-          model,
-          reason,
-          prompt: parts,
-        });
-
-        const base = current.tasks.get(task.id)?.totals ?? { turns: 0, costUsd: 0 };
-        const seen: { snapshot: UsageSnapshot | null; turns: number } = {
-          snapshot: null,
-          turns: 0,
-        };
-        const observer: SessionObserver = {
-          onToolUse: (tool, input) =>
-            reporter.activity({ task: task.id, tool, detail: toolDetail(input) }),
-          onUsage: (snapshot) => (seen.snapshot = snapshot),
-          onTurn: (turn) => {
-            seen.turns += 1;
-            reporter.turn({
-              task: task.id,
-              turns: base.turns + seen.turns,
-              context: turn.context,
-              costUsd: base.costUsd,
-            });
-          },
-        };
-        const head = await git.head();
-        const thisSegment = segment;
-        const transcriptFile = (id: string): string =>
-          join(
-            config.transcriptsDir,
-            basename(repoRoot),
-            options.spec,
-            task.id,
-            `${id}-${thisSegment}.jsonl.gz`,
-          );
-        const result = await deps.session.run(
-          {
-            prompt,
-            cwd: worktree,
-            model,
-            maxTurns: config.maxTurns,
-            resumeSessionId: sessionId,
-            previous,
-            transcriptFile,
-            // RBD-18: logged at once, so a hard crash mid-session can still resume it.
-            onSessionId: (id) =>
-              append({
-                t: 'session.identified',
-                scope: { kind: 'task', task: task.id },
-                sessionId: id,
-                segment: thisSegment,
-              }),
-            signal,
-            env: account.env,
-            compaction,
-          },
-          observer,
-        );
-        append({
-          t: 'session.finished',
-          scope: { kind: 'task', task: task.id },
-          account: account.name,
-          sessionId: result.sessionId ?? sessionId,
-          segment,
-          outcome: result.outcome,
-          ...(result.error === null ? {} : { error: result.error }),
-          ...result.stats,
-        });
-        const finishedId = result.sessionId ?? sessionId;
-        if (finishedId !== null) {
-          // Analytics are a by-product: a missing or broken transcript must not stop the run.
-          try {
-            recordAnalytics({
-              store,
-              transcriptFile: transcriptFile(finishedId),
-              scope: { kind: 'task', task: task.id },
-              sessionId: finishedId,
-              segment: thisSegment,
-              reason,
-              briefPath: loaded.briefPath(task.id),
-              verifyCommands: finalVerifySteps(config, specProjects(spec)).map(
-                (step) => step.command,
-              ),
-            });
-          } catch (error) {
-            reporter.log('warn', `analytics for ${task.id} failed: ${errorMessage(error)}`);
-          }
-        }
-        if (seen.snapshot !== null) pool.recordSnapshot(account.name, seen.snapshot);
-        sessionId = result.sessionId ?? sessionId;
-        previous = result.cumulative;
-        segment += 1;
-        await checkHead(task.id, head);
-
-        // RBD-24: only consecutive transient errors count against transientRetries.
-        if (result.outcome !== 'error') errorRetries = 0;
-
-        switch (result.outcome) {
-          case 'interrupted':
-            return { reason: 'interrupted' };
-          case 'limit': {
-            const hit = await pool.limitHit(task.id, account.name, result.limitResetsAt);
-            if (hit === 'stop') return pausedWeekly;
-            if (hit === 'stopped') return stoppedWhileWaiting(task.id);
-            next = { reason: 'limit-resume', prompt: limitResumePrompt() };
-            continue;
-          }
-          case 'no-call':
-            if (reason === 'nudge') {
-              await blockTask(
-                task,
-                'protocol',
-                'ended without calling complete_task or block_task, also after a reminder',
-              );
-              return null;
-            }
-            next = { reason: 'nudge', prompt: noCallNudgePrompt() };
-            continue;
-          case 'blocked':
-            if (result.toolCall?.tool === 'block_task') {
-              const { reason: why, kind } = result.toolCall;
-              await blockTask(task, 'agent', why, kind);
-            } else {
-              await blockTask(task, 'error', 'blocked without a block_task call');
-            }
-            return null;
-          case 'max-turns':
-            await blockTask(task, 'max-turns', `reached maxTurns (${config.maxTurns})`);
-            return null;
-          case 'error': {
-            const error = result.error ?? 'session failed';
-            if (!isTransientError(error) || errorRetries >= config.transientRetries) {
-              await blockTask(task, 'error', error);
-              return null;
-            }
-            const waitMs =
-              TRANSIENT_WAITS_MS[Math.min(errorRetries, TRANSIENT_WAITS_MS.length - 1)] ?? 0;
-            errorRetries += 1;
-            reporter.log(
-              'warn',
-              `${task.id} session error (${shorten(error)}), retry ${errorRetries}/${config.transientRetries} in ${waitMs / 1000} s`,
-            );
-            const until = new Date(clock.now().getTime() + waitMs);
-            if ((await pool.wait(task.id, account.name, 'error-retry', until)) === 'stopped') {
-              return stoppedWhileWaiting(task.id);
-            }
-            next = { reason: 'error-retry', prompt: errorRetryPrompt(error) };
-            continue;
-          }
-          case 'completed':
-            break;
-        }
-
-        if (result.toolCall?.tool !== 'complete_task') {
-          await blockTask(task, 'error', 'completed without a complete_task call');
+      const result = await deps.driver.drive({
+        scope: {
+          kind: 'task',
+          spec: options.spec,
+          task: task.id,
+          briefPath: loaded.briefPath(task.id),
+        },
+        cwd: worktree,
+        model: options.modelOverride ?? config.models[task.model],
+        config: () => config,
+        prompt: () =>
+          buildPrompt({
+            spec: loaded,
+            task,
+            state: currentState(),
+            protocol,
+            workspace: { config, repoRoot: worktree },
+          }),
+        compactAt: config.sizes[task.size].compactAt ?? null,
+        entry,
+        base: currentState().tasks.get(task.id)?.totals ?? { turns: 0, costUsd: 0 },
+        log: append,
+        verifyCommands: finalVerifySteps(config, specProjects(spec)).map((step) => step.command),
+        settle: async (payload, { sessionId }) => {
+          const outcome = await settleCompleted(task, {
+            payload,
+            sessionId,
+            verifyRound,
+            fixRoundsLeft: config.verifyFixRounds - fixRounds,
+            redReason: 'fix-rounds',
+            onPayload: (reported) =>
+              append({ t: 'task.completed', task: task.id, sessionId, payload: reported }),
+          });
+          verifyRound += 1;
+          if (outcome.kind !== 'fix') return { kind: 'done', value: null };
+          fixRounds += 1;
+          return { kind: 'continue', reason: 'verify-fix', prompt: outcome.prompt };
+        },
+      });
+      switch (result.kind) {
+        case 'settled':
+          return null;
+        case 'failed': {
+          const { source, reason, kind } = result.cause;
+          await blockTask(task, source, reason, kind);
           return null;
         }
-        const outcome = await settleCompleted(task, {
-          payload: result.toolCall.payload,
-          sessionId,
-          verifyRound,
-          fixRoundsLeft: config.verifyFixRounds - fixRounds,
-          redReason: 'fix-rounds',
-          onPayload: (payload) =>
-            append({ t: 'task.completed', task: task.id, sessionId, payload }),
-        });
-        verifyRound += 1;
-        if (outcome.kind === 'fix') {
-          fixRounds += 1;
-          next = { reason: 'verify-fix', prompt: outcome.prompt };
-          continue;
-        }
-        return null;
+        case 'weekly':
+          return pausedWeekly;
+        case 'stopped':
+          return stoppedWhileWaiting(task.id);
+        case 'interrupted':
+          return { reason: 'interrupted' };
       }
     };
 
@@ -854,7 +628,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         reason: 'block-retry' as const,
         prompt: blockRetryPrompt(block, conflicts, current.parkedRef !== null),
       };
-      return runSessions(task, resumeEntry(current, 'continue', next));
+      return driveTask(task, resumeEntry(current, 'continue', next));
     };
 
     /** RBD-3 / RBD-4 / RBD-8: the verify stage on the recorded completion, with no agent. */
@@ -877,7 +651,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         if (restored.conflicts.length > 0) {
           const prompt = blockRetryPrompt(block, restored.conflicts, true);
           const next = { reason: 'block-retry' as const, prompt };
-          return runSessions(task, resumeEntry(current, 'continue', next));
+          return driveTask(task, resumeEntry(current, 'continue', next));
         }
       } else {
         reporter.log('info', `↻ ${task.id} interrupted after complete_task → verify`);
@@ -909,7 +683,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         case 'fix': {
           const next = { reason: 'verify-fix' as const, prompt: outcome.prompt };
           const rounds = { fixRounds: 1, verifyRound: 1 };
-          return runSessions(task, resumeEntry(current, 'continue', next), rounds);
+          return driveTask(task, resumeEntry(current, 'continue', next), rounds);
         }
       }
     };
@@ -929,7 +703,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       // RBD-17: after a lone restore the reducer already points at the task's latest session.
       const conflicts = crashed ? current.pendingConflicts : [];
       const next = { reason: 'crash-resume' as const, prompt: crashResumePrompt(conflicts) };
-      return runSessions(task, resumeEntry(current, crashed ? 'resume' : 'start', next));
+      return driveTask(task, resumeEntry(current, crashed ? 'resume' : 'start', next));
     };
 
     const notRunnable = (state: SpecState, id: string): string => {

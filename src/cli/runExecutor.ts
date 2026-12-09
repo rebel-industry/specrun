@@ -31,15 +31,20 @@ import {
   type RunAllOptions,
   type RunAllResult,
 } from '../runner/runAll.js';
+import type { RunAccount } from '../runner/accountPool.js';
 import {
   runSpec,
-  type RunAccount,
   type RunResult,
   type RunSpecDeps,
   type RunSpecOptions,
 } from '../runner/runSpec.js';
 import { probeUsage } from '../session/probeUsage.js';
 import { createImproveSdkSession, createSdkSession } from '../session/sdkSession.js';
+import {
+  createSessionDriver,
+  type SessionDriver,
+  type SessionDriverDeps,
+} from '../session/sessionDriver.js';
 import { listSpecs } from '../spec/loadSpec.js';
 import { createInkReporter, type InkReporter } from '../ui/createInkReporter.js';
 import { accountsFor } from './accountsFor.js';
@@ -60,6 +65,8 @@ const { version } = createRequire(import.meta.url)('../../package.json') as {
 export interface RunExecutorOverrides {
   runSpec?: (options: RunSpecOptions, deps: RunSpecDeps) => Promise<RunResult>;
   runAll?: (options: RunAllOptions, deps: RunAllDeps) => Promise<RunAllResult>;
+  /** DSD-12: the run's session driver; sees the accounts, `burn` and sessions it gets. */
+  createSessionDriver?: (deps: SessionDriverDeps) => SessionDriver;
   /** The improve session after a complete run (IMD-12). */
   improveRun?: (options: ImproveRunOptions, deps: ImproveRunDeps) => Promise<ImproveRunResult>;
   /** Registers the SIGINT and SIGTERM handlers; returns the unregister function. */
@@ -95,6 +102,8 @@ export interface RunFlags {
   // commander turns `--no-ui` into `ui: false`.
   ui: boolean;
 }
+
+type RunAccounts = readonly [RunAccount, ...RunAccount[]];
 
 const CHIME_HEADLINES: Readonly<Record<ChimeOutcome, string>> = {
   success: 'specrun finished',
@@ -145,7 +154,6 @@ export function buildAllOptions(flags: RunFlags): RunAllOptions {
   return {
     base: flags.base,
     retryBlocked: flags.retryBlocked === true,
-    ...(flags.burn === true ? { burn: true } : {}),
     ...(flags.model === undefined ? {} : { modelOverride: flags.model }),
   };
 }
@@ -160,7 +168,6 @@ export function buildRunOptions(
     base: flags.base,
     retryBlocked: flags.retryBlocked === true,
     workspace,
-    ...(flags.burn === true ? { burn: true } : {}),
     ...(flags.task === undefined ? {} : { taskFilter: flags.task }),
     ...(flags.model === undefined ? {} : { modelOverride: flags.model }),
   };
@@ -255,18 +262,31 @@ export async function createRunExecutor(
     );
     reporter = counted.reporter;
     try {
+      const runAccounts: RunAccounts = [firstAccount, ...otherAccounts];
+      const sessions = { task: createSdkSession(), improve: createImproveSdkSession() };
+      const usageStore = createUsageStore({
+        homedir: deps.homedir,
+        now: deps.now,
+        onWarning: (message) => reporter?.log('warn', message),
+      });
+      const driver = (overrides.createSessionDriver ?? createSessionDriver)({
+        repoRoot,
+        accounts: runAccounts,
+        burn: runFlags.burn === true,
+        clock: systemClock,
+        usageStore,
+        reporter,
+        stop: controls.stop,
+        signal: controller.signal,
+        sessions,
+      });
       const runDeps: RunSpecDeps = {
         repoRoot,
         config,
-        session: createSdkSession(),
+        driver,
+        singleAccount: runAccounts.length === 1,
         run: runCommand,
         clock: systemClock,
-        accounts: [firstAccount, ...otherAccounts],
-        usageStore: createUsageStore({
-          homedir: deps.homedir,
-          now: deps.now,
-          onWarning: (message) => reporter?.log('warn', message),
-        }),
         verifyLock: machineVerifyLock(deps),
         reporter,
         signal: controller.signal,
@@ -278,7 +298,10 @@ export async function createRunExecutor(
       };
       const result =
         spec === undefined
-          ? await (overrides.runAll ?? runAll)(buildAllOptions(runFlags), runDeps)
+          ? await (overrides.runAll ?? runAll)(buildAllOptions(runFlags), {
+              ...runDeps,
+              merge: { session: sessions.task, account: firstAccount },
+            })
           : await (overrides.runSpec ?? runSpec)(
               buildRunOptions(
                 spec,
@@ -290,7 +313,16 @@ export async function createRunExecutor(
       let code = result.exitCode;
       if (controls.improve() === true) {
         const names = spec === undefined ? listSpecs(repoRoot, config) : [spec];
-        const improved = await improveAfter(result.exitCode, names, runDeps, controls);
+        const improveDeps: ImproveRunDeps = {
+          ...runDeps,
+          // The config as the run left it: a task may have committed a change (SRD-41).
+          config,
+          session: sessions.improve,
+          accounts: runAccounts,
+          usageStore,
+          ...(flags.burn === true ? { burn: true } : {}),
+        };
+        const improved = await improveAfter(result.exitCode, names, improveDeps, controls);
         if (improved === 'interrupted') code = 130;
       }
       await ink?.unmount();
@@ -317,12 +349,12 @@ export async function createRunExecutor(
   const improveAfter = async (
     exitCode: number,
     names: readonly string[],
-    runDeps: RunSpecDeps,
+    improveDeps: ImproveRunDeps,
     controls: RunControls,
   ): Promise<'done' | 'interrupted'> => {
     const [first, ...rest] = names;
-    if (exitCode !== 0 || first === undefined || runDeps.signal.aborted) return 'done';
-    const log = (message: string): void => runDeps.reporter.log('warn', message);
+    if (exitCode !== 0 || first === undefined || improveDeps.signal.aborted) return 'done';
+    const log = (message: string): void => improveDeps.reporter.log('warn', message);
     if (controls.stop.requested) {
       log('improve skipped — stop requested');
       return 'done';
@@ -337,10 +369,9 @@ export async function createRunExecutor(
       const result = await (overrides.improveRun ?? improveRun)(
         {
           specs: [first, ...rest],
-          ...(flags.burn === true ? { burn: true } : {}),
           ...(flags.model === undefined ? {} : { modelOverride: flags.model }),
         },
-        { ...runDeps, config, session: createImproveSdkSession() },
+        improveDeps,
       );
       return result.kind === 'interrupted' ? 'interrupted' : 'done';
     } catch (error) {

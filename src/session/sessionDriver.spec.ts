@@ -857,6 +857,24 @@ describe('session driver: accounts', () => {
     expect(accountsOf('usage.snapshot')).toEqual(['p', 'f']);
   });
 
+  it('writes the implicit account default on every account-carrying event', async () => {
+    const resetsAt = new Date(START.getTime() + HOUR);
+    await drive({
+      segments: [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt }, {}],
+    });
+
+    const carrying: EventType[] = [
+      'session.started',
+      'session.finished',
+      'usage.snapshot',
+      'limit.wait',
+    ];
+    expect(carrying.map((t) => [t, new Set(accountsOf(t))])).toEqual(
+      carrying.map((t) => [t, new Set(['default'])]),
+    );
+    expect(ofType('account.switched')).toEqual([]);
+  });
+
   it('logs no account switch outside a task', async () => {
     const { session } = await drive({
       scope: IMPROVE,

@@ -5,19 +5,21 @@ import { dirname, join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { createFakeClock, type FakeClock } from '../../test/fakes/fakeClock.js';
+import { createTestDriver, implicitAccount } from '../../test/fakes/fakeDriver.js';
 import { createFakeSession, type FakeSegment } from '../../test/fakes/fakeSession.js';
 import { reportedImprovement } from '../../test/fixtures/improve.js';
 import { ConfigSchema, type Config } from '../config/configSchema.js';
 import type { EventOf, SpecrunEvent } from '../events/eventSchema.js';
 import { readEvents } from '../events/eventStore.js';
 import type { UsageSnapshot } from '../limits/usage.js';
-import { runCommand } from '../process/run.js';
+import { runCommand, type ProcessRunner } from '../process/run.js';
 import { improveReminderPrompt } from '../session/improvePrompt.js';
 import type { ReportedImprovement } from '../session/specrunTools.js';
 import { improveRun, type ImproveRunResult } from './improveRun.js';
 import { IMPROVE_ACTIVITY, nullReporter, type RunPhase, type RunReporter } from './reporter.js';
 import { lockFile } from './lock.js';
-import { runSpec, type RunAccount } from './runSpec.js';
+import type { RunAccount } from './accountPool.js';
+import { runSpec, type RunSpecDeps } from './runSpec.js';
 import { createStopRequest, type StopControl } from './stopRequest.js';
 
 const env = {
@@ -64,27 +66,25 @@ function writeSpec(name: string, title: string, taskIds: string[]): void {
   for (const id of taskIds) writeFileSync(join(specDir, 'tasks', `${id}.md`), `# ${id} brief\n`);
 }
 
-function account(probe: () => Promise<UsageSnapshot | null> = () => Promise.resolve(null)) {
-  const implicit: RunAccount = {
-    name: 'default',
-    limits: {
-      sessionMinLeft: config.limits.sessionMinLeft,
-      weeklyMinLeft: config.limits.weeklyMinLeft,
-    },
-    env: null,
-    probe,
-  };
-  return [implicit] as [RunAccount];
+function account(probe?: () => Promise<UsageSnapshot | null>): [RunAccount] {
+  const { sessionMinLeft, weeklyMinLeft } = config.limits;
+  return [implicitAccount(probe, { sessionMinLeft, weeklyMinLeft })];
 }
 
-const runDeps = (segments: FakeSegment[]) => ({
+const run: ProcessRunner = (cmd, args, opts) => runCommand(cmd, args, { ...opts, env });
+
+const runDeps = (segments: FakeSegment[]): RunSpecDeps => ({
   repoRoot: repo,
   config,
-  session: createFakeSession(segments, { gitEnv: env }),
-  run: (cmd: string, args: readonly string[], opts: { cwd: string }) =>
-    runCommand(cmd, args, { ...opts, env }),
+  driver: createTestDriver({
+    repoRoot: repo,
+    clock,
+    session: createFakeSession(segments, { gitEnv: env }),
+    accounts: account(),
+    run,
+  }),
+  run,
   clock,
-  accounts: account(),
   reporter: nullReporter,
   signal: new AbortController().signal,
   version: '0.0.0-test',

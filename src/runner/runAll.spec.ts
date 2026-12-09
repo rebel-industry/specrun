@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { createFakeClock } from '../../test/fakes/fakeClock.js';
+import { createTestDriver, implicitAccount } from '../../test/fakes/fakeDriver.js';
 import { createFakeSession, type FakeSegment } from '../../test/fakes/fakeSession.js';
 import { writeAdr } from '../../test/fixtures/adr.js';
 import { ConfigSchema } from '../config/configSchema.js';
@@ -14,6 +15,7 @@ import { readEvents } from '../events/eventStore.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
 import { nullReporter, type RunPlan, type RunReporter } from './reporter.js';
 import { planAll, runAll, type RunAllDeps } from './runAll.js';
+import type { AgentSession } from '../session/agentSession.js';
 import type { RunResult } from './runSpec.js';
 import { createStopRequest } from './stopRequest.js';
 
@@ -55,25 +57,37 @@ function addSpec(name: string, prefix: string, extra: Record<string, unknown> = 
   git(repo, 'commit', '-q', '-m', `spec ${name}`);
 }
 
-function deps(segments: FakeSegment[], extra: Partial<RunAllDeps> = {}): RunAllDeps {
+/** `session` runs the merge and every task; `extra` replaces any other dependency. */
+function deps(
+  segments: FakeSegment[],
+  extra: Partial<RunAllDeps> & { session?: AgentSession } = {},
+): RunAllDeps {
+  const { session = createFakeSession(segments, { gitEnv: env }), ...rest } = extra;
+  const clock = createFakeClock(new Date('2026-11-13T10:00:00.000Z'));
+  const account = implicitAccount();
+  const reporter = rest.reporter ?? nullReporter;
+  const signal = rest.signal ?? new AbortController().signal;
+  const driver = createTestDriver({
+    repoRoot: repo,
+    clock,
+    session,
+    accounts: [account],
+    reporter,
+    signal,
+    run,
+    ...(rest.stop === undefined ? {} : { stop: rest.stop }),
+  });
   return {
     repoRoot: repo,
     config: config(),
-    session: createFakeSession(segments, { gitEnv: env }),
+    driver,
+    merge: { session, account },
     run,
-    clock: createFakeClock(new Date('2026-11-13T10:00:00.000Z')),
-    accounts: [
-      {
-        name: 'default',
-        limits: { sessionMinLeft: 15, weeklyMinLeft: 5 },
-        env: null,
-        probe: () => Promise.resolve(null),
-      },
-    ],
-    reporter: nullReporter,
-    signal: new AbortController().signal,
+    clock,
+    reporter,
+    signal,
     version: '0.0.0-test',
-    ...extra,
+    ...rest,
   };
 }
 

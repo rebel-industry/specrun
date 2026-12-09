@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { stringify } from 'yaml';
 import { createFakeClock, type FakeClock } from '../../test/fakes/fakeClock.js';
+import { createTestDriver, implicitAccount } from '../../test/fakes/fakeDriver.js';
 import { createFakeSession, type FakeSegment } from '../../test/fakes/fakeSession.js';
 import { ANALYZER_VERSION } from '../analytics/metricsSchema.js';
 import { ConfigSchema, type Config } from '../config/configSchema.js';
@@ -12,10 +13,9 @@ import type { EventOf, EventType, SpecrunEvent } from '../events/eventSchema.js'
 import { readEvents } from '../events/eventStore.js';
 import { eventTask } from '../events/taskState.js';
 import type { UsageSnapshot } from '../limits/usage.js';
-import { createUsageStore, type UsageStore } from '../limits/usageStore.js';
-import { runCommand } from '../process/run.js';
+import { runCommand, type ProcessRunner } from '../process/run.js';
 import { nullReporter, type RunReporter } from './reporter.js';
-import { runSpec, SNAPSHOT_MAX_AGE_MS, type RunAccount, type RunSpecOptions } from './runSpec.js';
+import { runSpec, type RunSpecOptions } from './runSpec.js';
 import type { WorktreeConfigValidator } from './selfHosted.js';
 import { createVerifyLock, verifyLockFile, type VerifyLock } from '../verify/verifyLock.js';
 import { createStopRequest, type StopRequest } from './stopRequest.js';
@@ -95,13 +95,10 @@ interface Harness {
   pid?: number;
   isAlive?: (pid: number) => boolean;
   probeUsage?: () => Promise<UsageSnapshot | null>;
-  /** Replaces the `default` account built from `probeUsage` / `probes`. */
-  accounts?: [RunAccount, ...RunAccount[]];
   controller?: AbortController;
   reporter?: RunReporter;
   stop?: StopRequest;
   validateWorktreeConfig?: WorktreeConfigValidator;
-  usageStore?: UsageStore;
   verifyLock?: VerifyLock;
 }
 
@@ -109,26 +106,33 @@ async function start(h: Harness) {
   const session = createFakeSession(h.segments, { gitEnv: env });
   const probes = [...(h.probes ?? [])];
   const config = h.config ?? makeConfig();
-  const implicit: RunAccount = {
-    name: 'default',
-    limits: {
-      sessionMinLeft: config.limits.sessionMinLeft,
-      weeklyMinLeft: config.limits.weeklyMinLeft,
-    },
-    env: null,
-    probe: h.probeUsage ?? (() => Promise.resolve(probes.shift() ?? null)),
-  };
+  const implicit = implicitAccount(
+    h.probeUsage ?? (() => Promise.resolve(probes.shift() ?? null)),
+    { sessionMinLeft: config.limits.sessionMinLeft, weeklyMinLeft: config.limits.weeklyMinLeft },
+  );
+  const run: ProcessRunner = (cmd, args, opts) => runCommand(cmd, args, { ...opts, env });
+  const reporter = h.reporter ?? nullReporter;
+  const signal = (h.controller ?? new AbortController()).signal;
+  const driver = createTestDriver({
+    repoRoot: repo,
+    clock,
+    session,
+    accounts: [implicit],
+    reporter,
+    signal,
+    run,
+    ...(h.stop === undefined ? {} : { stop: h.stop }),
+  });
   const result = await runSpec(
     { spec: 'demo', base: 'main', retryBlocked: false, workspace: 'own', ...h.options },
     {
       repoRoot: repo,
       config,
-      session,
-      run: (cmd, args, opts) => runCommand(cmd, args, { ...opts, env }),
+      driver,
+      run,
       clock,
-      accounts: h.accounts ?? [implicit],
-      reporter: h.reporter ?? nullReporter,
-      signal: (h.controller ?? new AbortController()).signal,
+      reporter,
+      signal,
       ...(h.stop === undefined ? {} : { stop: h.stop }),
       version: '0.0.0-test',
       ...(h.pid === undefined ? {} : { pid: h.pid }),
@@ -136,7 +140,6 @@ async function start(h: Harness) {
       ...(h.validateWorktreeConfig === undefined
         ? {}
         : { validateWorktreeConfig: h.validateWorktreeConfig }),
-      ...(h.usageStore === undefined ? {} : { usageStore: h.usageStore }),
       ...(h.verifyLock === undefined ? {} : { verifyLock: h.verifyLock }),
     },
   );
@@ -508,110 +511,20 @@ describe('runSpec', () => {
     expect(filesIn(commitOf('A-3'))).not.toContain('fail.txt');
   });
 
-  it('waits for the reset after a limit hit and resumes the same session', async () => {
+  it('resumes the task to a commit after a limit wait', async () => {
     setupRepo([{ id: 'A-1' }]);
     const resetsAt = new Date(START.getTime() + HOUR);
-    const { result, session } = await start({
-      segments: [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt }, {}],
+    const { result } = await start({
+      segments: [
+        { outcome: 'limit', toolCall: null, limitResetsAt: resetsAt },
+        { edits: { 'one.txt': '1\n' } },
+      ],
     });
 
-    expect(result.exitCode).toBe(0);
-    const [wait] = ofType('limit.wait');
-    expect(wait).toMatchObject({
-      task: 'A-1',
-      reason: 'limit-hit',
-      until: new Date(resetsAt.getTime() + 60_000).toISOString(),
-    });
-    expect(clock.now().getTime()).toBeGreaterThanOrEqual(resetsAt.getTime() + 60_000);
-    expect(ofType('session.started').map((e) => [e.reason, e.sessionId])).toEqual([
-      ['start', null],
-      ['limit-resume', 'session-1'],
-    ]);
-    expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
-  });
-
-  describe('transient session errors', () => {
-    const overloaded = {
-      outcome: 'error' as const,
-      toolCall: null,
-      error: 'API Error: overloaded',
-    };
-
-    it('waits and resumes the same session after an overloaded error', async () => {
-      setupRepo([{ id: 'A-1' }]);
-      const { result, session } = await start({
-        segments: [overloaded, { edits: { 'one.txt': '1\n' } }],
-      });
-
-      expect(result.exitCode).toBe(0);
-      expect(ofType('limit.wait')).toMatchObject([
-        {
-          task: 'A-1',
-          reason: 'error-retry',
-          until: new Date(START.getTime() + 60_000).toISOString(),
-        },
-      ]);
-      expect(ofType('session.started').map((e) => [e.reason, e.sessionId])).toEqual([
-        ['start', null],
-        ['error-retry', 'session-1'],
-      ]);
-      expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
-      expect(ofType('task.committed').map((e) => e.task)).toEqual(['A-1']);
-    });
-
-    it('refills the retry budget after a healthy segment', async () => {
-      setupRepo([{ id: 'A-1' }]);
-      const counter = join(dir, 'count');
-      const check = `n=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "${counter}"; [ $n -ge 3 ]`;
-      const { result } = await start({
-        config: makeConfig({ transientRetries: 1, verify: [{ name: 'check', command: check }] }),
-        segments: [overloaded, { edits: { 'a.txt': 'a' } }, overloaded, {}],
-      });
-
-      expect(result.exitCode).toBe(0);
-      expect(ofType('limit.wait')).toHaveLength(2);
-      expect(ofType('session.started').map((e) => e.reason)).toEqual([
-        'start',
-        'error-retry',
-        'verify-fix',
-        'error-retry',
-      ]);
-      expect(ofType('task.committed').map((e) => e.task)).toEqual(['A-1']);
-    });
-
-    it('blocks with source error once transientRetries are used up', async () => {
-      setupRepo([{ id: 'A-1' }]);
-      await start({
-        config: makeConfig({ transientRetries: 1 }),
-        segments: [overloaded, overloaded],
-      });
-
-      expect(ofType('limit.wait')).toHaveLength(1);
-      expect(ofType('task.blocked')).toMatchObject([{ task: 'A-1', source: 'error' }]);
-    });
-
-    it('blocks a non-transient error at once', async () => {
-      setupRepo([{ id: 'A-1' }]);
-      await start({
-        segments: [{ outcome: 'error', toolCall: null, error: 'TypeError: lorem' }],
-      });
-
-      expect(ofType('limit.wait')).toHaveLength(0);
-      expect(ofType('task.blocked')).toMatchObject([{ task: 'A-1', source: 'error' }]);
-    });
-
-    it('ends the run stopped on a stop request during the wait', async () => {
-      setupRepo([{ id: 'A-1' }]);
-      const stop = createStopRequest();
-      const { result } = await start({
-        segments: [overloaded],
-        stop,
-        reporter: { ...nullReporter, waiting: () => stop.request() },
-      });
-
-      expect(result).toMatchObject({ exitCode: 0, reason: 'stopped' });
-      expect(ofType('task.blocked')).toHaveLength(0);
-    });
+    expect(result).toEqual({ exitCode: 0, reason: 'done' });
+    expect(ofType('limit.wait')).toMatchObject([{ task: 'A-1', reason: 'limit-hit' }]);
+    expect(ofType('session.started').map((e) => e.reason)).toEqual(['start', 'limit-resume']);
+    expect(filesIn(commitOf('A-1'))).toContain('one.txt');
   });
 
   it('runs in the main checkout on the spec branch with "worktree": false', async () => {
@@ -660,62 +573,6 @@ describe('runSpec', () => {
     expect(ofType('run.finished').map((e) => e.reason)).toEqual(['stopped']);
   });
 
-  it('ends a limit wait at once on a stop request', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const stop = createStopRequest();
-    const { result, session } = await start({
-      probes: [snapshot(10, 80, HOUR)],
-      segments: [{}],
-      stop,
-      reporter: { ...nullReporter, waiting: () => stop.request() },
-    });
-
-    expect(result).toEqual({
-      exitCode: 0,
-      reason: 'stopped',
-      message: 'stopped while waiting for limits; A-1 continues on the next run',
-    });
-    expect(session.inputs).toHaveLength(0);
-    expect(clock.now().getTime()).toBeLessThan(START.getTime() + HOUR);
-  });
-
-  it('waits before a task while the session window is low', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const { result } = await start({
-      probes: [snapshot(10, 80, HOUR), snapshot(90)],
-      segments: [{}],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(ofType('limit.wait')).toMatchObject([{ reason: 'session-low', task: 'A-1' }]);
-    expect(ofType('usage.snapshot').map((e) => e.sessionLeft)).toEqual([10, 90]);
-    const waitedUntil = ofType('session.started')[0]?.at;
-    expect(waitedUntil).toBe(new Date(START.getTime() + HOUR + 60_000).toISOString());
-  });
-
-  it('stops with exit 75 when the weekly window is low', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const { result, session } = await start({ probes: [snapshot(90, 2)], segments: [{}] });
-
-    expect(result).toMatchObject({ exitCode: 75, reason: 'paused-weekly' });
-    expect(session.inputs).toHaveLength(0);
-    expect(ofType('run.finished').map((e) => e.reason)).toEqual(['paused-weekly']);
-  });
-
-  it('nudges once after a session without a tool call, then blocks (protocol)', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const { session } = await start({
-      segments: [
-        { outcome: 'no-call', toolCall: null },
-        { outcome: 'no-call', toolCall: null },
-      ],
-    });
-
-    expect(ofType('session.started').map((e) => e.reason)).toEqual(['start', 'nudge']);
-    expect(session.inputs[1]?.prompt).toContain('nothing was recorded');
-    expect(ofType('task.blocked')).toMatchObject([{ task: 'A-1', source: 'protocol' }]);
-  });
-
   it('blocks with the agent kind on block_task', async () => {
     setupRepo([{ id: 'A-1' }]);
     await start({ segments: [{ outcome: 'blocked' }] });
@@ -723,15 +580,6 @@ describe('runSpec', () => {
       { source: 'agent', kind: 'other', reason: 'cannot do it' },
     ]);
     expect(ofType('task.blocked')[0]).not.toHaveProperty('parkedRef');
-  });
-
-  it('undoes an agent commit with a soft reset and records the violation', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    await start({ segments: [{ edits: { 'x.txt': 'x' }, commit: 'agent did it' }] });
-
-    expect(ofType('protocol.violation')).toMatchObject([{ task: 'A-1', kind: 'agent-commit' }]);
-    expect(subjects()).toEqual(['feat: implement (A-1)', 'chore(specrun): demo run log']);
-    expect(filesIn(commitOf('A-1'))).toContain('x.txt');
   });
 
   it('resumes a task interrupted by an earlier run with crash-resume', async () => {
@@ -831,287 +679,6 @@ describe('runSpec', () => {
     expect(result).toEqual({ exitCode: 130, reason: 'interrupted' });
     expect(session.inputs).toHaveLength(0);
     expect(subjects()).toEqual(['chore(specrun): demo run log']);
-  });
-});
-
-describe('runSpec with several accounts', () => {
-  const LIMITS = { sessionMinLeft: 15, weeklyMinLeft: 5 };
-
-  /** `snapshots` are returned in order, then the last one again. */
-  function account(name: string, snapshots: UsageSnapshot[] = []): RunAccount {
-    const queue = [...snapshots];
-    return {
-      name,
-      limits: LIMITS,
-      env: { CLAUDE_CODE_OAUTH_TOKEN: `lorem-token-${name}` },
-      probe: () => Promise.resolve(queue.length > 1 ? (queue.shift() ?? null) : (queue[0] ?? null)),
-    };
-  }
-
-  const accountsOf = (t: EventType): (string | undefined)[] =>
-    events()
-      .filter((e) => e.t === t)
-      .map((e) => ('account' in e ? e.account : undefined));
-
-  const usageStore = (): UsageStore =>
-    createUsageStore({ homedir: () => dir, now: () => clock.now(), onWarning: () => undefined });
-
-  it('skips a priority account the usage store knows is out for the week, without probing it', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const store = usageStore();
-    // Read an hour ago by another command: older than a probe stays valid, but weekly-low.
-    store.recordSnapshot('p', {
-      ...snapshot(90, 2, 2 * HOUR),
-      at: new Date(START.getTime() - HOUR),
-    });
-    let probed = 0;
-    const priority: RunAccount = {
-      ...account('p'),
-      probe: () => {
-        probed += 1;
-        return Promise.resolve(snapshot(90));
-      },
-    };
-    const { result, session } = await start({
-      accounts: [priority, account('f', [snapshot(90)])],
-      usageStore: store,
-      segments: [{}],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(probed).toBe(0);
-    expect(session.inputs[0]?.env).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'lorem-token-f' });
-    expect(ofType('account.switched')).toMatchObject([
-      { from: 'p', to: 'f', reason: 'weekly-low' },
-    ]);
-    // The stored reading is logged once, so the log shows what the switch was based on.
-    expect(accountsOf('usage.snapshot')).toEqual(['p', 'f']);
-    expect(store.read().get('f')?.snapshot?.session?.leftPercent).toBe(90);
-  });
-
-  it('records a limit hit in the usage store for other commands', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const store = usageStore();
-    const resetsAt = new Date(START.getTime() + HOUR);
-    await start({
-      accounts: [account('p', [snapshot(90)]), account('f', [snapshot(90)])],
-      options: { burn: true },
-      usageStore: store,
-      segments: [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt }, {}],
-    });
-
-    expect(store.read().get('p')?.blockedUntil).toEqual(new Date(resetsAt.getTime() + 60_000));
-  });
-
-  it('waits for an account another run found blocked instead of hitting the limit again', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const store = usageStore();
-    const until = new Date(START.getTime() + HOUR);
-    store.recordBlock('p', until);
-    const { result } = await start({
-      accounts: [account('p', [snapshot(90)])],
-      usageStore: store,
-      segments: [{}],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(ofType('limit.wait')).toMatchObject([
-      { account: 'p', reason: 'limit-hit', until: until.toISOString() },
-    ]);
-  });
-
-  it('runs on the fallback when the priority account is weekly-low', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const { result, session } = await start({
-      accounts: [account('p', [snapshot(90, 2)]), account('f', [snapshot(90)])],
-      segments: [{}],
-    });
-
-    expect(result).toEqual({ exitCode: 0, reason: 'done' });
-    expect(session.inputs[0]?.env).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'lorem-token-f' });
-    expect(ofType('account.switched')).toMatchObject([
-      { task: 'A-1', from: 'p', to: 'f', reason: 'weekly-low' },
-    ]);
-    expect(accountsOf('session.started')).toEqual(['f']);
-    expect(accountsOf('session.finished')).toEqual(['f']);
-    expect(accountsOf('usage.snapshot')).toEqual(['p', 'f']);
-  });
-
-  it('waits for the priority account without burn when its session window is low', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const { result, session } = await start({
-      accounts: [
-        account('p', [snapshot(10, 80, HOUR), snapshot(90)]),
-        account('f', [snapshot(90)]),
-      ],
-      segments: [{}],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(ofType('limit.wait')).toMatchObject([
-      { task: 'A-1', account: 'p', reason: 'session-low' },
-    ]);
-    expect(ofType('account.switched')).toEqual([]);
-    expect(accountsOf('session.started')).toEqual(['p']);
-    expect(session.inputs[0]?.env).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'lorem-token-p' });
-  });
-
-  it('runs on the fallback with burn when the priority session window is low', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const { result, session } = await start({
-      accounts: [account('p', [snapshot(10)]), account('f', [snapshot(90)])],
-      options: { burn: true },
-      segments: [{}],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(ofType('limit.wait')).toEqual([]);
-    expect(ofType('account.switched')).toMatchObject([
-      { from: 'p', to: 'f', reason: 'session-low' },
-    ]);
-    expect(session.inputs[0]?.env).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'lorem-token-f' });
-  });
-
-  it('resumes the same session on the fallback after a limit hit with burn', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const resetsAt = new Date(START.getTime() + HOUR);
-    const { result, session } = await start({
-      accounts: [account('p', [snapshot(90)]), account('f', [snapshot(90)])],
-      options: { burn: true },
-      segments: [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt }, {}],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(ofType('limit.wait')).toEqual([]);
-    expect(clock.now().getTime()).toBeLessThan(resetsAt.getTime());
-    expect(ofType('session.started').map((e) => [e.reason, e.sessionId, e.account])).toEqual([
-      ['start', null, 'p'],
-      ['limit-resume', 'session-1', 'f'],
-    ]);
-    expect(ofType('account.switched')).toMatchObject([{ from: 'p', to: 'f', reason: 'limit-hit' }]);
-    expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
-    expect(session.inputs[1]?.env).toEqual({ CLAUDE_CODE_OAUTH_TOKEN: 'lorem-token-f' });
-  });
-
-  it('waits for the reset and resumes on the same account after a limit hit without burn', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const resetsAt = new Date(START.getTime() + HOUR);
-    const { result } = await start({
-      accounts: [account('p', [snapshot(90)]), account('f', [snapshot(90)])],
-      segments: [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt }, {}],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(ofType('limit.wait')).toMatchObject([
-      {
-        account: 'p',
-        reason: 'limit-hit',
-        until: new Date(resetsAt.getTime() + 60_000).toISOString(),
-      },
-    ]);
-    expect(ofType('session.started').map((e) => [e.reason, e.sessionId, e.account])).toEqual([
-      ['start', null, 'p'],
-      ['limit-resume', 'session-1', 'p'],
-    ]);
-    expect(ofType('account.switched')).toEqual([]);
-  });
-
-  it('keeps the next task on the fallback while the priority account is blocked', async () => {
-    setupRepo([{ id: 'A-1' }, { id: 'A-2', needs: ['A-1'] }]);
-    const resetsAt = new Date(START.getTime() + HOUR);
-    const { result } = await start({
-      // The fallback's snapshot ages out during the run; the priority one recovers after the wait.
-      accounts: [account('p', [snapshot(90), snapshot(90)]), account('f', [snapshot(90)])],
-      options: { burn: true },
-      segments: [
-        { outcome: 'limit', toolCall: null, limitResetsAt: resetsAt, edits: { 'one.txt': '1' } },
-        {},
-        { edits: { 'two.txt': '2' } },
-      ],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(ofType('session.started').map((e) => [eventTask(e), e.account])).toEqual([
-      ['A-1', 'p'],
-      ['A-1', 'f'],
-      ['A-2', 'f'],
-    ]);
-    // p is still blocked when A-2 starts, so the run stays on f: no switch back yet.
-    expect(ofType('account.switched').map((e) => [e.task, e.from, e.to, e.reason])).toEqual([
-      ['A-1', 'p', 'f', 'limit-hit'],
-    ]);
-  });
-
-  it('goes back to the priority account with reason priority after a task on the fallback', async () => {
-    setupRepo([{ id: 'A-1' }, { id: 'A-2', needs: ['A-1'] }]);
-    const { result } = await start({
-      // p is session-low at first; its next probe (after the snapshot went stale) is fine again.
-      accounts: [account('p', [snapshot(10), snapshot(90)]), account('f', [snapshot(90)])],
-      options: { burn: true },
-      segments: [{ edits: { 'one.txt': '1' } }, { edits: { 'two.txt': '2' } }],
-      reporter: {
-        ...nullReporter,
-        // Age the snapshots so the next task's pause check probes again.
-        event: (event) => {
-          if (event.t === 'session.finished') clock.advance(SNAPSHOT_MAX_AGE_MS + 1);
-        },
-      },
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(ofType('session.started').map((e) => [eventTask(e), e.account])).toEqual([
-      ['A-1', 'f'],
-      ['A-2', 'p'],
-    ]);
-    expect(ofType('account.switched').map((e) => [e.task, e.from, e.to, e.reason])).toEqual([
-      ['A-1', 'p', 'f', 'session-low'],
-      ['A-2', 'f', 'p', 'priority'],
-    ]);
-  });
-
-  it('stops with exit 75 when every account is weekly-low', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const { result, session } = await start({
-      accounts: [account('p', [snapshot(90, 2)]), account('f', [snapshot(90, 1)])],
-      segments: [{}],
-    });
-
-    expect(result).toEqual({
-      exitCode: 75,
-      reason: 'paused-weekly',
-      message: 'weekly usage left below the minimum on every account',
-    });
-    expect(session.inputs).toHaveLength(0);
-  });
-
-  it('warns once per failing account', async () => {
-    setupRepo([{ id: 'A-1' }, { id: 'A-2', needs: ['A-1'] }]);
-    const logs: string[] = [];
-    await start({
-      accounts: [account('p'), account('f', [snapshot(90)])],
-      segments: [{ edits: { 'one.txt': '1' } }, { edits: { 'two.txt': '2' } }],
-      reporter: { ...nullReporter, log: (_level, message) => void logs.push(message) },
-    });
-
-    expect(logs).toEqual(['usage probe failed for p — running without limit data']);
-  });
-});
-
-describe('runSpec with the implicit account', () => {
-  it('writes account default on every account-carrying event', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const resetsAt = new Date(START.getTime() + HOUR);
-    await start({
-      probes: [snapshot(90)],
-      segments: [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt }, {}],
-    });
-
-    const carrying = events().filter((e) =>
-      ['session.started', 'session.finished', 'usage.snapshot', 'limit.wait'].includes(e.t),
-    );
-    expect(new Set(carrying.map((e) => e.t)).size).toBe(4);
-    expect(carrying.every((e) => 'account' in e && e.account === 'default')).toBe(true);
-    expect(ofType('account.switched')).toEqual([]);
   });
 });
 

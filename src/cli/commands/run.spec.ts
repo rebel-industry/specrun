@@ -11,6 +11,7 @@ import type { ImproveRunOptions, ImproveRunResult } from '../../runner/improveRu
 import { nullReporter } from '../../runner/reporter.js';
 import type { RunAllOptions } from '../../runner/runAll.js';
 import type { RunResult, RunSpecDeps, RunSpecOptions } from '../../runner/runSpec.js';
+import type { SessionDriver, SessionDriverDeps } from '../../session/sessionDriver.js';
 import { register, type RunCommandOverrides, type SignalHandlers } from './run.js';
 
 let dir: string;
@@ -109,24 +110,37 @@ describe('specrun run', () => {
   };
   const done: RunResult = { exitCode: 0, reason: 'done' };
 
+  /** The deps of the run's session driver (DSD-12); runSpec is faked, so it never drives. */
+  async function driverOf(args: string[], cliDeps = captureDeps(dir)): Promise<SessionDriverDeps> {
+    const created: SessionDriverDeps[] = [];
+    const createSessionDriver = (driverDeps: SessionDriverDeps): SessionDriver => {
+      created.push(driverDeps);
+      return { drive: () => Promise.reject(new Error('started a session')) };
+    };
+    await runCli(args, done, { createSessionDriver }, cliDeps);
+    const [driverDeps] = created;
+    if (driverDeps === undefined) throw new Error('no driver created');
+    return driverDeps;
+  }
+
   it('passes --burn on', async () => {
-    const { options } = await runCli(['demo', '-b'], done);
-    expect(options.burn).toBe(true);
+    expect((await driverOf(['demo', '-b'])).burn).toBe(true);
+    expect((await driverOf(['demo'])).burn).toBe(false);
   });
 
-  it('hands every configured account to runSpec, in order', async () => {
+  it('hands every configured account to the session driver, in order', async () => {
     writeGlobal(twoAccounts);
-    const { deps } = await runCli(['demo'], done, {}, withToken());
-    expect(deps.accounts.map((a) => a.name)).toEqual(['f', 's']);
-    expect(deps.accounts[0].limits.sessionMinLeft).toBe(30);
-    expect(deps.accounts[0].env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('lorem-token');
-    expect(deps.accounts[1]?.env).toBeNull();
+    const { accounts } = await driverOf(['demo'], withToken());
+    expect(accounts.map((a) => a.name)).toEqual(['f', 's']);
+    expect(accounts[0].limits.sessionMinLeft).toBe(30);
+    expect(accounts[0].env?.['CLAUDE_CODE_OAUTH_TOKEN']).toBe('lorem-token');
+    expect(accounts[1]?.env).toBeNull();
   });
 
   it('--account pins one account', async () => {
     writeGlobal(twoAccounts);
-    const { deps } = await runCli(['demo', '--account', 'f'], done, {}, withToken());
-    expect(deps.accounts.map((a) => a.name)).toEqual(['f']);
+    const { accounts } = await driverOf(['demo', '--account', 'f'], withToken());
+    expect(accounts.map((a) => a.name)).toEqual(['f']);
   });
 
   it('rejects an unknown --account before running', async () => {
@@ -506,13 +520,14 @@ describe('specrun run', () => {
         JSON.stringify({ verify: [{ name: 't', command: 'true' }], ...fields }),
       );
     const improved: ImproveRunOptions[] = [];
+    const burned: (boolean | undefined)[] = [];
     const logs: string[] = [];
     const base = (
       result: ImproveRunResult = { kind: 'reported', improvements: [], costUsd: 0 },
     ): RunCommandOverrides => ({
       improveRun: (options, deps) => {
         improved.push(options);
-        void deps;
+        burned.push(deps.burn);
         return Promise.resolve(result);
       },
     });
@@ -529,6 +544,7 @@ describe('specrun run', () => {
     const ok: RunResult = { exitCode: 0, reason: 'done' };
     beforeEach(() => {
       improved.length = 0;
+      burned.length = 0;
       logs.length = 0;
     });
 
@@ -541,7 +557,8 @@ describe('specrun run', () => {
     it('runs with --improve and passes the spec, --model and --burn', async () => {
       allDoneLog();
       await runCli(['demo', '-i', '--model', 'opus', '-b'], ok, base());
-      expect(improved).toEqual([{ specs: ['demo'], burn: true, modelOverride: 'opus' }]);
+      expect(improved).toEqual([{ specs: ['demo'], modelOverride: 'opus' }]);
+      expect(burned).toEqual([true]);
     });
 
     it('runs by config default, and --no-improve overrides it', async () => {
