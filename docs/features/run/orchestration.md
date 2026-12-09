@@ -18,6 +18,9 @@ code:
   - src/runner/improveRun.ts
   - src/runner/accountPool.ts
   - src/session/compaction.ts
+  - src/session/sessionDriver.ts
+  - src/runner/taskWork.ts
+  - src/runner/resolveMerge.ts
 tests:
   - src/runner/runSpec.spec.ts
   - src/runner/runAll.spec.ts
@@ -29,6 +32,8 @@ tests:
   - src/runner/improveRun.spec.ts
   - src/runner/accountPool.spec.ts
   - src/cli/commands/run.spec.ts
+  - src/session/sessionDriver.spec.ts
+  - src/runner/taskWork.spec.ts
 specs:
   - 004-multi-account
   - 005-retry-blocked
@@ -37,8 +42,11 @@ specs:
   - 008-improve
   - 009-context-and-turns
   - 011-deepen-spec-workspace
+  - 012-deepen-session-runner
 adrs:
   - monorepo-projects
+  - session-driver
+  - session-event-scope
 keywords:
   - run
   - orchestration
@@ -77,6 +85,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - A task that ends a session without a result gets a follow-up prompt asking for one before it is blocked.
 - In project mode the task prompt lists the projects, so an agent knows where each lives.
 - A run with the improve option explores the code of its specs unattended after the last task; see [insights/improve](../insights/improve.md).
+- The merge session of an all-specs run waits out usage limits and retries transient errors like a task session; a stop request or weekly limit during it ends the run like during a spec.
 
 ## Expectations
 

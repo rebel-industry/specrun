@@ -20,8 +20,10 @@ specs:
   - 007-monorepo-support
   - 008-improve
   - 009-context-and-turns
+  - 012-deepen-session-runner
 adrs:
   - monorepo-projects
+  - session-event-scope
 keywords:
   - stats
   - cost
@@ -53,6 +55,7 @@ evidence-backed proposals to improve specs, rules and sizes. Output format: [jso
 - A user can read stats and deviations as machine-readable output, also during a run.
 - In project mode stats and deviations can be filtered with `--project`, and archived specs keep their projects.
 - A user can see sessions, turns, input, output and cache tokens, context and cost of improve sessions per spec, next to the task numbers and also for archived specs.
+- A user can see merge sessions of all-specs runs on their own line and in the machine-readable output.
 
 ## Expectations
 

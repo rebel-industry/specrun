@@ -17,6 +17,7 @@ code:
   - src/session/improvePrompt.ts
   - src/session/improveProtocol.md
   - plugin/skills/improve-codebase-architecture/
+  - src/session/sessionDriver.ts
 tests:
   - src/improve/improvements.spec.ts
   - src/improve/mergedSpecs.spec.ts
@@ -26,9 +27,14 @@ tests:
   - src/runner/improveRun.spec.ts
   - src/session/improveTools.spec.ts
   - src/session/improvePrompt.spec.ts
+  - src/session/sessionDriver.spec.ts
 specs:
   - 008-improve
   - 010-tagging
+  - 012-deepen-session-runner
+adrs:
+  - session-driver
+  - session-event-scope
 keywords:
   - improve
   - improve session
@@ -58,6 +64,7 @@ reach the same review as the deviations. Design: [SRD-45](../../v1/README.md).
 - Improvements are kept in the run log and in the archive, and reach the deviation review, which settles them together with the deviations.
 - A user can see what improve sessions cost in stats and in the machine-readable output.
 - A user can commit what an interactive improve session changed when the checkout was clean before it.
+- An unattended improve session logs its session lines, waits and retries like a task; its cost comes from those session events.
 
 ## Expectations
 

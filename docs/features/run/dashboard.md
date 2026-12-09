@@ -22,6 +22,9 @@ specs:
   - 005-retry-blocked
   - 008-improve
   - 009-context-and-turns
+  - 012-deepen-session-runner
+adrs:
+  - session-driver
 keywords:
   - dashboard
   - Ink
@@ -52,6 +55,7 @@ Design: [SRD-2, SRD-25, SRD-27, SRD-33](../../v1/README.md).
 - When output is not a terminal, or the user opts out of the dashboard, the run prints plain log lines instead.
 - After a fully successful run in a terminal the user is offered the review of deviations, improvements and proposed ADRs (with their counts), runs of the tasks it added and reviews of their deviations until nothing is left, and only then closing the specs.
 - The user sees the improve session's turns, context and activity, and can switch the improve step on or off with a key until it starts.
+- The user sees the merge session of an all-specs run with its turns, context and activity.
 
 ## Expectations
 

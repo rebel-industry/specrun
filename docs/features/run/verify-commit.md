@@ -14,6 +14,7 @@ code:
   - src/config/configDiff.ts
   - src/runner/configChange.ts
   - src/runner/selfHosted.ts
+  - src/runner/taskWork.ts
 tests:
   - src/verify/verify.spec.ts
   - src/verify/verifyLock.spec.ts
@@ -21,13 +22,16 @@ tests:
   - src/git/commitMessage.spec.ts
   - src/config/configDiff.spec.ts
   - src/runner/selfHosted.spec.ts
+  - src/runner/taskWork.spec.ts
 specs:
   - 005-retry-blocked
   - 006-epics
   - 007-monorepo-support
   - 009-context-and-turns
+  - 012-deepen-session-runner
 adrs:
   - monorepo-projects
+  - session-driver
 keywords:
   - verify
   - commit

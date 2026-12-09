@@ -9,6 +9,7 @@ code:
   - src/session/probeUsage.ts
   - src/accounts/
   - src/limits/usageStore.ts
+  - src/session/sessionDriver.ts
 tests:
   - src/limits/policy.spec.ts
   - src/limits/usage.spec.ts
@@ -16,9 +17,13 @@ tests:
   - src/limits/keepAwake.spec.ts
   - src/session/probeUsage.spec.ts
   - src/limits/usageStore.spec.ts
+  - src/session/sessionDriver.spec.ts
 specs:
   - 004-multi-account
   - 008-improve
+  - 012-deepen-session-runner
+adrs:
+  - session-driver
 keywords:
   - usage limits
   - plan window
@@ -46,6 +51,7 @@ and stops cleanly on the weekly one. Design: [SRD-10, SRD-25, SRD-43](../../v1/R
 - With several accounts the thresholds apply per account; see [run/accounts](accounts.md) for how the run picks one.
 - On macOS the machine is kept awake while a run is active.
 - Usage readings and limit hits of every command are kept on the machine, so a later run or session knows an account is out until its reset without probing it again.
+- Improve and merge sessions wait out limits, switch accounts and retry transient errors like task sessions.
 
 ## Expectations
 

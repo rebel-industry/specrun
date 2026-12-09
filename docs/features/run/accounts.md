@@ -12,6 +12,7 @@ code:
   - src/cli/accountsFor.ts
   - src/cli/commands/accounts.ts
   - src/limits/usageStore.ts
+  - src/session/sessionDriver.ts
 tests:
   - src/accounts/accounts.spec.ts
   - src/accounts/token.spec.ts
@@ -23,8 +24,12 @@ tests:
   - src/cli/commands/accounts.spec.ts
   - src/accounts/sessionAccount.spec.ts
   - src/cli/commands/review.spec.ts
+  - src/session/sessionDriver.spec.ts
 specs:
   - 004-multi-account
+  - 012-deepen-session-runner
+adrs:
+  - session-driver
 keywords:
   - accounts
   - token

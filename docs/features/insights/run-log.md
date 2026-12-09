@@ -8,6 +8,7 @@ code:
   - src/progress/
   - src/analytics/
   - src/cli/commands/analyze.ts
+  - src/session/sessionDriver.ts
 tests:
   - src/events/eventStore.spec.ts
   - src/events/taskState.spec.ts
@@ -21,6 +22,9 @@ specs:
   - 005-retry-blocked
   - 008-improve
   - 009-context-and-turns
+  - 012-deepen-session-runner
+adrs:
+  - session-event-scope
 keywords:
   - run log
   - events.jsonl
@@ -51,6 +55,7 @@ table and per-session analytics from it. Design: [SRD-2, SRD-5](../../v1/README.
 - A user can read the status and analytics as machine-readable output.
 - A user can see in the log which verify steps ran a second time after going red and how they ended.
 - A user can see in the log the findings and the outcome of an unattended improve session per spec, and which improvements were reviewed.
+- A user can see in the log which session an event belongs to: a task, an improve session or a merge session; older logs count as task sessions.
 
 ## Expectations
 

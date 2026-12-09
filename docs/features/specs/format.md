@@ -21,8 +21,10 @@ specs:
   - 007-monorepo-support
   - 008-improve
   - 011-deepen-spec-workspace
+  - 012-deepen-session-runner
 adrs:
   - monorepo-projects
+  - session-event-scope
 keywords:
   - tasks.yaml
   - spec format
