@@ -49,7 +49,7 @@ No module calls `AgentSession.run` directly except the session driver. One drive
 share usage knowledge. A caller passes a scope, cwd, model, a lazy prompt, a resume entry derived
 from the run log and a `settle` callback; `drive` never rejects on a session outcome and returns
 how the session ended with its totals. A merge session never soft-resets HEAD (it would lose the
-merge in progress); task and improve sessions undo an agent commit (SRD-6).
+merge in progress; the verified merge decides HEAD after it); task and improve sessions undo an agent commit (SRD-6).
 
 ## Consequences
 

@@ -242,7 +242,7 @@ async function mergeAndResolve(
   }
   const left = await resolveIndexConflict(input.cwd, config, git, merged.conflicts);
   if (left.length === 0) {
-    if (await git.mergeInProgress()) await git.concludeMerge();
+    await git.concludeMerge();
     return { kind: 'merged', resolved: [] };
   }
   if (input.resolver === null) {

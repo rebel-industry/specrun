@@ -15,10 +15,6 @@ const git = {
     calls.push(`add ${paths.join(' ')}`);
     return Promise.resolve();
   },
-  concludeMerge: (): Promise<string> => {
-    calls.push('conclude');
-    return Promise.resolve('3f9c2ab');
-  },
 };
 
 beforeEach(() => {
@@ -33,7 +29,7 @@ describe('resolveIndexConflict', () => {
     expect(calls).toEqual([]);
   });
 
-  it('regenerates and stages the index, concluding a merge with nothing else left', async () => {
+  it('regenerates and stages the index, leaving the merge to conclude', async () => {
     writeAdr(dir, config, 'yaml-export', 'Export is a YAML folder');
     writeFileSync(join(dir, config.indexFile), '<<<<<<< HEAD\n=======\n>>>>>>> branch\n');
 
@@ -41,7 +37,7 @@ describe('resolveIndexConflict', () => {
     expect(readFileSync(join(dir, config.indexFile), 'utf8')).toBe(
       generateIndex(dir, config)?.text,
     );
-    expect(calls).toEqual([`add ${config.indexFile}`, 'conclude']);
+    expect(calls).toEqual([`add ${config.indexFile}`]);
   });
 
   it('returns the other conflicts and leaves the merge open', async () => {
@@ -97,7 +93,7 @@ describe('resolveIndexConflict in project mode', () => {
     expect(await resolveIndexConflict(dir, projectConfig, git, [broIndex])).toEqual([]);
     const expected = generateIndexes(dir, projectConfig).find((index) => index.path === broIndex);
     expect(readFileSync(join(dir, broIndex), 'utf8')).toBe(expected?.text);
-    expect(calls).toEqual([`add ${broIndex}`, 'conclude']);
+    expect(calls).toEqual([`add ${broIndex}`]);
   });
 
   it('leaves a conflict in another file and stages only the index', async () => {

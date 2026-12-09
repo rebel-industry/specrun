@@ -7,14 +7,12 @@ import { stringify } from 'yaml';
 import { createFakeClock } from '../../test/fakes/fakeClock.js';
 import { createTestDriver, implicitAccount } from '../../test/fakes/fakeDriver.js';
 import { createFakeSession, type FakeSegment } from '../../test/fakes/fakeSession.js';
-import { writeAdr } from '../../test/fixtures/adr.js';
 import { ConfigSchema } from '../config/configSchema.js';
-import { generateIndex, writeIndexes } from '../index/syncIndex.js';
 import type { EventOf } from '../events/eventSchema.js';
 import { readEvents } from '../events/eventStore.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
 import { nullReporter, type RunPlan, type RunReporter } from './reporter.js';
-import { planAll, runAll, type RunAllDeps } from './runAll.js';
+import { planAll, runAll, type RunAllDeps, type RunAllResult } from './runAll.js';
 import type { AgentSession } from '../session/agentSession.js';
 import type { RunResult } from './runSpec.js';
 import { createVerifyLock } from '../verify/verifyLock.js';
@@ -261,6 +259,33 @@ describe('runAll', () => {
     expect(readFileSync(lockFile, 'utf8')).toBe('4242\n');
   });
 
+  it('undoes a merge whose verify fails, with the hint to fix it on the base', async () => {
+    addSpec('alpha', 'A');
+    await runAll({ base: 'main', retryBlocked: false }, deps([{ edits: { 'a.txt': 'a\n' } }]));
+    addSpec('beta', 'B');
+    const head = git(shared, 'rev-parse', 'HEAD');
+    const red = ConfigSchema.parse({
+      verify: [{ name: 'check', command: 'false' }],
+      transcriptsDir: join(dir, 'transcripts'),
+    });
+
+    const result = runAll({ base: 'main', retryBlocked: false }, deps([], { config: red }));
+    await expect(result).rejects.toThrow(
+      'Verify failed after merging main into specrun/all (merge undone)',
+    );
+    await expect(result).rejects.toMatchObject({
+      code: 'git-failed',
+      // The temp dir may resolve through a symlink (macOS /private/var): match the path's end.
+      details: expect.arrayContaining([
+        expect.stringMatching(
+          /^fix it on main, or merge by hand in .*\.specrun\/worktrees\/\.all$/,
+        ),
+      ]) as unknown,
+    });
+    expect(git(shared, 'rev-parse', 'HEAD')).toBe(head);
+    expect(git(shared, 'status', '--porcelain')).toBe('');
+  });
+
   describe('when the base conflicts with the shared branch', () => {
     beforeEach(async () => {
       writeFileSync(join(repo, 'shared.txt'), 'base\n');
@@ -279,25 +304,34 @@ describe('runAll', () => {
     const firstParents = (): string[] =>
       git(shared, 'log', '--first-parent', '--format=%s', '-4').split('\n');
 
-    it('lets a session resolve the conflicts, then commits the merge and runs on', async () => {
+    /** The merge is undone, nothing ran, every spec is `not-run`. */
+    const expectUndone = (result: RunAllResult): void => {
+      expect(result.merged).toBe(0);
+      expect(result.specs.map((s) => [s.spec, s.outcome.kind])).toEqual([
+        ['alpha', 'not-run'],
+        ['beta', 'not-run'],
+      ]);
+      expect(git(shared, 'status', '--porcelain')).toBe('');
+      expect(readFileSync(join(shared, 'shared.txt'), 'utf8')).toBe('all\n');
+      expect(existsSync(join(git(shared, 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD'))).toBe(
+        false,
+      );
+    };
+
+    it('commits the merge without run logs, then the merge session log to every spec (DSD-10)', async () => {
       const session = createFakeSession([resolved, {}], { gitEnv: env });
-      const result = await runAll({ base: 'main', retryBlocked: false }, deps([], { session }));
+      const trailed = { ...config(), commitTrailers: ['Specrun-Run: all'] };
+      const result = await runAll(
+        { base: 'main', retryBlocked: false },
+        deps([], { session, config: trailed }),
+      );
 
       expect(session.inputs[0]?.prompt).toContain('conflicts in: shared.txt');
-      expect(session.inputs[0]?.cwd).toMatch(/\.specrun\/worktrees\/\.all$/);
       expect(result.merged).toBe(1);
       expect(result.specs.map((s) => [s.spec, s.outcome.kind])).toEqual([
         ['alpha', 'skipped'],
         ['beta', 'ran'],
       ]);
-      expect(readFileSync(join(shared, 'shared.txt'), 'utf8')).toBe('main\nall\n');
-      expect(git(shared, 'merge-base', '--is-ancestor', 'main', 'HEAD')).toBe('');
-    });
-
-    it('commits the merge without run logs, then the merge session log to every spec (DSD-10)', async () => {
-      const session = createFakeSession([resolved, {}], { gitEnv: env });
-      await runAll({ base: 'main', retryBlocked: false }, deps([], { session }));
-
       expect(firstParents()).toEqual([
         'chore(specrun): beta run log',
         'feat: implement (B-1)',
@@ -305,10 +339,16 @@ describe('runAll', () => {
         'Merge main into specrun/all',
       ]);
       const mergeCommit = git(shared, 'log', '--merges', '--format=%H', '-1');
+      expect(git(shared, 'log', '-1', '--format=%B', mergeCommit)).toBe(
+        'Merge main into specrun/all\n\nConflicts resolved by a specrun session: shared.txt\n\n' +
+          'Specrun-Run: all',
+      );
+      expect(git(shared, 'show', `${mergeCommit}:shared.txt`)).toBe('main\nall');
       expect(git(shared, 'diff', '--name-only', `${mergeCommit}^1`, mergeCommit)).not.toContain(
         'events.jsonl',
       );
       const logCommit = git(shared, 'log', '--format=%H', '--grep=merge session log', '-1');
+      expect(git(shared, 'rev-parse', `${logCommit}^`)).toBe(mergeCommit);
       expect(git(shared, 'show', '--name-only', '--format=', logCommit).split('\n')).toEqual([
         'specrun/specs/alpha/events.jsonl',
         'specrun/specs/beta/events.jsonl',
@@ -323,30 +363,19 @@ describe('runAll', () => {
       expect(sessionEvents('alpha')[0]).toEqual(started);
     });
 
-    it('waits out a limit hit during the merge and resumes the session', async () => {
-      const resetsAt = new Date('2026-11-13T11:00:00.000Z');
-      const session = createFakeSession(
-        [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt }, resolved, {}],
-        { gitEnv: env },
-      );
-      const result = await runAll({ base: 'main', retryBlocked: false }, deps([], { session }));
-
-      expect(result.exitCode).toBe(0);
-      expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
-      expect(readFileSync(join(shared, 'shared.txt'), 'utf8')).toBe('main\nall\n');
-      const log = readEvents(join(shared, 'specrun', 'specs', 'alpha', 'events.jsonl')).events;
-      expect(log.filter((e) => e.t === 'limit.wait')).toMatchObject([{ reason: 'limit-hit' }]);
-      expect(
-        sessionEvents('alpha')
-          .filter((e) => e.t === 'session.started')
-          .map((e) => e.reason),
-      ).toEqual(['start', 'limit-resume']);
-    });
-
     it('ends the run when a stop is requested during the merge', async () => {
       const stop = createStopRequest();
       const session = createFakeSession(
-        [{ outcome: 'interrupted', toolCall: null, inspect: () => stop.request() }],
+        [
+          {
+            outcome: 'interrupted',
+            toolCall: null,
+            inspect: (cwd) => {
+              conflicted(cwd);
+              stop.request();
+            },
+          },
+        ],
         { gitEnv: env },
       );
       const result = await runAll(
@@ -354,13 +383,8 @@ describe('runAll', () => {
         deps([], { session, stop }),
       );
 
-      expect(result).toMatchObject({ exitCode: 0, message: 'stopped on request', merged: 0 });
-      expect(result.specs.map((s) => [s.spec, s.outcome.kind])).toEqual([
-        ['alpha', 'not-run'],
-        ['beta', 'not-run'],
-      ]);
-      expect(git(shared, 'status', '--porcelain')).toBe('');
-      expect(readFileSync(join(shared, 'shared.txt'), 'utf8')).toBe('all\n');
+      expect(result).toMatchObject({ exitCode: 0, message: 'stopped on request' });
+      expectUndone(result);
       expect(firstParents()[0]).toBe('chore(specrun): run --all merge session log');
     });
 
@@ -375,7 +399,15 @@ describe('runAll', () => {
         rejected: false,
       };
       const session = createFakeSession(
-        [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt, usage }],
+        [
+          {
+            outcome: 'limit',
+            toolCall: null,
+            limitResetsAt: resetsAt,
+            usage,
+            inspect: conflicted,
+          },
+        ],
         { gitEnv: env },
       );
       const result = await runAll({ base: 'main', retryBlocked: false }, deps([], { session }));
@@ -384,65 +416,32 @@ describe('runAll', () => {
         exitCode: 75,
         message: 'weekly usage left below the minimum',
       });
-      expect(result.specs.map((s) => s.outcome.kind)).toEqual(['not-run', 'not-run']);
-      expect(git(shared, 'status', '--porcelain')).toBe('');
+      expectUndone(result);
     });
 
-    it('aborts the merge when the session cannot resolve it', async () => {
-      const run = runAll({ base: 'main', retryBlocked: false }, deps([{ outcome: 'blocked' }]));
-      await expect(run).rejects.toThrow(
-        'The conflicts merging main into specrun/all were not resolved (aborted)',
+    it('ends the run with exit 130 when it is interrupted during the merge', async () => {
+      const controller = new AbortController();
+      const session = createFakeSession(
+        [
+          {
+            outcome: 'interrupted',
+            toolCall: null,
+            inspect: (cwd) => {
+              conflicted(cwd);
+              controller.abort();
+            },
+          },
+        ],
+        { gitEnv: env },
       );
-      await expect(run).rejects.toMatchObject({
-        details: ['conflicted: shared.txt', 'cannot do it', expect.stringContaining('by hand')],
-      });
-      expect(git(shared, 'status', '--porcelain')).toBe('');
-      expect(readFileSync(join(shared, 'shared.txt'), 'utf8')).toBe('all\n');
-      // beta only arrives with the merge: its folder is missing, its log skipped.
-      expect(sessionEvents('alpha').map((e) => e.t)).toEqual([
-        'session.started',
-        'session.finished',
-      ]);
-      expect(existsSync(join(shared, 'specrun', 'specs', 'beta'))).toBe(false);
-    });
-
-    it('aborts the merge when conflict markers are left', async () => {
-      await expect(runAll({ base: 'main', retryBlocked: false }, deps([{}]))).rejects.toThrow(
-        'not resolved (aborted)',
+      const result = await runAll(
+        { base: 'main', retryBlocked: false },
+        deps([], { session, signal: controller.signal }),
       );
-      expect(git(shared, 'status', '--porcelain')).toBe('');
+
+      expect(result).toMatchObject({ exitCode: 130 });
+      expectUndone(result);
     });
-  });
-
-  it('regenerates an index-only conflict with the base without a session (IXD-12)', async () => {
-    const commitAdr = (cwd: string, id: string, title: string): void => {
-      writeAdr(cwd, config(), id, title);
-      writeIndexes(cwd, config());
-      git(cwd, 'add', '-A');
-      git(cwd, 'commit', '-q', '-m', `docs: ${title}`);
-    };
-    commitAdr(repo, 'json-api', 'The API speaks JSON');
-    addSpec('alpha', 'A');
-    await runAll({ base: 'main', retryBlocked: false }, deps([{}]));
-    commitAdr(shared, 'yaml-export', 'Export is a YAML folder');
-    commitAdr(repo, 'release-notes', 'Release notes come from commits');
-    addSpec('beta', 'B');
-
-    const session = createFakeSession([{}], { gitEnv: env });
-    const result = await runAll({ base: 'main', retryBlocked: false }, deps([], { session }));
-
-    expect(session.inputs).toHaveLength(1);
-    expect(session.inputs[0]?.prompt).not.toContain('conflicts in');
-    expect(result.merged).toBe(2);
-    expect(result.specs.map((s) => [s.spec, s.outcome.kind])).toEqual([
-      ['alpha', 'skipped'],
-      ['beta', 'ran'],
-    ]);
-    expect(readFileSync(join(shared, config().indexFile), 'utf8')).toBe(
-      generateIndex(shared, config())?.text,
-    );
-    expect(readFileSync(join(shared, config().indexFile), 'utf8')).toContain('release-notes');
-    expect(git(shared, 'merge-base', '--is-ancestor', 'main', 'HEAD')).toBe('');
   });
 
   it('refuses before anything runs when a spec has its own worktree or branch', async () => {

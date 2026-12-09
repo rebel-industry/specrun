@@ -20,7 +20,7 @@ code:
   - src/session/compaction.ts
   - src/session/sessionDriver.ts
   - src/runner/taskWork.ts
-  - src/runner/resolveMerge.ts
+  - src/merge/sdkResolver.ts
 tests:
   - src/runner/runSpec.spec.ts
   - src/runner/runAll.spec.ts
@@ -34,6 +34,7 @@ tests:
   - src/cli/commands/run.spec.ts
   - src/session/sessionDriver.spec.ts
   - src/runner/taskWork.spec.ts
+  - src/merge/sdkResolver.spec.ts
 specs:
   - 004-multi-account
   - 005-retry-blocked
@@ -43,6 +44,7 @@ specs:
   - 009-context-and-turns
   - 011-deepen-spec-workspace
   - 012-deepen-session-runner
+  - 013-deepen-verified-merge
 adrs:
   - monorepo-projects
   - session-driver
