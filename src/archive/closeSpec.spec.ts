@@ -279,6 +279,20 @@ describe('closeSpec', () => {
     expect(readFileSync(lockFile, 'utf8')).toBe('4242\n');
   });
 
+  it('refuses while a run holds the lock', async () => {
+    mkdirSync(join(repo, '.specrun', 'locks'), { recursive: true });
+    writeFileSync(join(repo, '.specrun', 'locks', 'demo.lock'), '4242');
+    await expect(
+      closeSpec(
+        { spec: 'demo', force: false },
+        { repoRoot: repo, config: indexConfig, run, now: () => new Date(), isAlive: () => true },
+      ),
+    ).rejects.toMatchObject({
+      code: 'locked',
+      details: ['let it finish or stop it before closing'],
+    });
+  });
+
   it('keeps the merge but does not archive when verify is red', async () => {
     finishTasks(worktree);
     writeFileSync(join(repo, 'other.txt'), 'meanwhile\n');

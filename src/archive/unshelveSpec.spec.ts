@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -114,6 +114,21 @@ const archiveReadme = (): string =>
   readFileSync(join(repo, 'specrun', 'specs', 'archive', 'demo', 'README.md'), 'utf8');
 
 describe('unshelveSpec', () => {
+  it('refuses while a run holds the lock', async () => {
+    await shelved();
+    mkdirSync(join(repo, '.specrun', 'locks'), { recursive: true });
+    writeFileSync(join(repo, '.specrun', 'locks', 'demo.lock'), '4242');
+    await expect(
+      unshelveSpec(
+        { spec: 'demo', force: false, merge: true },
+        { ...deps, repoRoot: repo, isAlive: () => true },
+      ),
+    ).rejects.toMatchObject({
+      code: 'locked',
+      details: ['let it finish or stop it before unshelving'],
+    });
+  });
+
   it('refuses a proposed ADR before touching anything, unless forced', async () => {
     await shelved(undefined, 'proposed');
     const head = git(repo, 'rev-parse', 'HEAD');

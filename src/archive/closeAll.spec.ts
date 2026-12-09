@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeAdrOfSpecs } from '../../test/fixtures/adr.js';
@@ -94,6 +94,17 @@ describe('closeAll', () => {
     expect(result.tags.every((t) => t.commit === mergeCommit && t.movedFrom === null)).toBe(true);
     expect(git(repo, 'rev-parse', 'refs/tags/spec/demo^{commit}')).toBe(mergeCommit);
     expect(git(repo, 'rev-parse', 'refs/tags/spec/billing^{commit}')).toBe(mergeCommit);
+  });
+
+  it('refuses while a run holds the lock', async () => {
+    mkdirSync(join(repo, '.specrun', 'locks'), { recursive: true });
+    writeFileSync(join(repo, '.specrun', 'locks', '.all.lock'), '4242');
+    await expect(
+      closeAll({ force: false }, { ...deps, repoRoot: repo, isAlive: () => true }),
+    ).rejects.toMatchObject({
+      code: 'locked',
+      details: ['let it finish or stop it before closing'],
+    });
   });
 
   it('refuses unfinished specs before merging', async () => {

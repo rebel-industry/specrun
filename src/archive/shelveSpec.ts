@@ -1,10 +1,8 @@
 import { existsSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { dirname, join, relative } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { createGit } from '../git/git.js';
-import { specWorkspace, SHARED_BRANCH } from '../workspace/specWorkspace.js';
-import { worktreePath } from '../git/worktree.js';
-import { lockFile, readLockPid } from '../runner/lock.js';
+import { specWorkspace, sharedWorktreePath, SHARED_BRANCH } from '../workspace/specWorkspace.js';
 import { loadSpec, specDir } from '../spec/loadSpec.js';
 import {
   oneLine,
@@ -65,26 +63,24 @@ export async function shelveSpec(options: ShelveOptions, deps: ShelveDeps): Prom
   if (existsSync(join(repoRoot, archiveDir))) {
     throw new SpecrunError('spec-invalid', `Spec "${name}" is already archived in ${archiveDir}`);
   }
-  const pid = readLockPid(lockFile(repoRoot, name));
-  if (pid !== null && deps.isAlive(pid)) {
-    throw new SpecrunError('locked', `A run holds the lock of "${name}" (pid ${pid})`, [
-      'let it finish or stop it before shelving',
-    ]);
-  }
-  if (specWorkspace({ repoRoot, config }, name).shared) {
+  const workspace = specWorkspace(deps, name);
+  workspace.refuseWhileRunning('let it finish or stop it before shelving');
+  if (workspace.shared) {
     throw new SpecrunError('spec-invalid', `"${name}" runs on ${SHARED_BRANCH} with other specs`, [
       'shelving a spec of specrun run --all is not supported',
     ]);
   }
 
-  // The live copy (SRD-4): the spec's worktree, or the checkout left on its branch.
-  const worktree = worktreePath(repoRoot, name);
-  const live = existsSync(worktree) ? worktree : repoRoot;
+  // The live copy of the Spec workspace (SRD-4): the spec's worktree, or the checkout left on its branch.
+  const live = workspace.path;
   const liveGit = createGit(live, deps.run);
-  const branch = loadSpec(live, config, name).spec.branch ?? `specrun/${name}`;
+  const branch = workspace.branch();
   const current = await git.currentBranch();
   if ((await liveGit.currentBranch()) !== branch) {
-    const rel = relative(repoRoot, worktree);
+    const rel = relative(
+      repoRoot,
+      workspace.worktree ?? join(dirname(sharedWorktreePath(repoRoot)), name),
+    );
     throw new SpecrunError('spec-invalid', `Spec "${name}" has no workspace on ${branch}`, [
       (await git.branchExists(branch))
         ? `recreate the worktree (git worktree add ${rel} ${branch}), then shelve again`
@@ -99,7 +95,7 @@ export async function shelveSpec(options: ShelveOptions, deps: ShelveDeps): Prom
     );
   }
   const relDir = relative(repoRoot, specDir(repoRoot, config, name));
-  if (live === worktree && !(await git.isClean([relDir]))) {
+  if (workspace.worktree !== null && !(await git.isClean([relDir]))) {
     throw new SpecrunError('checkout-dirty', `${relDir} has uncommitted changes`, [
       'commit or discard them first — shelving deletes the folder',
     ]);
@@ -158,9 +154,9 @@ export async function shelveSpec(options: ShelveOptions, deps: ShelveDeps): Prom
   );
 
   let removedWorktree: string | null = null;
-  if (live === worktree) {
-    await git.removeWorktree(worktree);
-    removedWorktree = relative(repoRoot, worktree);
+  if (workspace.worktree !== null) {
+    await git.removeWorktree(workspace.worktree);
+    removedWorktree = relative(repoRoot, workspace.worktree);
   }
   return { branch, tip, remote, archive, removedWorktree, switchedTo };
 }

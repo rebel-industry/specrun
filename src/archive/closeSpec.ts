@@ -1,12 +1,10 @@
-import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { refuseProposedAdrs } from '../adr/proposedAdrs.js';
 import { createGit, type Git } from '../git/git.js';
 import { specWorkspace, SHARED_BRANCH } from '../workspace/specWorkspace.js';
-import { PROTECTED_BRANCHES, worktreePath } from '../git/worktree.js';
+import { PROTECTED_BRANCHES } from '../git/worktree.js';
 import { resolveIndexConflict } from '../index/resolveIndexConflict.js';
-import { lockFile, readLockPid } from '../runner/lock.js';
 import { loadSpec } from '../spec/loadSpec.js';
 import { specProjects } from '../spec/specProjects.js';
 import {
@@ -126,7 +124,7 @@ export async function targetBranch(
 /** Where a closable spec lives. */
 interface ClosableSpec {
   branch: string;
-  /** Root of the live copy: the worktree while it exists (SRD-4), else the checkout. */
+  /** Root of the Spec workspace's live copy: the worktree while it exists (SRD-4), else the checkout. */
   base: string;
   worktree: string | null;
 }
@@ -135,22 +133,16 @@ interface ClosableSpec {
 async function locateClosable(name: string, deps: CloseDeps): Promise<ClosableSpec> {
   const { repoRoot, config } = deps;
   refuseShelved(repoRoot, config, name);
-  const pid = readLockPid(lockFile(repoRoot, name));
-  if (pid !== null && deps.isAlive(pid)) {
-    throw new SpecrunError('locked', `A run holds the lock of "${name}" (pid ${pid})`, [
-      'let it finish or stop it before closing',
-    ]);
-  }
+  const workspace = specWorkspace(deps, name);
+  workspace.refuseWhileRunning('let it finish or stop it before closing');
   // SRD-32: its branch holds the other specs' work too.
-  if (specWorkspace({ repoRoot, config }, name).shared) {
+  if (workspace.shared) {
     throw new SpecrunError('spec-invalid', `"${name}" runs on ${SHARED_BRANCH} with other specs`, [
       'close them together with specrun close --all',
     ]);
   }
-  const path = worktreePath(repoRoot, name);
-  const worktree = existsSync(path) ? path : null;
-  const base = worktree ?? repoRoot;
-  const branch = loadSpec(base, config, name).spec.branch ?? `specrun/${name}`;
+  const { worktree, path: base } = workspace;
+  const branch = workspace.branch();
   if (!(await createGit(repoRoot, deps.run).branchExists(branch))) {
     throw new SpecrunError('git-failed', `Branch ${branch} does not exist`, [
       'nothing to merge — use specrun archive if the spec is already merged',

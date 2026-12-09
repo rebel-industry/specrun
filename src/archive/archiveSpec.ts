@@ -7,10 +7,9 @@ import { EVENTS_FILE, readEvents } from '../events/eventStore.js';
 import { deriveState } from '../events/taskState.js';
 import { ensureLine } from '../git/ensureLine.js';
 import { createGit } from '../git/git.js';
-import { worktreePath } from '../git/worktree.js';
 import { improvementEntries, type ImprovementEntry } from '../improve/improvements.js';
 import type { ProcessRunner } from '../process/run.js';
-import { lockFile, readLockPid } from '../runner/lock.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 import { readYamlFile, SPEC_FILE, specDir } from '../spec/loadSpec.js';
 import { SpecFileSchema, SpecSchema, type Spec } from '../spec/specSchema.js';
 import {
@@ -102,8 +101,9 @@ interface MergedWorktree {
 
 /** The spec's worktree, when one exists; refuses unless it is clean and merged into HEAD. */
 async function mergedWorktree(deps: ArchiveDeps, spec: string): Promise<MergedWorktree | null> {
-  const path = worktreePath(deps.repoRoot, spec);
-  if (!existsSync(path)) return null;
+  const workspace = specWorkspace(deps, spec);
+  if (workspace.kind !== 'own') return null;
+  const path = workspace.path;
   const real = realpathSync(path);
   const git = createGit(deps.repoRoot, deps.run);
   const entry = (await git.worktreeList()).find(
@@ -300,12 +300,9 @@ export async function archiveSpec(
   if (existsSync(archiveDir)) {
     throw new SpecrunError('spec-invalid', `Spec "${name}" is already archived in ${relArchive}`);
   }
-  const pid = readLockPid(lockFile(repoRoot, name));
-  if (pid !== null && deps.isAlive(pid)) {
-    throw new SpecrunError('locked', `A run holds the lock of "${name}" (pid ${pid})`, [
-      'let it finish or stop it (Ctrl-C) before archiving',
-    ]);
-  }
+  specWorkspace(deps, name).refuseWhileRunning(
+    'let it finish or stop it (Ctrl-C) before archiving',
+  );
   const git = createGit(repoRoot, deps.run);
   if (!(await git.isClean([relDir]))) {
     throw new SpecrunError('spec-invalid', `${relDir} has uncommitted changes`, [

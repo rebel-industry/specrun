@@ -135,6 +135,20 @@ describe('shelveSpec', () => {
     });
   });
 
+  it('refuses while a run holds the lock', async () => {
+    mkdirSync(join(repo, '.specrun', 'locks'), { recursive: true });
+    writeFileSync(join(repo, '.specrun', 'locks', 'demo.lock'), '4242');
+    await expect(
+      shelveSpec(
+        { spec: 'demo', reason: 'wrong approach', remote: null },
+        { ...deps, repoRoot: repo, isAlive: () => true },
+      ),
+    ).rejects.toMatchObject({
+      code: 'locked',
+      details: ['let it finish or stop it before shelving'],
+    });
+  });
+
   it('refuses a missing remote and a dirty worktree before changing anything', async () => {
     workOnBranch(worktree);
     const head = git(repo, 'rev-parse', 'HEAD');

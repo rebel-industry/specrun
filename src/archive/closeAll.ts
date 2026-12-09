@@ -1,4 +1,3 @@
-import { existsSync } from 'node:fs';
 import { relative } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { refuseProposedAdrs, uniqueIds } from '../adr/proposedAdrs.js';
@@ -6,10 +5,9 @@ import { createGit } from '../git/git.js';
 import {
   ranShared,
   SHARED_BRANCH,
-  SHARED_ID,
-  sharedWorktreePath,
+  sharedWorkspace,
+  specWorkspace,
 } from '../workspace/specWorkspace.js';
-import { lockFile, readLockPid } from '../runner/lock.js';
 import { listSpecs } from '../spec/loadSpec.js';
 import { projectsOfSpecs } from '../spec/specProjects.js';
 import { archiveSpec, type ArchiveResult } from './archiveSpec.js';
@@ -51,23 +49,18 @@ async function locateMembers(
   deps: CloseDeps,
 ): Promise<{ root: string; worktree: string | null; members: string[] }> {
   const { repoRoot, config } = deps;
-  for (const name of [SHARED_ID, ...listSpecs(repoRoot, config)]) {
-    const pid = readLockPid(lockFile(repoRoot, name));
-    if (pid !== null && deps.isAlive(pid)) {
-      throw new SpecrunError('locked', `A run holds the lock of "${name}" (pid ${pid})`, [
-        'let it finish or stop it before closing',
-      ]);
-    }
-  }
+  const hint = 'let it finish or stop it before closing';
+  const shared = sharedWorkspace(deps);
+  shared.refuseWhileRunning(hint);
+  for (const name of listSpecs(repoRoot, config))
+    specWorkspace(deps, name).refuseWhileRunning(hint);
   if (!(await createGit(repoRoot, deps.run).branchExists(SHARED_BRANCH))) {
     throw new SpecrunError('git-failed', `Branch ${SHARED_BRANCH} does not exist`, [
       'nothing to close — specrun run --all creates it',
     ]);
   }
 
-  const path = sharedWorktreePath(repoRoot);
-  const worktree = existsSync(path) ? path : null;
-  const root = worktree ?? repoRoot;
+  const { worktree, path: root } = shared;
   const members = listSpecs(root, config).filter((name) => ranShared(root, config, name));
   if (members.length === 0) {
     throw new SpecrunError('spec-missing', `No spec ran on ${SHARED_BRANCH}`, [

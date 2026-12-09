@@ -10,8 +10,7 @@ import { SpecrunError } from '../errors.js';
 import { completeEvent, EVENTS_FILE, parseEvents } from '../events/eventStore.js';
 import { deriveState } from '../events/taskState.js';
 import { createGit, type Git } from '../git/git.js';
-import { worktreePath } from '../git/worktree.js';
-import { lockFile, readLockPid } from '../runner/lock.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 import { SPEC_FILE, specDir } from '../spec/loadSpec.js';
 import { specProjects } from '../spec/specProjects.js';
 import { SpecSchema } from '../spec/specSchema.js';
@@ -236,12 +235,8 @@ export async function unshelveSpec(
     ]);
   }
   const { branch, remote, shelvedAt, reason } = history.outcome;
-  const pid = readLockPid(lockFile(repoRoot, name));
-  if (pid !== null && deps.isAlive(pid)) {
-    throw new SpecrunError('locked', `A run holds the lock of "${name}" (pid ${pid})`, [
-      'let it finish or stop it before unshelving',
-    ]);
-  }
+  const workspace = specWorkspace(deps, name);
+  workspace.refuseWhileRunning('let it finish or stop it before unshelving');
   if (existsSync(specDir(repoRoot, config, name))) {
     throw new SpecrunError('spec-invalid', `${relDir} exists next to the shelved spec`, [
       'remove or rename it first',
@@ -254,12 +249,10 @@ export async function unshelveSpec(
       'switch that checkout to another branch or remove the worktree first',
     ]);
   }
-  if (existsSync(worktreePath(repoRoot, name))) {
-    throw new SpecrunError(
-      'worktree-exists',
-      `${relative(repoRoot, worktreePath(repoRoot, name))} exists`,
-      ['remove it first — the next specrun run creates the worktree again'],
-    );
+  if (workspace.kind === 'own') {
+    throw new SpecrunError('worktree-exists', `${relative(repoRoot, workspace.path)} exists`, [
+      'remove it first — the next specrun run creates the worktree again',
+    ]);
   }
   if (!(await git.isClean())) {
     throw new SpecrunError('checkout-dirty', `The main checkout ${repoRoot} has changes`, [
