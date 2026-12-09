@@ -1,6 +1,13 @@
 import type { Spec, SpecTask } from '../spec/specSchema.js';
 import { topologicalOrder } from '../spec/taskOrder.js';
-import type { BlockSource, CompleteTaskPayload, EventOf, SpecrunEvent } from './eventSchema.js';
+import type { CumulativeTotals } from '../session/agentSession.js';
+import type {
+  BlockSource,
+  CompleteTaskPayload,
+  EventOf,
+  SESSION_REASONS,
+  SpecrunEvent,
+} from './eventSchema.js';
 
 export type TaskStatus = 'todo' | 'done' | 'blocked' | 'interrupted';
 
@@ -28,6 +35,13 @@ export interface TaskTotals {
   durationMs: number;
 }
 
+/** Where a session id of the task continues: the segment after its latest, the totals so far. */
+export interface SessionResume {
+  nextSegment: number;
+  /** The task's finished segments of that session, summed (the SDK's totals are cumulative). */
+  cumulative: CumulativeTotals;
+}
+
 export interface TaskState {
   status: TaskStatus;
   /** Session to resume when `interrupted`; null otherwise or when its id was never reported. */
@@ -51,6 +65,12 @@ export interface TaskState {
   resumeAt: ResumeAt;
   totals: TaskTotals;
   budgetExceeded: boolean;
+  /** Per reported session id of the task: its next segment and cumulative totals (DSD-13). */
+  sessionsById: Map<string, SessionResume>;
+  /** RBD-22: highest `verify.finished.round` of the task + 1; 0 before its first verify. */
+  nextVerifyRound: number;
+  /** RBD-17: files the latest restore left in conflict; cleared by the task's next session. */
+  pendingConflicts: string[];
 }
 
 type SessionFinished = EventOf<'session.finished'>;
@@ -99,6 +119,9 @@ function emptyState(): TaskState {
     resumeAt: 'session',
     totals: { sessions: 0, turns: 0, costUsd: 0, peakContext: 0, durationMs: 0 },
     budgetExceeded: false,
+    sessionsById: new Map(),
+    nextVerifyRound: 0,
+    pendingConflicts: [],
   };
 }
 
@@ -138,6 +161,7 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
         entry.open = { sessionId: event.sessionId, segment: event.segment };
         entry.resumeAt = 'session';
         state.attempts = Math.max(state.attempts, event.attempt);
+        state.pendingConflicts = [];
         break;
       case 'session.identified':
         // RBD-18: the id of the open session, logged before it finishes. Counted only on finish.
@@ -167,7 +191,10 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
           reason: started?.reason ?? null,
         });
         if (event.sessionId === null) entry.anonymousSessions += 1;
-        else entry.sessionIds.add(event.sessionId);
+        else {
+          entry.sessionIds.add(event.sessionId);
+          addSegment(state.sessionsById, event.sessionId, event);
+        }
         state.totals.turns += event.turns;
         state.totals.costUsd += event.costUsd;
         state.totals.durationMs += event.durationMs;
@@ -188,6 +215,10 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
         // interrupt right after it continues the task's latest session (RBD-17).
         entry.open ??= openAfterRestore(entry);
         entry.resumeAt = event.mode;
+        state.pendingConflicts = event.conflicts;
+        break;
+      case 'verify.finished':
+        state.nextVerifyRound = Math.max(state.nextVerifyRound, event.round + 1);
         break;
       case 'task.committed':
         entry.latestCommit = event.commit;
@@ -241,6 +272,33 @@ export function eventTask(event: SpecrunEvent): string | undefined {
   return 'task' in event ? event.task : undefined;
 }
 
+function addSegment(
+  sessions: Map<string, SessionResume>,
+  sessionId: string,
+  event: SessionFinished,
+): void {
+  const known = sessions.get(sessionId);
+  const sum = known?.cumulative ?? NO_TOTALS;
+  sessions.set(sessionId, {
+    nextSegment: Math.max(known?.nextSegment ?? 0, event.segment + 1),
+    cumulative: {
+      inputTokens: sum.inputTokens + event.inputTokens,
+      outputTokens: sum.outputTokens + event.outputTokens,
+      cacheRead: sum.cacheRead + event.cacheRead,
+      cacheWrite: sum.cacheWrite + event.cacheWrite,
+      costUsd: sum.costUsd + event.costUsd,
+    },
+  });
+}
+
+const NO_TOTALS: CumulativeTotals = {
+  inputTokens: 0,
+  outputTokens: 0,
+  cacheRead: 0,
+  cacheWrite: 0,
+  costUsd: 0,
+};
+
 function isSessionEvent(
   event: SpecrunEvent,
 ): event is EventOf<'session.started' | 'session.identified' | 'session.finished'> {
@@ -272,6 +330,52 @@ function setStatus(entry: Accumulator, status: TaskStatus, block: TaskBlock | nu
 function clearWork(state: TaskState): void {
   state.parkedRef = null;
   state.completed = null;
+}
+
+export type SessionReason = (typeof SESSION_REASONS)[number];
+
+/** Where a session loop starts: the session to continue (or none), and what it is told next. */
+export interface SessionEntry {
+  sessionId: string | null;
+  segment: number;
+  /** Totals the continued session reached so far; null for a fresh one. */
+  previous: CumulativeTotals | null;
+  attempt: number;
+  next: { reason: SessionReason; prompt: string };
+}
+
+/** Improve and merge sessions start fresh: no task history to continue. */
+export const FRESH_ENTRY: SessionEntry = {
+  sessionId: null,
+  segment: 0,
+  previous: null,
+  attempt: 1,
+  next: { reason: 'start', prompt: '' },
+};
+
+/**
+ * DSD-13: `start` begins a new attempt; `resume` continues the interrupted session; `continue`
+ * (retry, re-verify fix) continues the task's latest session as the same attempt (RBD-5).
+ */
+export function resumeEntry(
+  task: TaskState,
+  how: 'start' | 'resume' | 'continue',
+  next: SessionEntry['next'],
+): SessionEntry {
+  if (how === 'start') {
+    return { sessionId: null, segment: 0, previous: null, attempt: task.attempts + 1, next };
+  }
+  const attempt = Math.max(1, task.attempts);
+  const sessionId = how === 'resume' ? task.resumeSessionId : task.lastSessionId;
+  if (sessionId === null) return { sessionId, segment: 0, previous: null, attempt, next };
+  const known = task.sessionsById.get(sessionId);
+  return {
+    sessionId,
+    segment: how === 'resume' ? task.nextSegment : (known?.nextSegment ?? 0),
+    previous: known?.cumulative ?? null,
+    attempt,
+    next,
+  };
 }
 
 export interface RunnableOptions {

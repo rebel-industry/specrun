@@ -9,17 +9,17 @@ import type {
   CompleteTaskPayload,
   EventOf,
   NewEvent,
-  SESSION_REASONS,
   SpecrunEvent,
 } from '../events/eventSchema.js';
 import { EVENTS_FILE, createEventStore } from '../events/eventStore.js';
 import {
   deriveState,
-  eventTask,
   isLastOpenTask,
   lowestOpenPhase,
   nextAction,
+  resumeEntry,
   runnableTasks,
+  type SessionEntry,
   type SpecState,
   type TaskBlock,
   type TaskState,
@@ -40,7 +40,7 @@ import type { UsageSnapshot } from '../limits/usage.js';
 import { NO_USAGE_STORE, type UsageStore } from '../limits/usageStore.js';
 import type { ProcessRunner } from '../process/run.js';
 import { PROGRESS_FILE, renderProgress } from '../progress/renderProgress.js';
-import type { AgentSession, CumulativeTotals, SessionObserver } from '../session/agentSession.js';
+import type { AgentSession, SessionObserver } from '../session/agentSession.js';
 import {
   buildPrompt,
   loadProtocol,
@@ -127,7 +127,6 @@ export interface RunResult {
   message?: string;
 }
 
-type SessionReason = (typeof SESSION_REASONS)[number];
 type RunEnd = { reason: RunReason; message?: string };
 type SettleResult =
   | { kind: 'committed'; commit: string }
@@ -135,17 +134,8 @@ type SettleResult =
   | { kind: 'fix'; prompt: string };
 /** How a red verify with no fix round left is described: after fix rounds, or a re-verify (RBD-4). */
 type RedReason = 'fix-rounds' | 're-verify';
-type NextSegment = { reason: SessionReason; prompt: string };
-/** Where the session loop of a task starts. */
-interface SessionEntry {
-  sessionId: string | null;
-  segment: number;
-  previous: CumulativeTotals | null;
-  next: NextSegment;
-  attempt: number;
-  fixRounds: number;
-  verifyRound: number;
-}
+/** The session loop's own verify progress (DS-7 moves it into the session driver). */
+type Rounds = { fixRounds: number; verifyRound: number };
 type Restore =
   { kind: 'restored'; conflicts: string[] } | { kind: 'conflict'; conflicts: string[] };
 type BlockSource = EventOf<'task.blocked'>['source'];
@@ -176,16 +166,6 @@ const ToolInputSchema = z
     description: z.string(),
   })
   .partial();
-
-/** RBD-22: the verify round after the highest recorded one of the task; 0 for its first verify. */
-function nextVerifyRound(events: readonly SpecrunEvent[], task: string): number {
-  let highest = -1;
-  for (const event of events) {
-    if (event.t === 'verify.finished' && event.task === task)
-      highest = Math.max(highest, event.round);
-  }
-  return highest + 1;
-}
 
 /** The file, path, command or pattern of a tool call, for the live activity line. */
 export function toolDetail(input: unknown): string {
@@ -218,42 +198,6 @@ function shorten(text: string): string {
 
 function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
-}
-
-/** Totals a crashed session reached, summed from its recorded segments (the SDK's are cumulative). */
-function cumulativeOf(state: SpecState, task: string, sessionId: string): CumulativeTotals | null {
-  const segments = state.sessions.filter((s) => s.task === task && s.sessionId === sessionId);
-  if (segments.length === 0) return null;
-  return segments.reduce<CumulativeTotals>(
-    (sum, s) => ({
-      inputTokens: sum.inputTokens + s.inputTokens,
-      outputTokens: sum.outputTokens + s.outputTokens,
-      cacheRead: sum.cacheRead + s.cacheRead,
-      cacheWrite: sum.cacheWrite + s.cacheWrite,
-      costUsd: sum.costUsd + s.costUsd,
-    }),
-    { inputTokens: 0, outputTokens: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 },
-  );
-}
-
-/** Segment number after the latest recorded segment of `sessionId`; 0 when none is recorded. */
-function nextSegmentOf(state: SpecState, task: string, sessionId: string): number {
-  const segments = state.sessions.filter((s) => s.task === task && s.sessionId === sessionId);
-  return segments.reduce((next, s) => Math.max(next, s.segment + 1), 0);
-}
-
-/**
- * RBD-17: files a restore left in conflict when no session has started on the task since — the
- * resumed session has to resolve them first. Empty otherwise.
- */
-function pendingConflicts(events: readonly SpecrunEvent[], task: string): string[] {
-  for (let i = events.length - 1; i >= 0; i -= 1) {
-    const event = events[i];
-    if (event === undefined || eventTask(event) !== task) continue;
-    if (event.t === 'task.restored') return event.conflicts;
-    if (event.t === 'session.started') return [];
-  }
-  return [];
 }
 
 /** The state as it will be once the commit is recorded, so the committed PROGRESS.md shows it done. */
@@ -538,7 +482,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         );
       }
       // RBD-22: rounds continue over every earlier verify of the task, so no log is overwritten.
-      const round = nextVerifyRound(store.read().events, task.id);
+      const round = currentState().tasks.get(task.id)?.nextVerifyRound ?? 0;
       // SRD-42: the index holds the task's work while the steps run, so a step can tell
       // its own changes (e.g. a regenerated file) from the agent's with `git diff`.
       // IXD-11: the index is written first, so a check step never sees a stale one.
@@ -635,10 +579,15 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
     };
 
     /** The session segments of a task from `entry` on; null when it ended in a commit or a block. */
-    const runSessions = async (task: SpecTask, entry: SessionEntry): Promise<RunEnd | null> => {
+    const runSessions = async (
+      task: SpecTask,
+      entry: SessionEntry,
+      rounds: Rounds = NO_ROUNDS,
+    ): Promise<RunEnd | null> => {
       const model = options.modelOverride ?? config.models[task.model];
       const { attempt } = entry;
-      let { sessionId, segment, previous, next, fixRounds, verifyRound } = entry;
+      let { sessionId, segment, previous, next } = entry;
+      let { fixRounds, verifyRound } = rounds;
       // MAD-9: chosen in priority order at task start, then sticky.
       let taskAccount: string | null = null;
       let errorRetries = 0;
@@ -863,26 +812,6 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       }
     };
 
-    /** Continues the task's latest session (RBD-5), or starts fresh when it never had an id. */
-    const continueLatest = (
-      state: SpecState,
-      task: SpecTask,
-      current: TaskState,
-      next: NextSegment,
-      rounds: { fixRounds: number; verifyRound: number },
-    ): SessionEntry => {
-      const sessionId = current.lastSessionId;
-      return {
-        sessionId,
-        segment: sessionId === null ? 0 : nextSegmentOf(state, task.id, sessionId),
-        previous: sessionId === null ? null : cumulativeOf(state, task.id, sessionId),
-        next,
-        // The retry is the same attempt, not a new one.
-        attempt: Math.max(1, current.attempts),
-        ...rounds,
-      };
-    };
-
     /**
      * RBD-6 / RBD-7: applies the parked work onto HEAD. The tree must be clean, so the log is
      * committed first. `task.restored` only once the work is in the tree; a restore that keeps
@@ -932,7 +861,6 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
     /** RBD-5: `--retry-blocked` on a task blocked for anything but a re-verifiable verify. */
     const retryTask = async (
       task: SpecTask,
-      state: SpecState,
       current: TaskState,
       block: TaskBlock,
     ): Promise<RunEnd | null> => {
@@ -945,13 +873,12 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         reason: 'block-retry' as const,
         prompt: blockRetryPrompt(block, conflicts, current.parkedRef !== null),
       };
-      return runSessions(task, continueLatest(state, task, current, next, NO_ROUNDS));
+      return runSessions(task, resumeEntry(current, 'continue', next));
     };
 
     /** RBD-3 / RBD-4 / RBD-8: the verify stage on the recorded completion, with no agent. */
     const reverifyTask = async (
       task: SpecTask,
-      state: SpecState,
       current: TaskState,
       completed: NonNullable<TaskState['completed']>,
     ): Promise<RunEnd | null> => {
@@ -969,7 +896,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         if (restored.conflicts.length > 0) {
           const prompt = blockRetryPrompt(block, restored.conflicts, true);
           const next = { reason: 'block-retry' as const, prompt };
-          return runSessions(task, continueLatest(state, task, current, next, NO_ROUNDS));
+          return runSessions(task, resumeEntry(current, 'continue', next));
         }
       } else {
         reporter.log('info', `↻ ${task.id} interrupted after complete_task → verify`);
@@ -1001,7 +928,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         case 'fix': {
           const next = { reason: 'verify-fix' as const, prompt: outcome.prompt };
           const rounds = { fixRounds: 1, verifyRound: 1 };
-          return runSessions(task, continueLatest(state, task, current, next, rounds));
+          return runSessions(task, resumeEntry(current, 'continue', next), rounds);
         }
       }
     };
@@ -1012,23 +939,16 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       if (current === undefined) throw new Error(`unknown task ${task.id}`);
       const action = nextAction(current, options);
       if (action === 're-verify' && current.completed !== null) {
-        return reverifyTask(task, state, current, current.completed);
+        return reverifyTask(task, current, current.completed);
       }
       if (action === 'retry' && current.block !== null) {
-        return retryTask(task, state, current, current.block);
+        return retryTask(task, current, current.block);
       }
       const crashed = current.status === 'interrupted';
       // RBD-17: after a lone restore the reducer already points at the task's latest session.
-      const sessionId = crashed ? current.resumeSessionId : null;
-      const conflicts = crashed ? pendingConflicts(store.read().events, task.id) : [];
-      return runSessions(task, {
-        sessionId,
-        segment: sessionId === null ? 0 : current.nextSegment,
-        previous: sessionId === null ? null : cumulativeOf(state, task.id, sessionId),
-        next: { reason: 'crash-resume', prompt: crashResumePrompt(conflicts) },
-        attempt: crashed ? Math.max(1, current.attempts) : current.attempts + 1,
-        ...NO_ROUNDS,
-      });
+      const conflicts = crashed ? current.pendingConflicts : [];
+      const next = { reason: 'crash-resume' as const, prompt: crashResumePrompt(conflicts) };
+      return runSessions(task, resumeEntry(current, crashed ? 'resume' : 'start', next));
     };
 
     const notRunnable = (state: SpecState, id: string): string => {

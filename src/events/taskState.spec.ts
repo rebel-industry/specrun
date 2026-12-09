@@ -12,7 +12,9 @@ import {
   deriveState,
   isLastOpenTask,
   lowestOpenPhase,
+  FRESH_ENTRY,
   nextAction,
+  resumeEntry,
   runnableTasks,
   type TaskState,
 } from './taskState.js';
@@ -119,6 +121,29 @@ function manual(taskId: string, status: EventOf<'manual.status'>['status']): New
 
 function restored(taskId: string, mode: EventOf<'task.restored'>['mode']): NewEvent {
   return { t: 'task.restored', task: taskId, parkedRef: 'refs/parked/A-1', mode, conflicts: [] };
+}
+
+function restoredWith(taskId: string, conflicts: string[]): NewEvent {
+  return {
+    t: 'task.restored',
+    task: taskId,
+    parkedRef: `refs/parked/${taskId}`,
+    mode: 'session',
+    conflicts,
+  };
+}
+
+function verified(taskId: string, round: number, ok: boolean): NewEvent {
+  return {
+    t: 'verify.finished',
+    task: taskId,
+    round,
+    ok,
+    durationMs: 12_000,
+    steps: [{ name: 'test', ok, durationMs: 12_000 }],
+    log: `.specrun/logs/${taskId}-verify-${round}-3f9a2c1.log`,
+    tree: '3f9a2c1d8e',
+  };
 }
 
 function stateOf(events: SpecrunEvent[], id = 'A-1') {
@@ -443,6 +468,139 @@ describe('deriveState block, parked work and resume point', () => {
       ),
     );
     expect(state).toMatchObject({ status: 'interrupted', resumeAt: 'session' });
+  });
+});
+
+describe('deriveState resume position (DSD-13)', () => {
+  const resumedTwice = log(
+    started('A-1', null, 0),
+    finished('A-1', 's1', 0, { turns: 10, peakContext: 40_000, costUsd: 0.5 }, 'limit'),
+    started('A-1', 's1', 1, 'limit-resume'),
+    finished('A-1', 's1', 1, { turns: 6, peakContext: 50_000, costUsd: 0.25 }, 'limit'),
+    started('A-1', 's1', 2, 'limit-resume'),
+    finished('A-1', 's1', 2, { turns: 4, peakContext: 60_000, costUsd: 0.125 }, 'blocked'),
+    blockedBy('A-1', 'agent'),
+    started('A-1', null, 0, 'block-retry'),
+    finished('A-1', null, 0, undefined, 'blocked'),
+    blockedBy('A-1', 'agent'),
+  );
+
+  it('sums the segments and finds the next segment per session id', () => {
+    const state = stateOf(resumedTwice);
+    expect([...state.sessionsById.keys()]).toEqual(['s1']);
+    expect(state.sessionsById.get('s1')).toEqual({
+      nextSegment: 3,
+      cumulative: {
+        inputTokens: 300,
+        outputTokens: 6_000,
+        cacheRead: 300_000,
+        cacheWrite: 60_000,
+        costUsd: 0.875,
+      },
+    });
+  });
+
+  it('starts verify rounds at 0 and continues after the highest recorded one', () => {
+    expect(stateOf([]).nextVerifyRound).toBe(0);
+    const rounds = log(verified('A-1', 0, false), verified('A-1', 1, false));
+    expect(stateOf(rounds).nextVerifyRound).toBe(2);
+    expect(stateOf(rounds, 'A-2').nextVerifyRound).toBe(0);
+  });
+
+  it('keeps the conflicts of a restore until the next session starts', () => {
+    const restore = [blockedBy('A-1', 'agent'), restoredWith('A-1', ['src/app.ts'])];
+    expect(stateOf(log(...restore)).pendingConflicts).toEqual(['src/app.ts']);
+    expect(stateOf(log(...restore, started('A-1', 's1', 0))).pendingConflicts).toEqual([]);
+    expect(
+      stateOf(log(blockedBy('A-1', 'agent'), restoredWith('A-1', []))).pendingConflicts,
+    ).toEqual([]);
+  });
+});
+
+describe('resumeEntry', () => {
+  const next = { reason: 'crash-resume' as const, prompt: 'Continue where you left off.' };
+
+  it('starts a new attempt without a session', () => {
+    const state = stateOf(
+      log(started('A-1', null, 0), finished('A-1', 's1', 0), manual('A-1', 'todo')),
+    );
+    expect(resumeEntry(state, 'start', next)).toEqual({
+      sessionId: null,
+      segment: 0,
+      previous: null,
+      attempt: 2,
+      next,
+    });
+  });
+
+  it('resumes the interrupted session at its next segment with its totals', () => {
+    const state = stateOf(
+      log(
+        started('A-1', null, 0),
+        finished('A-1', 's1', 0, undefined, 'limit'),
+        started('A-1', 's1', 1),
+      ),
+    );
+    expect(resumeEntry(state, 'resume', next)).toEqual({
+      sessionId: 's1',
+      segment: 2,
+      previous: {
+        inputTokens: 100,
+        outputTokens: 2_000,
+        cacheRead: 100_000,
+        cacheWrite: 20_000,
+        costUsd: 0.5,
+      },
+      attempt: 1,
+      next,
+    });
+  });
+
+  it('resumes fresh at segment 0 when the interrupted session never reported an id', () => {
+    const state = stateOf(log(started('A-1', null, 0)));
+    expect(resumeEntry(state, 'resume', next)).toEqual({
+      sessionId: null,
+      segment: 0,
+      previous: null,
+      attempt: 1,
+      next,
+    });
+  });
+
+  it('continues the latest session as the same attempt', () => {
+    const state = stateOf(
+      log(
+        started('A-1', null, 0),
+        finished('A-1', 's1', 0),
+        started('A-1', 's1', 1, 'verify-fix'),
+        finished('A-1', 's1', 1, { turns: 5, peakContext: 30_000, costUsd: 0.25 }),
+        blockedBy('A-1', 'verify', { parkedRef: 'refs/parked/A-1' }),
+      ),
+    );
+    const retry = { reason: 'block-retry' as const, prompt: 'The verify step test still fails.' };
+    expect(resumeEntry(state, 'continue', retry)).toEqual({
+      sessionId: 's1',
+      segment: 2,
+      previous: {
+        inputTokens: 200,
+        outputTokens: 4_000,
+        cacheRead: 200_000,
+        cacheWrite: 40_000,
+        costUsd: 0.75,
+      },
+      attempt: 1,
+      next: retry,
+    });
+  });
+
+  it('has a fresh entry for improve and merge sessions', () => {
+    expect(FRESH_ENTRY).toEqual({
+      sessionId: null,
+      segment: 0,
+      previous: null,
+      attempt: 1,
+      next: { reason: 'start', prompt: '' },
+    });
   });
 });
 
