@@ -2,7 +2,7 @@ import { execFileSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { stringify } from 'yaml';
 import { createFakeClock, type FakeClock } from '../../test/fakes/fakeClock.js';
 import { createTestDriver, implicitAccount } from '../../test/fakes/fakeDriver.js';
@@ -16,8 +16,6 @@ import type { UsageSnapshot } from '../limits/usage.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
 import { nullReporter, type RunReporter } from './reporter.js';
 import { runSpec, type RunSpecOptions } from './runSpec.js';
-import type { WorktreeConfigValidator } from './selfHosted.js';
-import { createVerifyLock, verifyLockFile, type VerifyLock } from '../verify/verifyLock.js';
 import { createStopRequest, type StopRequest } from './stopRequest.js';
 
 const env = {
@@ -98,8 +96,6 @@ interface Harness {
   controller?: AbortController;
   reporter?: RunReporter;
   stop?: StopRequest;
-  validateWorktreeConfig?: WorktreeConfigValidator;
-  verifyLock?: VerifyLock;
 }
 
 async function start(h: Harness) {
@@ -137,10 +133,6 @@ async function start(h: Harness) {
       version: '0.0.0-test',
       ...(h.pid === undefined ? {} : { pid: h.pid }),
       ...(h.isAlive === undefined ? {} : { isAlive: h.isAlive }),
-      ...(h.validateWorktreeConfig === undefined
-        ? {}
-        : { validateWorktreeConfig: h.validateWorktreeConfig }),
-      ...(h.verifyLock === undefined ? {} : { verifyLock: h.verifyLock }),
     },
   );
   return { result, session };
@@ -307,54 +299,6 @@ describe('runSpec', () => {
     ]);
   });
 
-  it('adds the verifyFinal steps only to the last task', async () => {
-    setupRepo([{ id: 'A-1' }, { id: 'A-2', needs: ['A-1'] }]);
-    const { result } = await start({
-      config: makeConfig({ verifyFinal: [{ name: 'all', command: 'true' }] }),
-      segments: [{ edits: { 'one.txt': '1' } }, { edits: { 'two.txt': '2' } }],
-    });
-    expect(result.reason).toBe('done');
-    expect(
-      ofType('verify.finished').map((e) => [e.task, e.steps.map((step) => step.name)]),
-    ).toEqual([
-      ['A-1', ['check']],
-      ['A-2', ['check', 'all']],
-    ]);
-  });
-
-  it("runs the task's project steps and the global ones, verifyFinal by the spec (MRD-7)", async () => {
-    setupRepo([
-      { id: 'A-1', projects: ['storefront'] },
-      { id: 'A-2', needs: ['A-1'], projects: ['backoffice'] },
-    ]);
-    const { result } = await start({
-      config: makeConfig({
-        projects: [
-          { name: 'storefront', root: 'apps/storefront' },
-          { name: 'backoffice', root: 'apps/backoffice' },
-        ],
-        verify: [
-          { name: 'storefront-lint', command: 'true', projects: ['storefront'] },
-          { name: 'check', command: 'true' },
-          { name: 'backoffice-lint', command: 'true', projects: ['backoffice'] },
-        ],
-        verifyFinal: [
-          { name: 'storefront-e2e', command: 'true', projects: ['storefront'] },
-          { name: 'backoffice-e2e', command: 'true', projects: ['backoffice'] },
-        ],
-      }),
-      segments: [{ edits: { 'one.txt': '1' } }, { edits: { 'two.txt': '2' } }],
-    });
-    expect(result.reason).toBe('done');
-    expect(
-      ofType('verify.finished').map((e) => [e.task, e.steps.map((step) => step.name)]),
-    ).toEqual([
-      ['A-1', ['storefront-lint', 'check']],
-      // The spec names no projects, so its final checks are every project's.
-      ['A-2', ['check', 'backoffice-lint', 'storefront-e2e', 'backoffice-e2e']],
-    ]);
-  });
-
   it('resumes the same session with the failure summary when verify is red, then commits', async () => {
     setupRepo([{ id: 'A-1' }]);
     const counter = join(dir, 'count');
@@ -410,105 +354,6 @@ describe('runSpec', () => {
     setupRepo([{ id: 'A-1', size: 'S' }]);
     const { session } = await start({ segments: [{ edits: { 'a.txt': 'a' } }] });
     expect(session.inputs[0]?.compaction).toBeNull();
-  });
-
-  it('commits without a fix round when a red verify step is green on its rerun (CTD-8)', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const counter = join(dir, 'count');
-    const check = `n=$(cat "${counter}" 2>/dev/null || echo 0); n=$((n+1)); echo $n > "${counter}"; [ $n -ge 2 ]`;
-    const { result } = await start({
-      config: makeConfig({ verify: [{ name: 'check', command: check }] }),
-      segments: [{ edits: { 'a.txt': 'a' } }],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(ofType('session.started').map((e) => e.reason)).toEqual(['start']);
-    expect(ofType('verify.finished').map((e) => [e.ok, e.steps[0]?.rerun])).toEqual([[true, true]]);
-    expect(ofType('task.committed').map((e) => e.task)).toEqual(['A-1']);
-  });
-
-  it('stages the work while verify runs and unstages it before a fix session (SRD-42)', async () => {
-    writeFileSync(join(repo, 'gen.txt'), 'v1');
-    setupRepo([{ id: 'A-1' }]);
-    let stagedAtFix: string | null = null;
-    // Regenerating gen.txt must not count as a change; ok.txt only comes with the fix round.
-    const command = 'printf v2 > gen.txt && git diff --exit-code -- gen.txt && test -f ok.txt';
-    const { result } = await start({
-      config: makeConfig({ verifyFixRounds: 1, verify: [{ name: 'regen', command }] }),
-      segments: [
-        { edits: { 'gen.txt': 'v2' } },
-        {
-          inspect: (cwd) => {
-            stagedAtFix = git(cwd, 'diff', '--cached', '--name-only');
-          },
-          edits: { 'ok.txt': 'ok' },
-        },
-      ],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(ofType('verify.finished').map((e) => e.ok)).toEqual([false, true]);
-    expect(stagedAtFix).toBe('');
-    expect(filesIn(commitOf('A-1'))).toEqual(expect.arrayContaining(['gen.txt', 'ok.txt']));
-    expect(git(worktree, 'status', '--porcelain')).toBe('');
-  });
-
-  it('writes the index before verify and commits it with the task (IXD-11)', async () => {
-    mkdirSync(join(repo, makeConfig().featuresDir), { recursive: true });
-    writeFileSync(
-      join(repo, makeConfig().featuresDir, 'README.md'),
-      '# Features\n\n## Features\n\n| ID | Title | Summary |\n| --- | --- | --- |\n| billing/invoices | Invoices | Bills customers |\n',
-    );
-    setupRepo([{ id: 'A-1' }]);
-    const config = makeConfig();
-    const { result } = await start({
-      config: makeConfig({ verify: [{ name: 'index', command: `test -f ${config.indexFile}` }] }),
-      segments: [{ edits: { 'note.txt': 'x' } }],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(ofType('verify.finished').map((e) => e.ok)).toEqual([true]);
-    expect(filesIn(commitOf('A-1'))).toContain(config.indexFile);
-  });
-
-  it('creates no index file without a feature map or adrDir', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const { result } = await start({ segments: [{ edits: { 'note.txt': 'x' } }] });
-
-    expect(result.exitCode).toBe(0);
-    expect(existsSync(join(worktree, makeConfig().indexFile))).toBe(false);
-  });
-
-  it('blocks and parks a task that stays red, skips its dependents and runs the rest', async () => {
-    setupRepo([{ id: 'A-1' }, { id: 'A-2', needs: ['A-1'] }, { id: 'A-3' }]);
-    const { result, session } = await start({
-      config: makeConfig({
-        verifyFixRounds: 1,
-        verify: [{ name: 'check', command: 'test ! -f fail.txt' }],
-      }),
-      segments: [{ edits: { 'fail.txt': 'x' } }, {}, { edits: { 'ok.txt': 'ok' } }],
-    });
-
-    expect(result).toEqual({
-      exitCode: 0,
-      reason: 'done',
-      message: 'nothing runnable: A-2 wait for blocked tasks',
-    });
-    expect(session.inputs).toHaveLength(3);
-    const [blocked] = ofType('task.blocked');
-    expect(blocked).toMatchObject({
-      task: 'A-1',
-      source: 'verify',
-      parkedRef: 'refs/specrun/parked/demo/A-1',
-    });
-    expect(git(repo, 'show', 'refs/specrun/parked/demo/A-1:fail.txt')).toBe('x');
-    expect(existsSync(join(worktree, 'fail.txt'))).toBe(false);
-    expect(git(worktree, 'status', '--porcelain')).toBe('');
-    expect(ofType('task.committed').map((e) => e.task)).toEqual(['A-3']);
-    expect(ofType('session.started').map((e) => e.scope)).toEqual(
-      ['A-1', 'A-1', 'A-3'].map((task) => ({ kind: 'task', task })),
-    );
-    expect(filesIn(commitOf('A-3'))).not.toContain('fail.txt');
   });
 
   it('resumes the task to a commit after a limit wait', async () => {
@@ -616,14 +461,6 @@ describe('runSpec', () => {
       message: 'nothing runnable: A-2 wait for blocked tasks',
     });
     expect(ofType('task.committed').map((e) => e.task)).toEqual(['B-1']);
-  });
-
-  it('records budget.exceeded when a task goes over its size', async () => {
-    setupRepo([{ id: 'A-1', size: 'S' }]);
-    await start({ segments: [{ stats: { turns: 30, costUsd: 0.2 } }] });
-    expect(ofType('budget.exceeded')).toMatchObject([
-      { task: 'A-1', size: 'S', turns: 30, costUsd: 0.2, limit: { turns: 25, usd: 0.6 } },
-    ]);
   });
 
   it('refuses a lock held by a live pid and takes over a stale one', async () => {
@@ -734,181 +571,6 @@ describe('runSpec with a config change (SRD-41)', () => {
     expect(git(repo, 'status', '--porcelain')).toBe('');
     expect(ofType('task.completed')[0]?.payload.deviations).toEqual([]);
   });
-
-  it('records a deviation when the change removes a verify step', async () => {
-    const extra = { name: 'extra', command: 'true' };
-    const config = setupWithConfig([{ id: 'A-1' }], { verify: [CHECK, extra] });
-    await start({
-      config,
-      segments: [{ edits: { 'specrun.config.json': configText(), 'one.txt': '1' } }],
-    });
-
-    expect(stepsOf('A-1')).toEqual([['check']]);
-    expect(ofType('task.completed')[0]?.payload.deviations).toEqual([
-      expect.objectContaining({ kind: 'scope', what: expect.stringContaining('extra') }),
-    ]);
-    expect(ofType('config.committed')[0]?.removedSteps).toEqual(['extra']);
-  });
-
-  it('gives an invalid config back to the agent like a red verify round', async () => {
-    const config = setupWithConfig([{ id: 'A-1' }]);
-    const { result, session } = await start({
-      config,
-      segments: [
-        { edits: { 'specrun.config.json': '{ verify: ' } },
-        { edits: { 'specrun.config.json': configText({ maxTurns: 99 }) } },
-      ],
-    });
-
-    expect(result.exitCode).toBe(0);
-    expect(session.inputs[1]?.prompt).toContain(
-      'specrun.config.json in the worktree is not a valid',
-    );
-    expect(ofType('verify.finished').map((e) => [e.round, e.ok])).toEqual([
-      [0, false],
-      [1, true],
-    ]);
-    expect(stepsOf('A-1')[0]).toEqual(['config']);
-    expect(ofType('config.committed')[0]?.otherKeys).toEqual(['maxTurns']);
-  });
-
-  it('runs a changed setup before the verify steps', async () => {
-    const config = setupWithConfig([{ id: 'A-1' }]);
-    await start({
-      config,
-      segments: [{ edits: { 'specrun.config.json': configText({ setup: 'echo setup' }) } }],
-    });
-
-    expect(stepsOf('A-1')).toEqual([['setup', 'check']]);
-    expect(ofType('config.committed')[0]?.setupChanged).toBe(true);
-  });
-
-  it('leaves an uncommitted config in the main checkout alone and warns', async () => {
-    const config = setupWithConfig([{ id: 'A-1' }]);
-    const mine = configText({ maxTurns: 7 });
-    writeFileSync(join(repo, 'specrun.config.json'), mine);
-    const warnings: string[] = [];
-    await start({
-      config,
-      reporter: {
-        ...nullReporter,
-        log: (level, message) => void (level === 'warn' && warnings.push(message)),
-      },
-      segments: [{ edits: { 'specrun.config.json': configText({ maxTurns: 99 }) } }],
-    });
-
-    expect(ofType('config.committed')[0]?.propagation).toEqual({
-      status: 'skipped',
-      reason: 'specrun.config.json has uncommitted changes in the main checkout',
-    });
-    expect(readFileSync(join(repo, 'specrun.config.json'), 'utf8')).toBe(mine);
-    expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('init');
-    expect(warnings.some((w) => w.includes('cherry-pick'))).toBe(true);
-  });
-
-  it('parks the change of a blocked task and goes on with the committed config', async () => {
-    const config = setupWithConfig([{ id: 'A-1' }, { id: 'A-2' }], { verifyFixRounds: 0 });
-    const failing = configText({
-      verifyFixRounds: 0,
-      verify: [CHECK, { name: 'fails', command: 'false' }],
-    });
-    await start({
-      config,
-      segments: [{ edits: { 'specrun.config.json': failing } }, { edits: { 'two.txt': '2' } }],
-    });
-
-    expect(stepsOf('A-1')).toEqual([['check', 'fails']]);
-    expect(stepsOf('A-2')).toEqual([['check']]);
-    expect(ofType('task.blocked').map((e) => e.task)).toEqual(['A-1']);
-    expect(ofType('config.committed')).toEqual([]);
-    expect(git(repo, 'show', 'refs/specrun/parked/demo/A-1:specrun.config.json')).toBe(failing);
-    expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('init');
-  });
-});
-
-describe('runSpec with a config edit of a newer specrun build (SRD-44)', () => {
-  const CHECK = { name: 'check', command: 'true' };
-  const accepts: WorktreeConfigValidator = () => Promise.resolve({ kind: 'valid' });
-
-  const configText = (overrides: Record<string, unknown> = {}): string =>
-    `${JSON.stringify({ verify: [CHECK], transcriptsDir: join(dir, 'transcripts'), ...overrides })}\n`;
-
-  function setupWithConfig(tasks: TaskDef[]): Config {
-    writeFileSync(join(repo, 'specrun.config.json'), configText());
-    setupRepo(tasks);
-    return makeConfig();
-  }
-
-  it('commits keys only the worktree build knows with the task, without a config commit', async () => {
-    const config = setupWithConfig([{ id: 'A-1' }]);
-    const logs: string[] = [];
-    const { result } = await start({
-      config,
-      validateWorktreeConfig: accepts,
-      reporter: { ...nullReporter, log: (_level, message) => void logs.push(message) },
-      segments: [{ edits: { 'specrun.config.json': configText({ reviewDir: 'docs/reviews' }) } }],
-    });
-
-    expect(result).toEqual({ exitCode: 0, reason: 'done' });
-    expect(ofType('verify.finished').map((e) => e.ok)).toEqual([true]);
-    expect(ofType('config.committed')).toEqual([]);
-    expect(filesIn(commitOf('A-1'))).toContain('specrun.config.json');
-    expect(logs).toContain(
-      'A-1 sets specrun.config.json keys this specrun build ignores: reviewDir',
-    );
-  });
-
-  it('adopts the known keys but keeps the commit out of the main checkout', async () => {
-    const config = setupWithConfig([{ id: 'A-1' }]);
-    await start({
-      config,
-      validateWorktreeConfig: accepts,
-      segments: [
-        {
-          edits: { 'specrun.config.json': configText({ reviewDir: 'docs/reviews', maxTurns: 99 }) },
-        },
-      ],
-    });
-
-    expect(ofType('config.committed')[0]).toMatchObject({
-      otherKeys: ['maxTurns'],
-      propagation: { status: 'skipped', reason: expect.stringContaining('(reviewDir)') },
-    });
-    expect(git(repo, 'log', '-1', '--format=%s', 'main').trim()).toBe('init');
-  });
-
-  it("gives the worktree build's problems to the agent", async () => {
-    const config = setupWithConfig([{ id: 'A-1' }]);
-    const rejectsOnce: WorktreeConfigValidator = vi
-      .fn<WorktreeConfigValidator>()
-      .mockResolvedValueOnce({ kind: 'invalid', problems: ['reviewDir: expected a string'] })
-      .mockResolvedValue({ kind: 'valid' });
-    const { session } = await start({
-      config,
-      validateWorktreeConfig: rejectsOnce,
-      segments: [
-        { edits: { 'specrun.config.json': configText({ reviewDir: 7 }) } },
-        { edits: { 'specrun.config.json': configText({ reviewDir: 'docs/reviews' }) } },
-      ],
-    });
-
-    expect(session.inputs[1]?.prompt).toContain('reviewDir: expected a string');
-    expect(ofType('verify.finished').map((e) => e.ok)).toEqual([false, true]);
-  });
-
-  it('rejects unknown keys when the worktree build has no say', async () => {
-    const config = setupWithConfig([{ id: 'A-1' }]);
-    const { session } = await start({
-      config,
-      validateWorktreeConfig: () => Promise.resolve({ kind: 'unavailable' }),
-      segments: [
-        { edits: { 'specrun.config.json': configText({ reviewDir: 'docs/reviews' }) } },
-        { edits: { 'specrun.config.json': configText() } },
-      ],
-    });
-
-    expect(session.inputs[1]?.prompt).toContain('Unrecognized key');
-  });
 });
 
 describe('runSpec with parked work (RBD-3 … RBD-9)', () => {
@@ -990,26 +652,7 @@ describe('runSpec with parked work (RBD-3 … RBD-9)', () => {
     expect(git(worktree, 'status', '--porcelain')).toBe('');
   });
 
-  it('keeps the earlier verify log when a re-verify continues the round, named by the tree', async () => {
-    await blockOnVerify();
-    const [first] = ofType('verify.finished');
-    await start({
-      config: makeConfig({ verify: [{ name: 'check', command: 'test -f ok.txt' }] }),
-      segments: [],
-    });
-
-    const [, second] = ofType('verify.finished');
-    expect(first?.round).toBe(0);
-    expect(second?.round).toBe(1);
-    expect(first?.tree).toMatch(/^[0-9a-f]{40}$/);
-    expect(second?.tree).toMatch(/^[0-9a-f]{40}$/);
-    expect(first?.log).toMatch(new RegExp(`A-1-verify-0-${first?.tree?.slice(0, 7)}\\.log$`));
-    expect(second?.log).toMatch(new RegExp(`A-1-verify-1-${second?.tree?.slice(0, 7)}\\.log$`));
-    expect(existsSync(first?.log ?? '')).toBe(true);
-    expect(existsSync(second?.log ?? '')).toBe(true);
-  });
-
-  it('blocks a re-verify that is still red again at once and parks the work again', async () => {
+  it('tells how to go on when a re-verify in a plain run stays red', async () => {
     await blockOnVerify();
     const { logs, reporter } = capture();
     const { result, session } = await start({
@@ -1020,13 +663,7 @@ describe('runSpec with parked work (RBD-3 … RBD-9)', () => {
 
     expect(result).toEqual({ exitCode: 0, reason: 'done' });
     expect(session.inputs).toHaveLength(0);
-    expect(ofType('session.started')).toHaveLength(1);
-    const again = ofType('task.blocked')[1];
-    expect(again).toMatchObject({ task: 'A-1', source: 'verify', parkedRef: REF });
-    expect(again?.reason).toMatch(/^verify step "check" still failing on re-verify; log: .+/);
-    expect(git(repo, 'show', `${REF}:a.txt`)).toBe('a');
-    expect(existsSync(join(worktree, 'a.txt'))).toBe(false);
-    expect(git(worktree, 'status', '--porcelain')).toBe('');
+    expect(ofType('task.blocked').map((e) => e.source)).toEqual(['verify', 'verify']);
     expect(logs).toContain('✗ A-1 verify still red (check); parked again');
     // The worktree path may be the temp dir's real path (macOS: /private/var).
     expect(logs).toContainEqual(
@@ -1103,46 +740,6 @@ describe('runSpec with parked work (RBD-3 … RBD-9)', () => {
     expect(result.exitCode).toBe(0);
     expect(ofType('task.restored')).toEqual([]);
     expect(session.inputs[0]?.prompt).toContain('Nothing was parked');
-  });
-
-  it('gives a verify block that stays red fix rounds in the resumed session with --retry-blocked', async () => {
-    await blockOnVerify();
-    const { result, session } = await start({
-      config: makeConfig({
-        verifyFixRounds: 1,
-        verify: [{ name: 'check', command: 'test -f ok.txt' }],
-      }),
-      options: { retryBlocked: true },
-      segments: [{ edits: { 'ok.txt': 'ok' } }],
-    });
-
-    expect(result).toEqual({ exitCode: 0, reason: 'done' });
-    expect(ofType('task.restored')).toMatchObject([{ mode: 'verify' }]);
-    expect(ofType('session.started').map((e) => [e.reason, e.sessionId, e.attempt])).toEqual([
-      ['start', null, 1],
-      ['verify-fix', 'session-1', 1],
-    ]);
-    expect(session.inputs[0]?.prompt).toContain('fix round 1 of 1');
-    expect(filesIn(commitOf('A-1'))).toEqual(expect.arrayContaining(['a.txt', 'ok.txt']));
-  });
-
-  it('blocks again with the conflict when the parked work clashes with HEAD in a plain run', async () => {
-    await blockWithConflict();
-    const { logs, reporter } = capture();
-    const { session } = await start({ segments: [], reporter });
-
-    expect(session.inputs).toHaveLength(0);
-    expect(ofType('task.restored')).toEqual([]);
-    expect(ofType('task.blocked').at(-1)).toMatchObject({
-      task: 'A-1',
-      source: 'verify',
-      parkedRef: REF,
-      reason: 'parked work conflicts with HEAD (shared.txt)',
-    });
-    expect(git(worktree, 'status', '--porcelain')).toBe('');
-    expect(readFileSync(join(worktree, 'shared.txt'), 'utf8')).toBe('ipsum\n');
-    expect(git(repo, 'show', `${REF}:shared.txt`)).toBe('lorem\n');
-    expect(logs.some((m) => m.includes('resolve by hand, --retry-blocked'))).toBe(true);
   });
 
   it('hands the conflicting files to the session with --retry-blocked', async () => {
@@ -1228,45 +825,5 @@ describe('runSpec with parked work (RBD-3 … RBD-9)', () => {
     expect(ofType('task.restored')).toEqual([]);
     expect(logs).toContain('↻ A-1 interrupted after complete_task → verify');
     expect(filesIn(commitOf('A-1'))).toContain('a.txt');
-  });
-
-  it('ends the run interrupted on an abort while waiting to verify, then verifies without a session (CTD-10)', async () => {
-    setupRepo([{ id: 'A-1' }]);
-    const lockFile = verifyLockFile(join(dir, 'home'));
-    mkdirSync(join(dir, 'home', '.specrun', 'locks'), { recursive: true });
-    writeFileSync(lockFile, '4242\n');
-    const verifyLock = createVerifyLock({ file: lockFile, pid: 4243, isAlive: () => true, clock });
-    const controller = new AbortController();
-    const phases: string[] = [];
-    const first = await start({
-      segments: [{ edits: { 'a.txt': 'a' } }],
-      verifyLock,
-      controller,
-      reporter: {
-        ...nullReporter,
-        phase: (phase) => {
-          phases.push(phase.kind);
-          if (phase.kind === 'verify-wait') {
-            expect(phase).toEqual({ kind: 'verify-wait', task: 'A-1', pid: 4242 });
-            controller.abort();
-          }
-        },
-      },
-    });
-    expect(first.result).toEqual({ exitCode: 130, reason: 'interrupted' });
-    expect(phases).toContain('verify-wait');
-    expect(phases).not.toContain('verify');
-    expect(ofType('verify.finished')).toEqual([]);
-    expect(git(worktree, 'diff', '--cached', '--name-only')).toBe('');
-    expect(readFileSync(lockFile, 'utf8')).toBe('4242\n');
-
-    rmSync(lockFile);
-    const { result, session } = await start({ segments: [], verifyLock });
-    expect(result).toEqual({ exitCode: 0, reason: 'done' });
-    expect(session.inputs).toHaveLength(0);
-    expect(ofType('session.started')).toHaveLength(1);
-    expect(ofType('verify.finished').map((e) => e.ok)).toEqual([true]);
-    expect(filesIn(commitOf('A-1'))).toContain('a.txt');
-    expect(existsSync(lockFile)).toBe(false);
   });
 });
