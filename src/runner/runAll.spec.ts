@@ -64,14 +64,13 @@ function deps(
 ): RunAllDeps {
   const { session = createFakeSession(segments, { gitEnv: env }), ...rest } = extra;
   const clock = createFakeClock(new Date('2026-11-13T10:00:00.000Z'));
-  const account = implicitAccount();
   const reporter = rest.reporter ?? nullReporter;
   const signal = rest.signal ?? new AbortController().signal;
   const driver = createTestDriver({
     repoRoot: repo,
     clock,
     session,
-    accounts: [account],
+    accounts: [implicitAccount()],
     reporter,
     signal,
     run,
@@ -81,7 +80,6 @@ function deps(
     repoRoot: repo,
     config: config(),
     driver,
-    merge: { session, account },
     run,
     clock,
     reporter,
@@ -90,6 +88,12 @@ function deps(
     ...rest,
   };
 }
+
+const sessionEvents = (spec: string): EventOf<'session.started' | 'session.finished'>[] =>
+  readEvents(join(shared, 'specrun', 'specs', spec, 'events.jsonl')).events.filter(
+    (e): e is EventOf<'session.started' | 'session.finished'> =>
+      (e.t === 'session.started' || e.t === 'session.finished') && e.scope.kind === 'merge',
+  );
 
 const runStarted = (spec: string): EventOf<'run.started'>[] =>
   readEvents(join(shared, 'specrun', 'specs', spec, 'events.jsonl')).events.filter(
@@ -220,18 +224,14 @@ describe('runAll', () => {
       addSpec('beta', 'B');
     });
 
+    const conflicted = (cwd: string): void =>
+      expect(readFileSync(join(cwd, 'shared.txt'), 'utf8')).toContain('<<<<<<<');
+    const resolved = { inspect: conflicted, edits: { 'shared.txt': 'main\nall\n' } };
+    const firstParents = (): string[] =>
+      git(shared, 'log', '--first-parent', '--format=%s', '-4').split('\n');
+
     it('lets a session resolve the conflicts, then commits the merge and runs on', async () => {
-      const session = createFakeSession(
-        [
-          {
-            inspect: (cwd) =>
-              expect(readFileSync(join(cwd, 'shared.txt'), 'utf8')).toContain('<<<<<<<'),
-            edits: { 'shared.txt': 'main\nall\n' },
-          },
-          {},
-        ],
-        { gitEnv: env },
-      );
+      const session = createFakeSession([resolved, {}], { gitEnv: env });
       const result = await runAll({ base: 'main', retryBlocked: false }, deps([], { session }));
 
       expect(session.inputs[0]?.prompt).toContain('conflicts in: shared.txt');
@@ -245,12 +245,116 @@ describe('runAll', () => {
       expect(git(shared, 'merge-base', '--is-ancestor', 'main', 'HEAD')).toBe('');
     });
 
-    it('aborts the merge when the session cannot resolve it', async () => {
-      await expect(
-        runAll({ base: 'main', retryBlocked: false }, deps([{ outcome: 'blocked' }])),
-      ).rejects.toThrow('The conflicts merging main into specrun/all were not resolved (aborted)');
+    it('commits the merge without run logs, then the merge session log to every spec (DSD-10)', async () => {
+      const session = createFakeSession([resolved, {}], { gitEnv: env });
+      await runAll({ base: 'main', retryBlocked: false }, deps([], { session }));
+
+      expect(firstParents()).toEqual([
+        'chore(specrun): beta run log',
+        'feat: implement (B-1)',
+        'chore(specrun): run --all merge session log',
+        'Merge main into specrun/all',
+      ]);
+      const mergeCommit = git(shared, 'log', '--merges', '--format=%H', '-1');
+      expect(git(shared, 'diff', '--name-only', `${mergeCommit}^1`, mergeCommit)).not.toContain(
+        'events.jsonl',
+      );
+      const logCommit = git(shared, 'log', '--format=%H', '--grep=merge session log', '-1');
+      expect(git(shared, 'show', '--name-only', '--format=', logCommit).split('\n')).toEqual([
+        'specrun/specs/alpha/events.jsonl',
+        'specrun/specs/beta/events.jsonl',
+      ]);
+      for (const spec of ['alpha', 'beta']) {
+        expect(sessionEvents(spec).map((e) => e.t)).toEqual([
+          'session.started',
+          'session.finished',
+        ]);
+      }
+      const [started] = sessionEvents('beta');
+      expect(sessionEvents('alpha')[0]).toEqual(started);
+    });
+
+    it('waits out a limit hit during the merge and resumes the session', async () => {
+      const resetsAt = new Date('2026-11-13T11:00:00.000Z');
+      const session = createFakeSession(
+        [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt }, resolved, {}],
+        { gitEnv: env },
+      );
+      const result = await runAll({ base: 'main', retryBlocked: false }, deps([], { session }));
+
+      expect(result.exitCode).toBe(0);
+      expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
+      expect(readFileSync(join(shared, 'shared.txt'), 'utf8')).toBe('main\nall\n');
+      const log = readEvents(join(shared, 'specrun', 'specs', 'alpha', 'events.jsonl')).events;
+      expect(log.filter((e) => e.t === 'limit.wait')).toMatchObject([{ reason: 'limit-hit' }]);
+      expect(
+        sessionEvents('alpha')
+          .filter((e) => e.t === 'session.started')
+          .map((e) => e.reason),
+      ).toEqual(['start', 'limit-resume']);
+    });
+
+    it('ends the run when a stop is requested during the merge', async () => {
+      const stop = createStopRequest();
+      const session = createFakeSession(
+        [{ outcome: 'interrupted', toolCall: null, inspect: () => stop.request() }],
+        { gitEnv: env },
+      );
+      const result = await runAll(
+        { base: 'main', retryBlocked: false },
+        deps([], { session, stop }),
+      );
+
+      expect(result).toMatchObject({ exitCode: 0, message: 'stopped on request', merged: 0 });
+      expect(result.specs.map((s) => [s.spec, s.outcome.kind])).toEqual([
+        ['alpha', 'not-run'],
+        ['beta', 'not-run'],
+      ]);
       expect(git(shared, 'status', '--porcelain')).toBe('');
       expect(readFileSync(join(shared, 'shared.txt'), 'utf8')).toBe('all\n');
+      expect(firstParents()[0]).toBe('chore(specrun): run --all merge session log');
+    });
+
+    it('ends the run with exit 75 when the weekly limit is reached during the merge', async () => {
+      const at = new Date('2026-11-13T10:00:00.000Z');
+      const resetsAt = new Date('2026-11-13T11:00:00.000Z');
+      const usage = {
+        session: { leftPercent: 90, resetsAt },
+        weekly: { leftPercent: 2, resetsAt: new Date('2026-11-14T11:00:00.000Z') },
+        source: 'probe' as const,
+        at,
+        rejected: false,
+      };
+      const session = createFakeSession(
+        [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt, usage }],
+        { gitEnv: env },
+      );
+      const result = await runAll({ base: 'main', retryBlocked: false }, deps([], { session }));
+
+      expect(result).toMatchObject({
+        exitCode: 75,
+        message: 'weekly usage left below the minimum',
+      });
+      expect(result.specs.map((s) => s.outcome.kind)).toEqual(['not-run', 'not-run']);
+      expect(git(shared, 'status', '--porcelain')).toBe('');
+    });
+
+    it('aborts the merge when the session cannot resolve it', async () => {
+      const run = runAll({ base: 'main', retryBlocked: false }, deps([{ outcome: 'blocked' }]));
+      await expect(run).rejects.toThrow(
+        'The conflicts merging main into specrun/all were not resolved (aborted)',
+      );
+      await expect(run).rejects.toMatchObject({
+        details: ['conflicted: shared.txt', 'cannot do it', expect.stringContaining('by hand')],
+      });
+      expect(git(shared, 'status', '--porcelain')).toBe('');
+      expect(readFileSync(join(shared, 'shared.txt'), 'utf8')).toBe('all\n');
+      // beta only arrives with the merge: its folder is missing, its log skipped.
+      expect(sessionEvents('alpha').map((e) => e.t)).toEqual([
+        'session.started',
+        'session.finished',
+      ]);
+      expect(existsSync(join(shared, 'specrun', 'specs', 'beta'))).toBe(false);
     });
 
     it('aborts the merge when conflict markers are left', async () => {

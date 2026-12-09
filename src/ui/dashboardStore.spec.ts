@@ -294,7 +294,8 @@ describe('createDashboardStore', () => {
     store.activity({ task: '(improve)', tool: 'Read', detail: 'src/a.ts' });
     store.turn({ task: '(improve)', turns: 14, context: 62_000, costUsd: 0 });
     const view = store.snapshot();
-    expect(view.improve).toMatchObject({
+    expect(view.sideSession).toMatchObject({
+      kind: 'improve',
       label: 'exploring the code of 008-traits (1 deviation)',
       turns: 14,
       context: 62_000,
@@ -313,7 +314,38 @@ describe('createDashboardStore', () => {
       }),
     );
     const after = store.snapshot();
-    expect(after.improve).toBeNull();
+    expect(after.sideSession).toBeNull();
     expect(after.activity).toBeNull();
+  });
+
+  it('opens the side-session panel for the merge session until the next other phase', () => {
+    const { store } = setup();
+    store.phase({ kind: 'merge', conflicts: ['src/billing/invoice.ts', 'README.md'] });
+    store.activity({ task: '(merge)', tool: 'Edit', detail: 'src/billing/invoice.ts' });
+    store.turn({ task: '(merge)', turns: 4, context: 21_000, costUsd: 0 });
+    const view = store.snapshot();
+    expect(view.activity?.label).toBe('merge');
+    expect(view.sideSession).toMatchObject({
+      kind: 'merge',
+      label: 'resolving conflicts in src/billing/invoice.ts, README.md',
+      turns: 4,
+      context: 21_000,
+      tool: 'Edit src/billing/invoice.ts',
+    });
+    expect(view.tool).toBeNull();
+    expect(view.log.at(-1)?.segments).toEqual([
+      { text: 'merge · resolving conflicts in src/billing/invoice.ts, README.md' },
+    ]);
+
+    store.phase({ kind: 'usage' });
+    expect(store.snapshot().sideSession).toBeNull();
+  });
+
+  it('clears the side-session panel when the run finishes', () => {
+    const { store } = setup();
+    store.plan({ spec, events: [] });
+    store.phase({ kind: 'merge', conflicts: ['README.md'] });
+    store.event(asEvent(1, { t: 'run.finished', reason: 'done' }));
+    expect(store.snapshot().sideSession).toBeNull();
   });
 });

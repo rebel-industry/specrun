@@ -64,6 +64,11 @@ export function improveText(phase: { specs: readonly string[]; deviations: numbe
   return `exploring the code of ${phase.specs.join(', ')} (${n} ${n === 1 ? 'deviation' : 'deviations'})`;
 }
 
+/** `resolving conflicts in a.ts, b.ts`; shared by the log line and the dashboard (DSD-16). */
+export function mergeText(phase: { conflicts: readonly string[] }): string {
+  return `resolving conflicts in ${phase.conflicts.join(', ')}`;
+}
+
 const STRENGTH_LABELS = [
   ['strong', 'strong'],
   ['worth-exploring', 'worth exploring'],
@@ -142,7 +147,7 @@ export function createEventFormatter(): EventFormatter {
         case 'improve':
           return one(`improve · ${improveText(phase)}`);
         case 'merge':
-          return one(`merge · resolving ${phase.conflicts.join(', ')}`);
+          return one(`merge · ${mergeText(phase)}`);
         default:
           return null;
       }

@@ -14,7 +14,7 @@ function view(over: Partial<DashboardView> = {}): DashboardView {
     total: 3,
     activity: { label: 'TR-2 agent', since: new Date('2026-11-13T01:05:00Z') },
     running: { task: 'TR-2', since: new Date('2026-11-13T01:00:00Z') },
-    improve: null,
+    sideSession: null,
     rows: [
       {
         id: 'TR-1',
@@ -234,7 +234,8 @@ describe('Dashboard improve', () => {
   it('shows the improve line with turns, context and the latest tool', () => {
     const frame = frameOf(
       {
-        improve: {
+        sideSession: {
+          kind: 'improve',
           label: 'exploring the code of 008-calendar (3 deviations)',
           turns: 14,
           context: 62_000,
@@ -247,6 +248,24 @@ describe('Dashboard improve', () => {
     expect(frame).toContain('▸ improve · exploring the code of 008-calendar (3 deviations)');
     expect(frame).toContain('turn 14 · 62k');
     expect(frame).toContain('Read a.ts');
+  });
+
+  it('shows the merge session in the side-session line', () => {
+    const frame = frameOf(
+      {
+        sideSession: {
+          kind: 'merge',
+          label: 'resolving conflicts in README.md',
+          turns: 3,
+          context: 18_000,
+          tool: 'Edit README.md',
+          since: NOW,
+        },
+      },
+      IDLE,
+    );
+    expect(frame).toContain('▸ merge · resolving conflicts in README.md');
+    expect(frame).toContain('turn 3 · 18k');
   });
 });
 

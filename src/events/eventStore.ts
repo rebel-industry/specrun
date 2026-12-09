@@ -73,21 +73,44 @@ export function createEventStore(deps: EventStoreDeps): EventStore {
   return {
     append(event) {
       const complete = completeEvent(event, deps.runId, deps.clock.now());
-      mkdirSync(dirname(deps.file), { recursive: true });
-      const prefix = repairTornTail(deps.file, readOptions.onWarning);
-      const fd = openSync(deps.file, 'a');
-      try {
-        appendFileSync(fd, `${prefix}${JSON.stringify(complete)}\n`);
-        fsync(fd);
-      } finally {
-        closeSync(fd);
-      }
+      writeEvents(deps.file, [complete], fsync, readOptions.onWarning);
       return complete;
     },
     read() {
       return readEvents(deps.file, readOptions);
     },
   };
+}
+
+/**
+ * Appends events completed earlier (`completeEvent`), as they are: e.g. a session's events
+ * buffered while no log could take them (DSD-10).
+ */
+export function appendEvents(
+  file: string,
+  events: readonly SpecrunEvent[],
+  options: ReadOptions = {},
+): void {
+  if (events.length === 0) return;
+  writeEvents(file, events, fsyncSync, options.onWarning);
+}
+
+function writeEvents(
+  file: string,
+  events: readonly SpecrunEvent[],
+  fsync: (fd: number) => void,
+  onWarning: ((message: string) => void) | undefined,
+): void {
+  mkdirSync(dirname(file), { recursive: true });
+  const prefix = repairTornTail(file, onWarning);
+  const lines = events.map((event) => `${JSON.stringify(event)}\n`).join('');
+  const fd = openSync(file, 'a');
+  try {
+    appendFileSync(fd, `${prefix}${lines}`);
+    fsync(fd);
+  } finally {
+    closeSync(fd);
+  }
 }
 
 /**

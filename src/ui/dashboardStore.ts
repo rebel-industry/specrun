@@ -1,8 +1,9 @@
-import { createEventFormatter, improveText, type Segment } from '../cli/eventLines.js';
+import { createEventFormatter, improveText, mergeText, type Segment } from '../cli/eventLines.js';
 import type { SpecrunEvent } from '../events/eventSchema.js';
 import { deriveState, lowestOpenPhase, type SpecState } from '../events/taskState.js';
 import {
   IMPROVE_ACTIVITY,
+  MERGE_ACTIVITY,
   type RunPhase,
   type RunPlan,
   type RunReporter,
@@ -45,9 +46,13 @@ export interface AccountUsageView {
   usage: UsageView;
 }
 
-/** The improve session while it runs (between its phase and `improve.finished`). */
-export interface ImproveView {
-  /** `exploring the code of <specs> (<n> deviations)` */
+/**
+ * DSD-16: the improve or the merge session while it runs — from its phase until the next other
+ * phase, `improve.finished` or `run.finished`.
+ */
+export interface SideSessionView {
+  kind: 'improve' | 'merge';
+  /** `exploring the code of <specs> (<n> deviations)` or `resolving conflicts in <files>` */
   label: string;
   turns: number;
   context: number;
@@ -67,8 +72,8 @@ export interface DashboardView {
   rows: TaskRowView[];
   /** Latest tool call of the running task. */
   tool: string | null;
-  /** Null unless the improve session runs. */
-  improve: ImproveView | null;
+  /** Null unless the improve or the merge session runs. */
+  sideSession: SideSessionView | null;
   /** Latest usage of the active (else the only or latest) account. */
   usage: UsageView | null;
   /** Latest usage per account, in order of first appearance. */
@@ -111,6 +116,27 @@ function phaseLabel(phase: RunPhase): string {
   }
 }
 
+function sideSessionOf(phase: RunPhase, since: Date): SideSessionView | null {
+  switch (phase.kind) {
+    case 'improve':
+      return {
+        kind: 'improve',
+        label: improveText(phase),
+        turns: 0,
+        context: 0,
+        tool: null,
+        since,
+      };
+    case 'merge':
+      return { kind: 'merge', label: mergeText(phase), turns: 0, context: 0, tool: null, since };
+    default:
+      return null;
+  }
+}
+
+/** The side session's activity and turn updates carry these instead of a task id. */
+const SIDE_ACTIVITIES: ReadonlySet<string> = new Set([IMPROVE_ACTIVITY, MERGE_ACTIVITY]);
+
 function toolText(tool: string, detail: string): string {
   return `${tool}${detail === '' ? '' : ` ${detail}`}`;
 }
@@ -135,7 +161,7 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
   let activity: DashboardView['activity'] = { label: 'starting', since: now() };
   let running: DashboardView['running'] = null;
   let tool: string | null = null;
-  let improve: ImproveView | null = null;
+  let sideSession: SideSessionView | null = null;
   let latestUsage: UsageView | null = null;
   const accountUsage = new Map<string, UsageView>();
   let activeAccount: string | null = null;
@@ -201,16 +227,7 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
       activity = { label: phaseLabel(phase), since: now() };
       waiting = null;
       if (phase.kind !== 'agent') tool = null;
-      improve =
-        phase.kind === 'improve'
-          ? {
-              label: improveText(phase),
-              turns: 0,
-              context: 0,
-              tool: null,
-              since: now(),
-            }
-          : null;
+      sideSession = sideSessionOf(phase, now());
       push(now(), formatter.phase(phase));
     },
     event(event) {
@@ -232,11 +249,12 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
           tool = null;
           break;
         case 'improve.finished':
-          improve = null;
+          sideSession = null;
           activity = null;
           waiting = null;
           break;
         case 'run.finished':
+          sideSession = null;
           running = null;
           activity = null;
           tool = null;
@@ -248,18 +266,18 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
       push(new Date(event.at), formatter.event(event));
     },
     activity(update) {
-      if (update.task === IMPROVE_ACTIVITY) {
-        if (improve !== null) {
-          improve = { ...improve, tool: toolText(update.tool, update.detail) };
+      if (SIDE_ACTIVITIES.has(update.task)) {
+        if (sideSession !== null) {
+          sideSession = { ...sideSession, tool: toolText(update.tool, update.detail) };
         }
         return;
       }
       tool = toolText(update.tool, update.detail);
     },
     turn(update) {
-      if (update.task === IMPROVE_ACTIVITY) {
-        if (improve !== null) {
-          improve = { ...improve, turns: update.turns, context: update.context };
+      if (SIDE_ACTIVITIES.has(update.task)) {
+        if (sideSession !== null) {
+          sideSession = { ...sideSession, turns: update.turns, context: update.context };
         }
         return;
       }
@@ -288,7 +306,7 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
           running,
           rows: [],
           tool,
-          improve,
+          sideSession,
           usage: currentUsage(),
           accounts: accountViews(),
           activeAccount,
@@ -311,7 +329,7 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
         running,
         rows,
         tool,
-        improve,
+        sideSession,
         usage: currentUsage(),
         accounts: accountViews(),
         activeAccount,

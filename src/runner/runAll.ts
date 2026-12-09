@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { join, relative } from 'node:path';
 import type { Config } from '../config/configSchema.js';
@@ -20,7 +21,8 @@ import { listSpecs, loadSpec, SPEC_FILE, specDir, type LoadedSpec } from '../spe
 import { projectsOfSpecs } from '../spec/specProjects.js';
 import { finalVerifySteps, runVerify } from '../verify/verify.js';
 import type { Lock } from './lock.js';
-import { resolveMerge, type ResolveMergeDeps } from './resolveMerge.js';
+import { createMergeSessionLog } from './mergeSessionLog.js';
+import { resolveMerge, type ResolveMergeResult } from './resolveMerge.js';
 import type { RunReporter } from './reporter.js';
 import {
   runSpec,
@@ -38,8 +40,6 @@ export interface RunAllOptions {
 }
 
 export interface RunAllDeps extends RunSpecDeps {
-  /** The session and account that resolve conflicts merging the base (until DS-6 drives it). */
-  merge: Pick<ResolveMergeDeps, 'session' | 'account'>;
   /** Seam for tests. */
   runSpec?: (options: RunSpecOptions, deps: RunSpecDeps) => Promise<RunResult>;
 }
@@ -76,6 +76,11 @@ export interface RunAllResult {
   merged: number;
   message?: string;
 }
+
+type RunEnd = Pick<RunAllResult, 'exitCode' | 'message'>;
+
+/** The base merged into the shared branch, or how a merge session ended the run (DSD-11). */
+type MergeOutcome = { kind: 'merged'; commits: number } | { kind: 'ended'; end: RunEnd };
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -125,20 +130,30 @@ async function ownWorkspaces(
   return found;
 }
 
+type MergeDeps = Pick<
+  RunAllDeps,
+  | 'repoRoot'
+  | 'config'
+  | 'run'
+  | 'reporter'
+  | 'driver'
+  | 'clock'
+  | 'signal'
+  | 'verifyLock'
+  | 'singleAccount'
+>;
+
 /** Brings specs (and code) committed on the base since the last `run --all` into the branch. */
 async function mergeBase(
   workspace: string,
   baseSha: string,
   base: string,
   names: readonly string[],
-  deps: Pick<
-    RunAllDeps,
-    'repoRoot' | 'config' | 'run' | 'reporter' | 'merge' | 'signal' | 'verifyLock'
-  >,
-): Promise<number> {
+  deps: MergeDeps,
+): Promise<MergeOutcome> {
   const git = createGit(workspace, deps.run);
   const commits = await git.countCommits('HEAD', baseSha);
-  if (commits === 0) return 0;
+  if (commits === 0) return { kind: 'merged', commits: 0 };
   const where = relative(deps.repoRoot, workspace) || '.';
   if (!(await git.isClean())) {
     throw new SpecrunError('git-failed', `${where} has uncommitted changes`, [
@@ -159,24 +174,42 @@ async function mergeBase(
   const left = merged.ok
     ? []
     : await resolveIndexConflict(workspace, deps.config, git, merged.conflicts);
+  // DSD-10: written after the merge commit or abort, so the tree is clean or committed then.
+  const sessionLog = createMergeSessionLog({
+    runId: randomUUID(),
+    clock: deps.clock,
+    reporter: deps.reporter,
+  });
+  const writeSessionLog = (): Promise<void> =>
+    sessionLog.write({ cwd: workspace, config: deps.config, specs: names, git });
   if (left.length > 0) {
     deps.reporter.log('warn', `conflicts in ${left.join(', ')} — a session resolves them`);
-    const resolved = await resolveMerge(
-      {
-        cwd: workspace,
-        base,
-        branch: SHARED_BRANCH,
-        conflicts: left,
-        projects: projectsOfSpecs(workspace, deps.config, names),
-      },
-      { ...deps, ...deps.merge, git },
-    );
-    if (!resolved.ok) {
-      throw new SpecrunError(
-        'git-failed',
-        `The conflicts merging ${base} into ${SHARED_BRANCH} were not resolved (aborted)`,
-        [`conflicted: ${left.join(', ')}`, resolved.reason, byHand],
+    let resolved: ResolveMergeResult;
+    try {
+      resolved = await resolveMerge(
+        {
+          cwd: workspace,
+          base,
+          branch: SHARED_BRANCH,
+          conflicts: left,
+          projects: projectsOfSpecs(workspace, deps.config, names),
+        },
+        { config: deps.config, driver: deps.driver, git, log: sessionLog.log },
       );
+    } finally {
+      await writeSessionLog();
+    }
+    switch (resolved.kind) {
+      case 'committed':
+        break;
+      case 'failed':
+        throw new SpecrunError(
+          'git-failed',
+          `The conflicts merging ${base} into ${SHARED_BRANCH} were not resolved (aborted)`,
+          [`conflicted: ${left.join(', ')}`, resolved.reason, byHand],
+        );
+      default:
+        return { kind: 'ended', end: mergeEnd(resolved.kind, deps.singleAccount ?? true) };
     }
   }
   // A fast-forward lands on a tree the base already had; only a real merge is new.
@@ -191,6 +224,8 @@ async function mergeBase(
     });
     if (!verify.ok) {
       await git.resetHard(before);
+      // The reset took the session log commit along; the spec logs keep the session.
+      await writeSessionLog();
       throw new SpecrunError(
         'git-failed',
         `Verify failed after merging ${base} into ${SHARED_BRANCH} (merge undone)`,
@@ -198,7 +233,46 @@ async function mergeBase(
       );
     }
   }
-  return commits;
+  return { kind: 'merged', commits };
+}
+
+/** DSD-11: a stop, the weekly limit or an interrupt during the merge ends the run like a spec's. */
+function mergeEnd(kind: 'stopped' | 'weekly' | 'interrupted', singleAccount: boolean): RunEnd {
+  switch (kind) {
+    case 'stopped':
+      return { exitCode: 0, message: 'stopped on request' };
+    case 'weekly':
+      return {
+        exitCode: 75,
+        message: singleAccount
+          ? 'weekly usage left below the minimum'
+          : 'weekly usage left below the minimum on every account',
+      };
+    case 'interrupted':
+      return { exitCode: 130 };
+  }
+}
+
+/** The tally of a spec the run ended before; read where the spec is, none when it can't be. */
+function tallyNotRun(repoRoot: string, shared: string, config: Config, name: string): TaskTally {
+  const root = existsSync(join(specDir(shared, config, name), SPEC_FILE)) ? shared : repoRoot;
+  try {
+    const loaded = loadSpec(root, config, name);
+    return tally(loaded, stateOf(loaded));
+  } catch {
+    return { done: 0, total: 0, blocked: 0, costUsd: 0 };
+  }
+}
+
+function withEnd(
+  result: Omit<RunAllResult, 'exitCode' | 'message'>,
+  end: RunEnd | null,
+): RunAllResult {
+  return {
+    ...result,
+    exitCode: end?.exitCode ?? 0,
+    ...(end?.message === undefined ? {} : { message: end.message }),
+  };
 }
 
 /** CTD-10: the merge verify takes turns with the other verifies on the machine, too. */
@@ -264,7 +338,18 @@ export async function runAll(options: RunAllOptions, deps: RunAllDeps): Promise<
     const { path: shared } = config.worktree
       ? await ensureWorktree({ ...workspace, setup: config.setup, copyFiles: config.worktreeFiles })
       : await ensureCheckout(workspace);
-    const merged = await mergeBase(shared, baseSha, options.base, names, deps);
+    const merge = await mergeBase(shared, baseSha, options.base, names, deps);
+    if (merge.kind === 'ended') {
+      const specs = names.map((name): SpecSummary => ({
+        spec: name,
+        outcome: { kind: 'not-run' },
+        tasks: tallyNotRun(repoRoot, shared, config, name),
+        costUsd: 0,
+        durationMs: 0,
+      }));
+      return withEnd({ specs, merged: 0 }, merge.end);
+    }
+    const merged = merge.commits;
 
     const missing = names.filter(
       (name) => !existsSync(join(specDir(shared, config, name), SPEC_FILE)),
@@ -292,7 +377,7 @@ export async function runAll(options: RunAllOptions, deps: RunAllDeps): Promise<
     );
     let current = config;
     const summaries: SpecSummary[] = [];
-    let end: Pick<RunAllResult, 'exitCode' | 'message'> | null = null;
+    let end: RunEnd | null = null;
     for (const loaded of specs) {
       const before = tally(loaded, stateOf(loaded));
       const summary = (outcome: SpecOutcome, tasks = before, durationMs = 0): SpecSummary => ({
@@ -356,12 +441,7 @@ export async function runAll(options: RunAllOptions, deps: RunAllDeps): Promise<
         summary(outcome, tally(loaded, stateOf(loaded)), clock.now().getTime() - started),
       );
     }
-    return {
-      exitCode: end?.exitCode ?? 0,
-      specs: summaries,
-      merged,
-      ...(end?.message === undefined ? {} : { message: end.message }),
-    };
+    return withEnd({ specs: summaries, merged }, end);
   } finally {
     locks.release();
   }

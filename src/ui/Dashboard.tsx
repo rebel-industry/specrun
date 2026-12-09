@@ -2,7 +2,7 @@ import { Box, Static, Text } from 'ink';
 import type { ReactElement } from 'react';
 import { clockTime, usageText, type Segment, type Tone } from '../cli/eventLines.js';
 import { formatTokens } from '../progress/renderProgress.js';
-import type { DashboardView, ImproveView, LogLine } from './dashboardStore.js';
+import type { DashboardView, LogLine, SideSessionView } from './dashboardStore.js';
 import { TaskRow } from './TaskRow.js';
 
 export const SPINNER = ['⠋', '⠙', '⠹', '⠸', '⠼', '⠴', '⠦', '⠧', '⠇', '⠏'] as const;
@@ -114,24 +114,24 @@ function controlLine(
   };
 }
 
-function ImproveLine({ improve }: { improve: ImproveView }): ReactElement {
+function SideSessionLine({ session }: { session: SideSessionView }): ReactElement {
   const progress = [
-    improve.turns > 0 ? `turn ${improve.turns}` : null,
-    improve.context > 0 ? formatTokens(improve.context) : null,
+    session.turns > 0 ? `turn ${session.turns}` : null,
+    session.context > 0 ? formatTokens(session.context) : null,
   ].filter((part) => part !== null);
   return (
     <Box>
       <Box flexShrink={1}>
-        <Text wrap="truncate-end">{`▸ improve · ${improve.label}`}</Text>
+        <Text wrap="truncate-end">{`▸ ${session.kind} · ${session.label}`}</Text>
       </Box>
       {progress.length === 0 ? null : (
         <Box flexShrink={0}>
           <Text dimColor>{`   ${progress.join(' · ')}`}</Text>
         </Box>
       )}
-      {improve.tool === null ? null : (
+      {session.tool === null ? null : (
         <Box flexShrink={1}>
-          <Text dimColor wrap="truncate-start">{` · ${improve.tool}`}</Text>
+          <Text dimColor wrap="truncate-start">{` · ${session.tool}`}</Text>
         </Box>
       )}
     </Box>
@@ -177,7 +177,7 @@ export function Dashboard({ view, control, now, frame, width }: DashboardProps):
             ) : null}
           </Box>
         ))}
-        {view.improve === null ? null : <ImproveLine improve={view.improve} />}
+        {view.sideSession === null ? null : <SideSessionLine session={view.sideSession} />}
         <Text dimColor>{'─'.repeat(Math.max(0, boxWidth - 4))}</Text>
         {bottom.map((line, i) => (
           <Text

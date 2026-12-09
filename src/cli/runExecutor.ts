@@ -298,10 +298,7 @@ export async function createRunExecutor(
       };
       const result =
         spec === undefined
-          ? await (overrides.runAll ?? runAll)(buildAllOptions(runFlags), {
-              ...runDeps,
-              merge: { session: sessions.task, account: firstAccount },
-            })
+          ? await (overrides.runAll ?? runAll)(buildAllOptions(runFlags), runDeps)
           : await (overrides.runSpec ?? runSpec)(
               buildRunOptions(
                 spec,

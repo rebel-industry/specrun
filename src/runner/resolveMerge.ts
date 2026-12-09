@@ -1,10 +1,12 @@
 import { readFileSync } from 'node:fs';
-import { basename, join } from 'node:path';
-import type { PreparedAccount } from '../accounts/prepare.js';
+import { join } from 'node:path';
 import type { Config } from '../config/configSchema.js';
+import type { NewEvent, SpecrunEvent } from '../events/eventSchema.js';
+import { FRESH_ENTRY } from '../events/taskState.js';
 import type { Git } from '../git/git.js';
 import { mergeConflictPrompt } from '../session/followUps.js';
-import type { AgentSession } from '../session/agentSession.js';
+import type { PromptParts } from '../session/buildPrompt.js';
+import type { DriveResult, SessionDriver, Settle } from '../session/sessionDriver.js';
 import { finalVerifySteps } from '../verify/verify.js';
 
 export interface ConflictedMerge {
@@ -20,22 +22,30 @@ export interface ConflictedMerge {
 }
 
 export interface ResolveMergeDeps {
-  repoRoot: string;
   config: Config;
-  session: AgentSession;
-  account: Pick<PreparedAccount, 'env'>;
+  driver: SessionDriver;
   git: Git;
-  signal: AbortSignal;
+  /** Where the session's events go; buffered while the merge is in progress (DSD-10). */
+  log: (event: NewEvent) => SpecrunEvent;
 }
 
-export type ResolveMergeResult = { ok: true; commit: string } | { ok: false; reason: string };
+/** DSD-11: every kind but `committed` leaves the merge aborted. */
+export type ResolveMergeResult =
+  | { kind: 'committed'; commit: string }
+  | { kind: 'failed'; reason: string }
+  | { kind: 'stopped' }
+  | { kind: 'weekly' }
+  | { kind: 'interrupted' };
 
 const MARKER = /^(<{7}|>{7})( |$)/m;
 
+// The merge prompt carries none of a task prompt's parts.
+const NO_PARTS: PromptParts = { protocol: 0, spec: 0, brief: 0, deps: 0 };
+
 /**
  * A session resolves the conflicts of a merge left in progress; the runner then checks no
- * markers are left, stages everything and commits the merge (SRD-6). On failure the merge is
- * aborted, so the tree is as it was before it.
+ * markers are left, stages everything and commits the merge (SRD-6). On any other end the merge
+ * is aborted, so the tree is as it was before it.
  */
 export async function resolveMerge(
   merge: ConflictedMerge,
@@ -43,45 +53,52 @@ export async function resolveMerge(
 ): Promise<ResolveMergeResult> {
   const { config, git } = deps;
   const checks = finalVerifySteps(config, merge.projects).map((step) => step.command);
-  const result = await deps.session.run(
-    {
-      prompt: mergeConflictPrompt(merge.base, merge.branch, merge.conflicts, checks),
+  let result: DriveResult<null>;
+  try {
+    result = await deps.driver.drive({
+      scope: { kind: 'merge', conflicts: merge.conflicts },
       cwd: merge.cwd,
       model: config.models.strong,
-      maxTurns: config.maxTurns,
-      resumeSessionId: null,
-      previous: null,
-      transcriptFile: (id) =>
-        join(config.transcriptsDir, basename(deps.repoRoot), 'all', 'merge', `${id}.jsonl.gz`),
-      signal: deps.signal,
-      env: deps.account.env,
-      compaction: null,
-    },
-    {},
-  );
-  const fail = async (reason: string): Promise<ResolveMergeResult> => {
+      config: () => config,
+      prompt: () => ({
+        text: mergeConflictPrompt(merge.base, merge.branch, merge.conflicts, checks),
+        parts: NO_PARTS,
+      }),
+      compactAt: null,
+      entry: FRESH_ENTRY,
+      log: deps.log,
+      verifyCommands: checks,
+      settle: () => settleMerge(merge, git),
+    });
+  } catch (error) {
     await git.abortMerge();
-    return { ok: false, reason };
-  };
-
-  if (result.outcome !== 'completed') {
-    const why =
-      result.toolCall?.tool === 'block_task'
-        ? result.toolCall.reason
-        : (result.error ?? `the session ended with outcome ${result.outcome}`);
-    return fail(why);
+    throw error;
   }
-  const marked = merge.conflicts.filter((file) => hasMarkers(join(merge.cwd, file)));
-  if (marked.length > 0) return fail(`conflict markers left in ${marked.join(', ')}`);
-  if (!(await git.mergeInProgress())) return fail('the merge is no longer in progress');
 
+  if (result.kind !== 'settled') {
+    await git.abortMerge();
+    return result.kind === 'failed'
+      ? { kind: 'failed', reason: result.cause.reason }
+      : { kind: result.kind };
+  }
   await git.addAll();
   const commit = await git.commit({
     subject: `Merge ${merge.base} into ${merge.branch}`,
     body: `Conflicts resolved by a specrun session: ${merge.conflicts.join(', ')}`,
     trailers: config.commitTrailers,
   });
-  return { ok: true, commit };
+  return { kind: 'committed', commit };
+}
+
+async function settleMerge(merge: ConflictedMerge, git: Git): Promise<Settle<null>> {
+  const marked = merge.conflicts.filter((file) => hasMarkers(join(merge.cwd, file)));
+  if (marked.length > 0) {
+    return { kind: 'fail', why: `conflict markers left in ${marked.join(', ')}` };
+  }
+  if (!(await git.mergeInProgress())) {
+    return { kind: 'fail', why: 'the merge is no longer in progress' };
+  }
+  return { kind: 'done', value: null };
 }
 
 function hasMarkers(path: string): boolean {
