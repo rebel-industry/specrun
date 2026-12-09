@@ -1,0 +1,258 @@
+{
+  "version": 1,
+  "spec": "011-deepen-spec-workspace",
+  "title": "Deepen the Spec workspace module",
+  "archivedAt": "2026-12-09T20:58:48.819Z",
+  "commit": "3826098392777af49bd16b3655a1f0909a1a339b",
+  "outcome": {
+    "kind": "merged",
+    "shelved": null
+  },
+  "planning": {
+    "sessions": 1,
+    "turns": 31,
+    "inputTokens": 62,
+    "outputTokens": 42605,
+    "cacheRead": 2770356,
+    "cacheWrite": 108688,
+    "peakContext": 134341,
+    "subagentTokens": 0
+  },
+  "verify": {
+    "runs": 8,
+    "failed": 0,
+    "sumMs": 408687,
+    "p50Ms": 51239,
+    "p90Ms": 56166,
+    "maxMs": 56166,
+    "sessionMs": 1180845,
+    "steps": [
+      {
+        "name": "typecheck",
+        "runs": 8,
+        "failed": 0,
+        "sumMs": 5896,
+        "p50Ms": 702,
+        "p90Ms": 983,
+        "maxMs": 983,
+        "flaky": 0
+      },
+      {
+        "name": "test",
+        "runs": 8,
+        "failed": 0,
+        "sumMs": 361218,
+        "p50Ms": 45645,
+        "p90Ms": 50070,
+        "maxMs": 50070,
+        "flaky": 0
+      },
+      {
+        "name": "format",
+        "runs": 8,
+        "failed": 0,
+        "sumMs": 32546,
+        "p50Ms": 3954,
+        "p90Ms": 4980,
+        "maxMs": 4980,
+        "flaky": 0
+      },
+      {
+        "name": "features",
+        "runs": 8,
+        "failed": 0,
+        "sumMs": 9027,
+        "p50Ms": 1113,
+        "p90Ms": 1387,
+        "maxMs": 1387,
+        "flaky": 0
+      }
+    ]
+  },
+  "projects": [],
+  "samples": [
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-1",
+      "model": "default",
+      "size": "S",
+      "turns": 5,
+      "costUsd": 0.0952495,
+      "peakContext": 16000,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-2",
+      "model": "strong",
+      "size": "L",
+      "turns": 17,
+      "costUsd": 0.7249619999999999,
+      "peakContext": 42319,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-3",
+      "model": "default",
+      "size": "M",
+      "turns": 9,
+      "costUsd": 0.1368877,
+      "peakContext": 24484,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-4",
+      "model": "default",
+      "size": "L",
+      "turns": 12,
+      "costUsd": 0.2132387,
+      "peakContext": 35528,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-5",
+      "model": "default",
+      "size": "M",
+      "turns": 15,
+      "costUsd": 0.26914350000000004,
+      "peakContext": 40296,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-6",
+      "model": "strong",
+      "size": "M",
+      "turns": 12,
+      "costUsd": 0.4190436999999999,
+      "peakContext": 32518,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-7",
+      "model": "default",
+      "size": "S",
+      "turns": 7,
+      "costUsd": 0.1215298,
+      "peakContext": 23743,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-8",
+      "model": "default",
+      "size": "XS",
+      "turns": 7,
+      "costUsd": 0.0832993,
+      "peakContext": 14202,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    }
+  ],
+  "deviations": [
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-1",
+      "kind": "scope",
+      "decision": null,
+      "what": "Did not run the new tests against the unfixed code to watch them fail first",
+      "why": "Wrote test and fix together; the old check only looked at specrun/<name>, so the new cases cannot pass without the fix.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-2",
+      "kind": "constraint",
+      "decision": null,
+      "what": "specBranch's parameter is typed `{ branch?: string | undefined }` instead of `{ branch?: string }`",
+      "why": "With exactOptionalPropertyTypes, the loaded Spec type (branch: string | undefined) wasn't assignable to the brief's signature",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-2",
+      "kind": "scope",
+      "decision": null,
+      "what": "I ran `git rm --cached` on src/git/workspace.ts and src/git/workspace.spec.ts before deleting them, so both deletions are already staged in the index",
+      "why": "My mistake: the protocol forbids git commands that change state. I left the index as it is instead of running more git commands to undo it. The runner stages the deletions anyway, so the commit is the same",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-2",
+      "kind": "scope",
+      "decision": null,
+      "what": "The test for acquireRunLocks order checks it indirectly: all four lock files exist with the run's pid, and a held 'beta' lock stops the run before '.all' or '.checkout' is taken (the injected isAlive is probed only once). It doesn't record each acquisition as it happens",
+      "why": "Lock files are only observable through the filesystem, and there is no seam to record the order directly without adding injection the brief doesn't name",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-5",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "In shelveSpec, the 'recreate the worktree (git worktree add <rel> <branch>)' hint path for a checkout-kind workspace is built as join(dirname(sharedWorktreePath(repoRoot)), name) instead of worktreePath.",
+      "why": "The workspace's worktree is null for checkout, but the hint text must stay exact, and the grep forbids worktreePath in src/archive.",
+      "question": {
+        "text": "How should shelve build the would-be worktree path for its hint when the workspace has no worktree?",
+        "options": [
+          "join(dirname(sharedWorktreePath(repoRoot)), name)",
+          "relative path of workspace.path (changes the text)",
+          "add a worktree-path accessor to the module"
+        ],
+        "chosen": "join(dirname(sharedWorktreePath(repoRoot)), name)"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "011-deepen-spec-workspace",
+      "task": "SW-6",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "improveRun's cwd now comes from the module's workspace paths. If the worktree is missing, sharedWorkspace().path and specWorkspace(owner).path fall back to repoRoot (or, for the owner, to the shared worktree when the spec ran there). Before, the cwd was the worktree path whether it existed or not.",
+      "why": "The brief says to use the shared workspace's path and the owner's workspace path. The module only returns an existing location. The old behaviour differs only when the worktree is missing, and every existing test passes.",
+      "question": {
+        "text": "Should improveRun's cwd come from the module's workspace path, which only returns an existing location, or keep the raw worktreePath / sharedWorktreePath even when the directory is gone?",
+        "options": [
+          "Use sharedWorkspace().path / specWorkspace(owner).path",
+          "Keep the raw worktreePath / sharedWorktreePath"
+        ],
+        "chosen": "Use sharedWorkspace().path / specWorkspace(owner).path"
+      },
+      "reviewed": true
+    }
+  ],
+  "improvements": [],
+  "improve": null
+}

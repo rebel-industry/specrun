@@ -1,5 +1,7 @@
 # Deepen the Spec workspace module
 
+> Archived on 2026-12-09 by `specrun archive`. The full spec folder (briefs, prompts, run log) is in git at `3826098`: `git ls-tree -r --name-only 3826098 -- docs/011-deepen-spec-workspace`.
+
 One module, `src/workspace/specWorkspace.ts`, answers everything about a spec's workspace: where
 it is (own worktree, shared worktree, checkout), which branch it runs on, which events file it
 logs to, whether a live run holds it, and which locks a run takes. Today ~15 call sites answer
