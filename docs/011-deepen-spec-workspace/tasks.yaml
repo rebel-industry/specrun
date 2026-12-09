@@ -52,3 +52,9 @@ tasks:
     needs: all
     size: S
     features: [run/workspace, run/orchestration, specs/lifecycle, specs/format, insights/review]
+  - id: SW-8
+    phase: 1
+    title: Shelve builds its worktree hint with worktreePath
+    needs: [SW-5]
+    size: XS
+    features: [specs/lifecycle]

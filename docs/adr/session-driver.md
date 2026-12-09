@@ -1,7 +1,7 @@
 ---
 id: session-driver
 title: Every unattended agent session runs through the session driver
-status: proposed
+status: accepted
 date: 2026-12-09
 keywords:
   [

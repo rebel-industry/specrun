@@ -16,8 +16,8 @@ implementation notes of its dependencies follow this protocol; the dependencies 
 - Implement what the brief describes — nothing from other tasks, no unrelated changes — and
   follow the repository's conventions (CLAUDE.md or equivalent).
 - You only edit files. **Never run git commands that change state** — no `add`, `commit`,
-  `checkout`, `stash`, `reset`, `restore`, `rebase` or `merge`. Read-only ones (`status`,
-  `diff`, `log`, `show`) are fine. The runner verifies and commits your work.
+  `checkout`, `stash`, `reset`, `restore`, `rebase`, `merge`, `rm` or `mv` (use plain `mv` / `rm`).
+  Read-only ones (`status`, `diff`, `log`, `show`) are fine; the runner verifies and commits.
 - Run every command in the foreground. Never `run_in_background`, `&` or `nohup`: background
   jobs die with the session.
 - A decision beyond your task may be a `proposed` ADR (adr skill), named in `notes`; no deviation.

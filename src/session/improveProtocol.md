@@ -8,7 +8,7 @@ unattended: nobody will answer questions, and your session ends with your last r
 
 - **Read-only.** You only read and run read-only commands. Never edit, create or delete files,
   never run git commands that change state (no `add`, `commit`, `checkout`, `stash`, `reset`,
-  `restore`, `rebase`, `merge`) and never start servers or other long-running processes.
+  `restore`, `rebase`, `merge`, `rm`, `mv`) and never start servers or other long-running processes.
   Read-only git commands (`status`, `diff`, `log`, `show`, `blame`) are fine. Whatever you change
   is thrown away.
 - Run every command in the foreground. Never `run_in_background`, `&` or `nohup`.

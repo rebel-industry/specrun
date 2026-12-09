@@ -25,5 +25,5 @@
 ## Decisions
 
 - `monorepo-projects` accepted [monorepo, projects, qualified id, feature map, index, specsDir, tasks.yaml] — A monorepo declares projects with their own feature maps and indexes; specs stay central and name their projects
-- `session-driver` proposed [session driver, agent session, segment, usage limits, accounts, transient retry, improve session, merge session] — Every unattended agent session runs through the session driver
-- `session-event-scope` proposed [session events, scope, run log, events.jsonl, improve session, merge session, analytics, stats] — Session events carry a scope — a task, an improve session or a merge
+- `session-driver` accepted [session driver, agent session, segment, usage limits, accounts, transient retry, improve session, merge session] — Every unattended agent session runs through the session driver
+- `session-event-scope` accepted [session events, scope, run log, events.jsonl, improve session, merge session, analytics, stats] — Session events carry a scope — a task, an improve session or a merge

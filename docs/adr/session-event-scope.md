@@ -1,7 +1,7 @@
 ---
 id: session-event-scope
 title: Session events carry a scope — a task, an improve session or a merge
-status: proposed
+status: accepted
 date: 2026-12-09
 keywords:
   [session events, scope, run log, events.jsonl, improve session, merge session, analytics, stats]

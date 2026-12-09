@@ -8,6 +8,9 @@ vitest, specs co-located as `foo.spec.ts` next to `foo.ts`, descriptions in Engl
 - **No real side effects outside a temp dir.** File-system tests create one with
   `mkdtempSync(join(tmpdir(), 'specrun-'))` in `beforeEach` and remove it with
   `rmSync(dir, { recursive: true, force: true })` in `afterEach`.
+- **Resolve the temp dir when a test compares paths**:
+  `realpathSync(mkdtempSync(join(tmpdir(), 'specrun-')))`. On macOS `tmpdir()` is a symlink
+  into `/private/var`, and git reports the resolved path.
 - **Never the real Agent SDK, network or `claude` CLI.** Session code takes an injected `query`
   function; runner code takes an injected `AgentSession` factory. Use the fakes in `test/fakes/`
   (created by the tasks that introduce the interfaces) and extend them rather than writing

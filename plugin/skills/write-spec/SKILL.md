@@ -156,6 +156,9 @@ projects: its own, else its qualified features' projects, else the spec's, else 
   English: entry points, flow, mockups, states, texts. Terms the spec adds, renames or
   redefines get one decision row listing each term with its definition, Czech words and words to
   avoid — the docs task applies exactly that row.
+  A decision that fixes an interface (deps, input, result types) is checked against every
+  behaviour decision of the module: each input that behaviour needs (a git runner, a value only
+  the caller knows) is a field of that interface.
 - §4 Tasks: the overview table only (link, Needs, size, model — the same as `tasks.yaml`);
   details live in the briefs.
 - §5 Resolved questions (`Q1…`, answer in bold, decision ID). §6 Out of scope.
@@ -195,6 +198,9 @@ projects: its own, else its qualified features' projects, else the spec's, else 
     are listed in the brief or fixed by a task.
   - A must-find-nothing grep searches for code identifiers only (symbol, key, path names), never
     natural-language words that also occur in content or game text.
+  - It matches only what this task removes: run it while writing the spec and check every
+    other hit — a symbol's new home, code a later task removes, a helper a decision keeps —
+    is excluded by path or pattern.
   - Each required test must be writable with the existing spec harness. If it needs a new render
     path (another role, a mocked hook), name it in Changes. "Existing cases unchanged" refers to
     the cases; the harness (mocks, state) may be extended.
