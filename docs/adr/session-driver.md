@@ -14,7 +14,7 @@ keywords:
     improve session,
     merge session,
   ]
-specs: [012-deepen-session-runner]
+specs: [012-deepen-session-runner, 013-deepen-verified-merge]
 superseded_by:
 ---
 
