@@ -289,6 +289,16 @@ describe('runAll', () => {
     expect(existsSync(shared)).toBe(false);
   });
 
+  it('refuses a spec whose custom branch already exists', async () => {
+    addSpec('alpha', 'A', { branch: 'feature/alpha' });
+    git(repo, 'branch', 'feature/alpha');
+    await expect(runAll({ base: 'HEAD', retryBlocked: false }, deps([]))).rejects.toMatchObject({
+      code: 'worktree-exists',
+      details: ['alpha: own branch feature/alpha', expect.stringContaining('close them first')],
+    });
+    expect(existsSync(shared)).toBe(false);
+  });
+
   it('refuses a spec that sets its own branch', async () => {
     addSpec('alpha', 'A', { branch: 'feature/alpha' });
     await expect(runAll({ base: 'HEAD', retryBlocked: false }, deps([]))).rejects.toMatchObject({
@@ -302,6 +312,16 @@ describe('runAll', () => {
 });
 
 describe('planAll', () => {
+  it('lists an existing custom spec branch as a conflict', async () => {
+    addSpec('alpha', 'A', { branch: 'feature/alpha' });
+    git(repo, 'branch', 'feature/alpha');
+    const plan = await planAll(
+      { base: 'HEAD', retryBlocked: false },
+      { repoRoot: repo, config: config(), run },
+    );
+    expect(plan.conflicts).toContain('alpha: own branch feature/alpha');
+  });
+
   it('lists what would run and why it would refuse, changing nothing', async () => {
     addSpec('alpha', 'A');
     addSpec('beta', 'B');

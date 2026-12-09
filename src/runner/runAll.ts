@@ -94,9 +94,19 @@ function stateOf(loaded: LoadedSpec): SpecState {
   return deriveState(loaded.spec, readEvents(join(loaded.dir, EVENTS_FILE)).events);
 }
 
+/** The spec's own branch: tasks.yaml `branch`, else `specrun/<name>`. An unloadable spec keeps the default; its load error surfaces later. */
+function ownBranchOf(repoRoot: string, config: Config, name: string): string {
+  try {
+    return loadSpec(repoRoot, config, name).spec.branch ?? `specrun/${name}`;
+  } catch {
+    return `specrun/${name}`;
+  }
+}
+
 /** SRD-31: a spec with a workspace of its own would run twice, from two diverging logs. */
 async function ownWorkspaces(
   repoRoot: string,
+  config: Config,
   names: readonly string[],
   run: ProcessRunner,
 ): Promise<string[]> {
@@ -105,8 +115,10 @@ async function ownWorkspaces(
   for (const name of names) {
     const path = worktreePath(repoRoot, name);
     if (existsSync(path)) found.push(`${name}: own worktree ${relative(repoRoot, path)}`);
-    else if (await git.branchExists(`specrun/${name}`))
-      found.push(`${name}: own branch specrun/${name}`);
+    else {
+      const branch = ownBranchOf(repoRoot, config, name);
+      if (await git.branchExists(branch)) found.push(`${name}: own branch ${branch}`);
+    }
   }
   return found;
 }
@@ -234,7 +246,7 @@ export async function runAll(options: RunAllOptions, deps: RunAllDeps): Promise<
   if (names.length === 0) {
     throw new SpecrunError('spec-missing', `No specs found under ${config.specsDir}/`);
   }
-  const own = await ownWorkspaces(repoRoot, names, deps.run);
+  const own = await ownWorkspaces(repoRoot, config, names, deps.run);
   if (own.length > 0) {
     throw new SpecrunError('worktree-exists', 'run --all needs every spec in the shared worktree', [
       ...own,
@@ -380,7 +392,7 @@ export async function planAll(
 ): Promise<AllPlan> {
   const { repoRoot, config } = deps;
   const names = listSpecs(repoRoot, config);
-  const conflicts = await ownWorkspaces(repoRoot, names, deps.run);
+  const conflicts = await ownWorkspaces(repoRoot, config, names, deps.run);
   const git = createGit(repoRoot, deps.run);
   const baseCommits = (await git.branchExists(SHARED_BRANCH))
     ? await git.countCommits(SHARED_BRANCH, await git.resolve(options.base))
