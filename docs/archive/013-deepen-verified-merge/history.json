@@ -1,0 +1,386 @@
+{
+  "version": 1,
+  "spec": "013-deepen-verified-merge",
+  "title": "Deepen the verified merge and the Claude Code session launcher",
+  "archivedAt": "2026-12-09T20:58:49.148Z",
+  "commit": "9a28dc6d35f6a34bcca640804b9a0b4baad68361",
+  "outcome": {
+    "kind": "merged",
+    "shelved": null
+  },
+  "planning": {
+    "sessions": 1,
+    "turns": 33,
+    "inputTokens": 68,
+    "outputTokens": 57780,
+    "cacheRead": 3847970,
+    "cacheWrite": 166761,
+    "peakContext": 192414,
+    "subagentTokens": 0
+  },
+  "verify": {
+    "runs": 7,
+    "failed": 0,
+    "sumMs": 260832,
+    "p50Ms": 36918,
+    "p90Ms": 38544,
+    "maxMs": 38544,
+    "sessionMs": 1381686,
+    "steps": [
+      {
+        "name": "typecheck",
+        "runs": 7,
+        "failed": 0,
+        "sumMs": 4707,
+        "p50Ms": 677,
+        "p90Ms": 706,
+        "maxMs": 706,
+        "flaky": 0
+      },
+      {
+        "name": "test",
+        "runs": 7,
+        "failed": 0,
+        "sumMs": 220746,
+        "p50Ms": 31185,
+        "p90Ms": 32745,
+        "maxMs": 32745,
+        "flaky": 0
+      },
+      {
+        "name": "format",
+        "runs": 7,
+        "failed": 0,
+        "sumMs": 28465,
+        "p50Ms": 4053,
+        "p90Ms": 4134,
+        "maxMs": 4134,
+        "flaky": 0
+      },
+      {
+        "name": "features",
+        "runs": 7,
+        "failed": 0,
+        "sumMs": 6914,
+        "p50Ms": 1012,
+        "p90Ms": 1053,
+        "maxMs": 1053,
+        "flaky": 0
+      }
+    ]
+  },
+  "projects": [],
+  "samples": [
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-1",
+      "model": "strong",
+      "size": "S",
+      "turns": 12,
+      "costUsd": 0.49316050000000006,
+      "peakContext": 42192,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 0,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-2",
+      "model": "strong",
+      "size": "L",
+      "turns": 16,
+      "costUsd": 1.5912502,
+      "peakContext": 100753,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 3,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-3",
+      "model": "default",
+      "size": "L",
+      "turns": 22,
+      "costUsd": 0.6134835,
+      "peakContext": 78976,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 2,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-4",
+      "model": "strong",
+      "size": "L",
+      "turns": 31,
+      "costUsd": 1.7031563000000003,
+      "peakContext": 107433,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 5,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-5",
+      "model": "strong",
+      "size": "M",
+      "turns": 32,
+      "costUsd": 1.4621919000000003,
+      "peakContext": 85923,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 4,
+      "budgetExceeded": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-6",
+      "model": "default",
+      "size": "S",
+      "turns": 11,
+      "costUsd": 0.18546589999999996,
+      "peakContext": 31457,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-7",
+      "model": "default",
+      "size": "S",
+      "turns": 8,
+      "costUsd": 0.1610003,
+      "peakContext": 28663,
+      "sessions": 1,
+      "verifyRounds": 1,
+      "deviations": 1,
+      "budgetExceeded": false
+    }
+  ],
+  "deviations": [
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-2",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "With target 'pick', the branch switch happens before the verify-lock wait, so an aborted wait can leave the checkout switched to the target branch (HEAD/index/tree of that branch untouched, no MERGE_HEAD).",
+      "why": "VMD-2 defines `before` as HEAD after the switch, and closeSpec.mergeInto switched before waiting too; keeping today's order fits a refactor.",
+      "question": {
+        "text": "Should the verify-lock wait come before the branch switch of a 'pick' target, so an aborted wait doesn't even switch branches?",
+        "options": [
+          "Switch first, then wait for the lock (today's closeSpec order)",
+          "Wait for the lock before switching, computing tip tree and commits against the target ref"
+        ],
+        "chosen": "Switch first, then wait for the lock (today's closeSpec order)"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-2",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "An empty `tags` list skips tagging entirely, including the mergePoint lookup.",
+      "why": "run --all passes no tags and never tagged before; calling mergePoint anyway would add a git call and could throw for no reason.",
+      "question": {
+        "text": "Should the module still check the merge point when `tags` is empty?",
+        "options": [
+          "Skip tagging entirely when tags is empty",
+          "Always call mergePoint when tagOnClose is set"
+        ],
+        "chosen": "Skip tagging entirely when tags is empty"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-2",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "Amend only happens when the resolver's own merge commit leaves the tree dirty; a clean tree is accepted as it is.",
+      "why": "VMD-5 says 'changes left are staged and amended'. With nothing left there is nothing to amend, and amending anyway would only rewrite the commit for no reason.",
+      "question": {
+        "text": "Amend the resolver's merge commit even when nothing is left over?",
+        "options": [
+          "Amend only when the tree is dirty",
+          "Always amend"
+        ],
+        "chosen": "Amend only when the tree is dirty"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-3",
+      "kind": "scope",
+      "decision": null,
+      "what": "Account-choice, claude-missing and terminal-required cases were removed from the plan, review and improve specs and now live only in claudeCodeSession.spec.ts; the unknown-account and --print cases stayed in plan and review.",
+      "why": "VMD-13 says those cases move to the launcher spec and duplicated tests are deleted.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-3",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "conflictResolver passes command 'specrun close' and printHint 'merge by hand' to openClaudeCode.",
+      "why": "The brief gives the resolver no command or hint. The terminal check never fires there, because resolvers are only built when the terminal is interactive.",
+      "question": {
+        "text": "What command and printHint should the conflict resolver pass to openClaudeCode?",
+        "options": [
+          "'specrun close' with 'merge by hand'",
+          "make the fields optional"
+        ],
+        "chosen": "'specrun close' with 'merge by hand'"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-4",
+      "kind": "spec-bug",
+      "decision": null,
+      "what": "The Done-when grep `grep -rn \"mergeInto\\|acquireMergeVerifyLock\\|tagMergePoint\" src` still finds two things: `tagMergePoint`, the private tagging function of src/merge/verifiedMerge.ts (VM-2's module), and `acquireMergeVerifyLock` in src/runner/runAll.ts.",
+      "why": "Both are outside this task. The module's function is the new home of tagging. runAll's lock helper belongs to the run --all migration (VM-5). Everything close-side the grep was meant to catch is gone.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-4",
+      "kind": "scope",
+      "decision": null,
+      "what": "The closeSpec spec also keeps 'is not blocked by accepted or other-spec ADRs' and 'switches a checkout left on the spec branch back to main and deletes the branch'. The unshelve spec keeps 'tags nothing with --no-merge (TGD-7)'. The closeAll 'tags every member' case is deleted.",
+      "why": "The kept cases test close/unshelve logic of their own (refusals, deletedBranch, no merge at all), not merge/verify/lock/tag behaviour of the module. Tagging in general is covered by verifiedMerge.spec.ts, so per VMD-13 the tag case was removed.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "I added two small helpers in closeSpec.ts, `closeMergeInput` (builds VMD-7's VerifiedMergeInput) and `mergedOrCancelled` (maps `ended` to a thrown error). The three commands share them instead of each building the input inline.",
+      "why": "The three inputs differ only in branch, into, again, logName, specs and projects. Copying the hint, byHand and log path three times would duplicate the policy. The helpers wrap no merge logic: each caller still calls verifiedMerge itself.",
+      "question": {
+        "text": "Should close, close --all and unshelve each build the verified merge input inline, or share an input builder?",
+        "options": [
+          "Each builds the full input inline",
+          "Share a pure input builder plus the ended→error mapping, each calling verifiedMerge itself"
+        ],
+        "chosen": "Share a pure input builder plus the ended→error mapping, each calling verifiedMerge itself"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-4",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "An `ended` result with how 'stopped' or 'weekly' throws SpecrunError('cancelled', 'the merge ended (<how>) — nothing merged') for close-like commands.",
+      "why": "VMD-7 only maps 'interrupted'. The Claude Code resolver never returns the other two, but the type allows them.",
+      "question": {
+        "text": "How should close/unshelve report an ended merge other than interrupted?",
+        "options": [
+          "Throw a generic cancelled error naming how it ended",
+          "Reuse the interrupted text for every ended result"
+        ],
+        "chosen": "Throw a generic cancelled error naming how it ended"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-4",
+      "kind": "constraint",
+      "decision": null,
+      "what": "I moved src/archive/conflictPrompt.ts with `git mv`, which also staged the rename in the index.",
+      "why": "This was a slip against the no-state-changing-git rule. It only staged a rename the runner commits anyway; nothing else was touched.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-5",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The verify scope (MRD-7 projects) for the run --all merge is now read from the shared tree before the merge, since VerifiedMergeInput.projects is a value; a spec that only arrives with the merge fails to load there and widens the scope to every project.",
+      "why": "The old code read projectsOfSpecs from the merged tree; the VM-2 module takes the scope up front, and widening is the safe direction already used by projectsOfSpecs for unloadable specs.",
+      "question": {
+        "text": "Should the merge verify of run --all scope its checks by the projects read from the merged tree (needs a lazy projects input in verifiedMerge) or is reading them before the merge acceptable?",
+        "options": [
+          "Read projects before the merge; specs not yet on the branch count as every project",
+          "Change VerifiedMergeInput.projects to accept a function evaluated after the merge"
+        ],
+        "chosen": "Read projects before the merge; specs not yet on the branch count as every project"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-5",
+      "kind": "ambiguity",
+      "decision": null,
+      "what": "The DSD-11 note sits as a paragraph right after the 012 decision table instead of literally under the DSD-11 row.",
+      "why": "A line inside a Markdown table would break the table; appending to the row would make Prettier re-pad the whole table.",
+      "question": {
+        "text": "Where should the one-line DSD-11 note go, given DSD-11 is a table row?",
+        "options": [
+          "A paragraph right after the decision table, prefixed 'DSD-11:'",
+          "Appended to the DSD-11 row's text"
+        ],
+        "chosen": "A paragraph right after the decision table, prefixed 'DSD-11:'"
+      },
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-5",
+      "kind": "scope",
+      "decision": null,
+      "what": "verifiedMerge.ts now calls concludeMerge unconditionally when only the index conflicted (dropped the mergeInProgress guard VM-2 added for the transition); the session-driver ADR got the clause 'the verified merge decides HEAD after it'.",
+      "why": "resolveIndexConflict no longer concludes, so the guard is dead; the ADR line is what the brief's ADR bullet states.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-5",
+      "kind": "test-trap",
+      "decision": null,
+      "what": "The red-verify hint asserts with a regex on the path's end rather than the exact '.specrun/worktrees/.all'.",
+      "why": "On macOS the temp dir resolves via /private/var, so relative(repoRoot, worktree) comes out as a long ../ path (pre-existing behaviour of `where`).",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-6",
+      "kind": "scope",
+      "decision": null,
+      "what": "The verify phase is now always emitted after the lock is held, also when no verifyLock is injected (the helper returns a no-op lock).",
+      "why": "Same observable order as before: without a lock the phase was emitted right before runVerify.",
+      "question": null,
+      "reviewed": true
+    },
+    {
+      "spec": "013-deepen-verified-merge",
+      "task": "VM-7",
+      "kind": "scope",
+      "decision": null,
+      "what": "I added no ## Pitfalls entries, and docs/features/README.md is unchanged.",
+      "why": "The deviations in the prompt held no user-level pitfall, and the README index and diagram did not change.",
+      "question": null,
+      "reviewed": true
+    }
+  ],
+  "improvements": [],
+  "improve": null
+}

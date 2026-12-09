@@ -1,5 +1,7 @@
 # Deepen the verified merge and the Claude Code session launcher
 
+> Archived on 2026-12-09 by `specrun archive`. The full spec folder (briefs, prompts, run log) is in git at `9a28dc6`: `git ls-tree -r --name-only 9a28dc6 -- docs/013-deepen-verified-merge`.
+
 One **verified merge** module merges a branch for `close`, `close --all`, `unshelve` and
 `run --all`: target branch, fast-forward or merge commit, the machine verify lock taken before
 the tree is touched, index-conflict regeneration, a resolver for the remaining conflicts, the
