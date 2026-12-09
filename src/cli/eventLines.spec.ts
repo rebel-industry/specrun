@@ -115,20 +115,19 @@ describe('eventLines improve', () => {
     );
   });
 
-  it('prints findings of a run --all event without the cost', () => {
+  it('prints findings without stats without the cost', () => {
     expect(text(finished({ improvements: [item('speculative')] }))).toBe(
-      '✔ improve 1 finding (1 speculative)',
+      '✔ improve: 1 finding (1 speculative)',
     );
-    expect(text(finished({}))).toBeUndefined();
   });
 
   it('prints no findings, failure and stop', () => {
-    expect(text(finished({ stats }))).toBe('improve: no findings');
+    expect(text(finished({}))).toBe('improve: no findings');
     const failed = createEventFormatter().event(
-      finished({ outcome: 'failed', error: 'max turns', stats }),
+      finished({ outcome: 'failed', error: 'max turns' }),
     );
     expect(failed).toEqual([{ text: 'improve failed: max turns', tone: 'yellow' }]);
-    expect(text(finished({ outcome: 'stopped', stats }))).toBe('improve stopped');
+    expect(text(finished({ outcome: 'stopped' }))).toBe('improve stopped');
   });
 });
 

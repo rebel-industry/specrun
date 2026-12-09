@@ -520,14 +520,14 @@ describe('specrun run', () => {
         JSON.stringify({ verify: [{ name: 't', command: 'true' }], ...fields }),
       );
     const improved: ImproveRunOptions[] = [];
-    const burned: (boolean | undefined)[] = [];
+    const drivers: SessionDriver[] = [];
     const logs: string[] = [];
     const base = (
       result: ImproveRunResult = { kind: 'reported', improvements: [], costUsd: 0 },
     ): RunCommandOverrides => ({
       improveRun: (options, deps) => {
         improved.push(options);
-        burned.push(deps.burn);
+        drivers.push(deps.driver);
         return Promise.resolve(result);
       },
     });
@@ -544,7 +544,7 @@ describe('specrun run', () => {
     const ok: RunResult = { exitCode: 0, reason: 'done' };
     beforeEach(() => {
       improved.length = 0;
-      burned.length = 0;
+      drivers.length = 0;
       logs.length = 0;
     });
 
@@ -554,11 +554,21 @@ describe('specrun run', () => {
       expect(improved).toEqual([]);
     });
 
-    it('runs with --improve and passes the spec, --model and --burn', async () => {
+    it('runs with --improve and passes the spec, --model and the run driver', async () => {
       allDoneLog();
-      await runCli(['demo', '-i', '--model', 'opus', '-b'], ok, base());
+      const created: { driver: SessionDriver; burn: boolean }[] = [];
+      const createSessionDriver = (driverDeps: SessionDriverDeps): SessionDriver => {
+        const driver: SessionDriver = { drive: () => Promise.reject(new Error('drove')) };
+        created.push({ driver, burn: driverDeps.burn });
+        return driver;
+      };
+      await runCli(['demo', '-i', '--model', 'opus', '-b'], ok, {
+        ...base(),
+        createSessionDriver,
+      });
       expect(improved).toEqual([{ specs: ['demo'], modelOverride: 'opus' }]);
-      expect(burned).toEqual([true]);
+      expect(created.map((c) => c.burn)).toEqual([true]);
+      expect(drivers).toEqual([created[0]?.driver]);
     });
 
     it('runs by config default, and --no-improve overrides it', async () => {

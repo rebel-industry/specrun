@@ -13,7 +13,6 @@ import type { EventOf, SpecrunEvent } from '../events/eventSchema.js';
 import { readEvents } from '../events/eventStore.js';
 import type { UsageSnapshot } from '../limits/usage.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
-import { improveReminderPrompt } from '../session/improvePrompt.js';
 import type { ReportedImprovement } from '../session/specrunTools.js';
 import { improveRun, type ImproveRunResult } from './improveRun.js';
 import { IMPROVE_ACTIVITY, nullReporter, type RunPhase, type RunReporter } from './reporter.js';
@@ -142,23 +141,36 @@ interface ImproveHarness {
 async function improve(h: ImproveHarness) {
   const session = createFakeSession(h.segments, { gitEnv: env });
   const logs: string[] = [];
+  const reported: SpecrunEvent[] = [];
+  const reporter: RunReporter = h.reporter ?? {
+    ...nullReporter,
+    log: (_level, message) => void logs.push(message),
+    event: (event) => void reported.push(event),
+  };
+  const signal = (h.controller ?? new AbortController()).signal;
   const result: ImproveRunResult = await improveRun(
     { specs: h.specs ?? ['billing'] },
     {
       ...runDeps([]),
-      session,
-      accounts: account(h.probe),
-      reporter: h.reporter ?? {
-        ...nullReporter,
-        log: (_level, message) => void logs.push(message),
-      },
-      signal: (h.controller ?? new AbortController()).signal,
+      driver: createTestDriver({
+        repoRoot: repo,
+        clock,
+        session: createFakeSession([]),
+        improveSession: session,
+        accounts: account(h.probe),
+        reporter,
+        signal,
+        ...(h.stop === undefined ? {} : { stop: h.stop }),
+        run,
+      }),
+      reporter,
+      signal,
       ...(h.stop === undefined ? {} : { stop: h.stop }),
       ...(h.holder === undefined ? {} : { pid: h.holder.pid, isAlive: h.holder.isAlive }),
       promptParts: PARTS,
     },
   );
-  return { result, session, logs };
+  return { result, session, logs, reported };
 }
 
 function eventsOf(worktree: string, spec: string): SpecrunEvent[] {
@@ -202,13 +214,13 @@ afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
 describe('improveRun', () => {
   it(
-    'stores the findings per spec, gives unknown specs to the owner and stats only to it',
+    'stores the findings per spec, gives unknown specs to the owner and its session to the owner',
     async () => {
       const worktree = await finishedShared();
       const billing = reportedImprovement({ spec: 'billing', title: 'Merge the invoice modules' });
       const catalog = reportedImprovement({ spec: 'catalog', title: 'Deepen the product module' });
       const stray = reportedImprovement({ spec: 'inventory', title: 'Split the price rules' });
-      const { result, session } = await improve({
+      const { result, session, reported } = await improve({
         specs: ['billing', 'catalog'],
         segments: [report([billing, catalog, stray])],
       });
@@ -232,7 +244,23 @@ describe('improveRun', () => {
         },
       ]);
       expect(finished(worktree, 'catalog')).toMatchObject([
-        { outcome: 'reported', improvements: [catalogFinding, strayFinding], stats: STATS },
+        { outcome: 'reported', improvements: [catalogFinding, strayFinding], stats: null },
+      ]);
+      const runId = finished(worktree, 'catalog')[0]?.runId;
+      const ownerSession = eventsOf(worktree, 'catalog').filter(
+        (e) => e.runId === runId && e.t.startsWith('session.'),
+      );
+      expect(ownerSession).toMatchObject([
+        { t: 'session.started', scope: { kind: 'improve' }, account: 'default', segment: 0 },
+        { t: 'session.identified', scope: { kind: 'improve' }, sessionId: 'session-1' },
+        { t: 'session.finished', scope: { kind: 'improve' }, outcome: 'completed', ...STATS },
+      ]);
+      const billingRun = eventsOf(worktree, 'billing').filter(
+        (e) => e.runId === finished(worktree, 'billing')[0]?.runId,
+      );
+      expect(billingRun.map((e) => e.t)).toEqual(['improve.finished']);
+      expect(reported.filter((e) => e.t === 'improve.finished')).toMatchObject([
+        { improvements: [catalogFinding, strayFinding] },
       ]);
       expect(finished(worktree, 'catalog')[0]).not.toHaveProperty('task');
       expect(session.inputs[0]?.cwd).toBe(worktree);
@@ -317,51 +345,6 @@ describe('improveRun', () => {
     expect(git(worktree, 'show', '--name-only', '--format=', ref).trim()).toBe('src/invoice.ts');
   });
 
-  it('undoes a commit of the agent', async () => {
-    const worktree = await finishedSpec();
-    const before = git(worktree, 'rev-parse', 'HEAD').trim();
-    await improve({
-      segments: [
-        { ...report([]), edits: { 'src/tax.ts': 'export {};\n' }, commit: 'feat: add tax' },
-      ],
-    });
-
-    expect(git(worktree, 'log', '--format=%s', `${before}..HEAD`).trim()).toBe(
-      'chore(specrun): billing run log',
-    );
-    expect(git(worktree, 'status', '--porcelain')).toBe('');
-    expect(git(worktree, 'show', 'refs/specrun/parked/billing/improve:src/tax.ts')).toBe(
-      'export {};\n',
-    );
-  });
-
-  it('waits out a limit hit and resumes the same session', async () => {
-    const worktree = await finishedSpec();
-    const resetsAt = new Date(START.getTime() + HOUR);
-    const { result, session } = await improve({
-      segments: [{ outcome: 'limit', toolCall: null, limitResetsAt: resetsAt }, report([])],
-    });
-
-    expect(result.kind).toBe('reported');
-    expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
-    expect(session.inputs[1]?.prompt).toContain('the limit has reset');
-    const waits = eventsOf(worktree, 'billing').filter(
-      (e) => e.t === 'limit.wait' && e.runId === finished(worktree, 'billing')[0]?.runId,
-    );
-    expect(waits).toMatchObject([{ reason: 'limit-hit' }]);
-    expect(waits[0]).not.toHaveProperty('task');
-    expect(finished(worktree, 'billing')[0]?.stats).toEqual({
-      ...STATS,
-      turns: 10,
-      inputTokens: 2000,
-      outputTokens: 1000,
-      cacheRead: 40_000,
-      cacheWrite: 8000,
-      costUsd: 0.2,
-      durationMs: 120_000,
-    });
-  });
-
   it('skips when every account is weekly-low', async () => {
     const worktree = await finishedSpec();
     const low: UsageSnapshot = {
@@ -383,21 +366,10 @@ describe('improveRun', () => {
     expect(git(worktree, 'status', '--porcelain')).toBe('');
   });
 
-  it('retries a transient error in the same session', async () => {
-    await finishedSpec();
-    const { result, session } = await improve({
-      segments: [{ outcome: 'error', toolCall: null, error: 'API error: overloaded' }, report([])],
-    });
-
-    expect(result.kind).toBe('reported');
-    expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
-    expect(clock.sleeps.length).toBeGreaterThan(0);
-  });
-
   it.each([
     [{ outcome: 'max-turns' as const }, `reached maxTurns (200)`],
     [{ outcome: 'error' as const, error: 'invalid request' }, 'invalid request'],
-  ])('fails on %o with an event carrying the stats', async (segment, why) => {
+  ])('fails on %o with an improve.finished event', async (segment, why) => {
     config = ConfigSchema.parse({ ...config, maxTurns: 200 });
     const worktree = await finishedSpec();
     const { result, logs } = await improve({ segments: [{ ...segment, toolCall: null }] });
@@ -405,28 +377,8 @@ describe('improveRun', () => {
     expect(result).toEqual({ kind: 'failed', why });
     expect(logs.filter((line) => line.startsWith('improve failed:'))).toEqual([]);
     expect(finished(worktree, 'billing')).toMatchObject([
-      { outcome: 'failed', error: why, improvements: [], stats: STATS },
+      { outcome: 'failed', error: why, improvements: [], stats: null },
     ]);
-  });
-
-  it('sends one reminder in the same session and fails after a second missing call', async () => {
-    const worktree = await finishedSpec();
-    const noCall: FakeSegment = { outcome: 'no-call', toolCall: null };
-    const { result, session, logs } = await improve({ segments: [noCall, noCall, report([])] });
-
-    expect(session.inputs).toHaveLength(2);
-    expect(session.inputs[1]?.prompt).toBe(improveReminderPrompt());
-    expect(session.inputs[1]?.resumeSessionId).toBe('session-1');
-    expect(result).toEqual({
-      kind: 'failed',
-      why: 'ended without calling report_improvements, also after a reminder',
-    });
-    expect(finished(worktree, 'billing')[0]?.stats?.turns).toBe(10);
-    expect(logs.filter((line) => line.startsWith('improve failed:'))).toEqual([]);
-    expect(finished(worktree, 'billing')[0]).toMatchObject({
-      outcome: 'failed',
-      error: 'ended without calling report_improvements, also after a reminder',
-    });
   });
 
   it('logs one failure line without an event when another run holds the lock', async () => {
@@ -443,35 +395,6 @@ describe('improveRun', () => {
     expect(logs.filter((line) => line.startsWith('improve failed:'))).toHaveLength(1);
     expect(session.inputs).toHaveLength(0);
     expect(finished(worktree, 'billing')).toEqual([]);
-  });
-
-  it('fails silently when every account turns weekly-low after a segment', async () => {
-    const worktree = await finishedSpec();
-    const low: UsageSnapshot = {
-      session: { leftPercent: 90, resetsAt: new Date(START.getTime() + HOUR) },
-      weekly: { leftPercent: 0, resetsAt: new Date(START.getTime() + 48 * HOUR) },
-      source: 'probe',
-      at: START,
-      rejected: false,
-    };
-    const why = 'weekly usage left below the minimum';
-    let segmentsRun = 0;
-    const { result, logs } = await improve({
-      segments: [
-        {
-          outcome: 'error',
-          toolCall: null,
-          error: 'API error: overloaded',
-          inspect: () => void (segmentsRun += 1),
-        },
-      ],
-      probe: () => Promise.resolve(segmentsRun === 0 ? null : low),
-    });
-
-    expect(segmentsRun).toBe(1);
-    expect(result).toEqual({ kind: 'failed', why });
-    expect(logs.filter((line) => line.startsWith('improve failed:'))).toEqual([]);
-    expect(finished(worktree, 'billing')).toMatchObject([{ outcome: 'failed', error: why }]);
   });
 
   it('reports after the reminder', async () => {
@@ -502,7 +425,7 @@ describe('improveRun', () => {
     expect(result).toEqual({ kind: 'stopped' });
     expect(session.inputs[0]?.signal.aborted).toBe(true);
     expect(finished(worktree, 'billing')).toMatchObject([
-      { outcome: 'stopped', improvements: [], stats: STATS },
+      { outcome: 'stopped', improvements: [], stats: null },
     ]);
     expect(git(worktree, 'status', '--porcelain')).toBe('');
   });
@@ -517,7 +440,7 @@ describe('improveRun', () => {
 
     expect(result).toEqual({ kind: 'interrupted' });
     expect(finished(worktree, 'billing')).toMatchObject([
-      { outcome: 'stopped', error: 'interrupted', stats: STATS },
+      { outcome: 'stopped', error: 'interrupted', stats: null },
     ]);
   });
 });

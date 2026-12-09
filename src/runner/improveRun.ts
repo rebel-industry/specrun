@@ -1,41 +1,29 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
-import { basename, join, relative } from 'node:path';
-import type { Improvement, ImproveStats, NewEvent, SpecrunEvent } from '../events/eventSchema.js';
+import { join, relative } from 'node:path';
+import type { Improvement, NewEvent, SpecrunEvent } from '../events/eventSchema.js';
 import { EVENTS_FILE, createEventStore, type EventStore } from '../events/eventStore.js';
-import { deriveState } from '../events/taskState.js';
+import { deriveState, FRESH_ENTRY } from '../events/taskState.js';
 import { createGit, type Git } from '../git/git.js';
 import { acquireRunLocks, sharedWorkspace, specWorkspace } from '../workspace/specWorkspace.js';
-import { NO_USAGE_STORE, type UsageStore } from '../limits/usageStore.js';
-import type { UsageSnapshot } from '../limits/usage.js';
 import type { ProcessRunner } from '../process/run.js';
 import { PROGRESS_FILE, renderProgress } from '../progress/renderProgress.js';
-import type {
-  AgentSession,
-  CumulativeTotals,
-  SegmentResult,
-  SessionObserver,
-} from '../session/agentSession.js';
 import {
   buildImprovePrompt,
-  improveErrorRetryPrompt,
-  improveLimitResumePrompt,
-  improveReminderPrompt,
   loadImprovePromptParts,
   type ImproveContext,
   type ImprovePromptParts,
   type ImproveSpecContext,
 } from '../session/improvePrompt.js';
+import type { PromptParts } from '../session/buildPrompt.js';
+import type { DriveResult, DriveTotals } from '../session/sessionDriver.js';
 import type { ReportedImprovement } from '../session/specrunTools.js';
-import { toolDetail } from '../session/sessionDriver.js';
-import { isTransientError, TRANSIENT_WAITS_MS } from '../session/transientError.js';
 import { loadSpec, type LoadedSpec } from '../spec/loadSpec.js';
+import { specProjects } from '../spec/specProjects.js';
 import { deviationEntries, deviationId } from '../stats/aggregate.js';
-import { createAccountPool, type RunAccount } from './accountPool.js';
+import { finalVerifySteps, type ProjectScope } from '../verify/verify.js';
 import type { Lock } from './lock.js';
-import { IMPROVE_ACTIVITY } from './reporter.js';
 import type { RunSpecDeps } from './runSpec.js';
-import { NO_STOP } from './stopRequest.js';
 
 export interface ImproveRunOptions {
   /** The run's specs in run order; the last one owns the session (IMD-18). */
@@ -44,19 +32,20 @@ export interface ImproveRunOptions {
   modelOverride?: string;
 }
 
-/** Like `RunSpecDeps`, plus its own session and accounts until it runs through the driver (DS-5). */
+/** Like `RunSpecDeps`; the session runs through the run's `driver` (DSD-12). */
 export type ImproveRunDeps = Pick<
   RunSpecDeps,
-  'repoRoot' | 'config' | 'run' | 'clock' | 'reporter' | 'signal' | 'stop' | 'pid' | 'isAlive'
+  | 'repoRoot'
+  | 'config'
+  | 'driver'
+  | 'run'
+  | 'clock'
+  | 'reporter'
+  | 'signal'
+  | 'stop'
+  | 'pid'
+  | 'isAlive'
 > & {
-  /** The improve session (`createImproveSdkSession`). */
-  session: AgentSession;
-  /** In priority order (MAD-4). */
-  accounts: readonly [RunAccount, ...RunAccount[]];
-  /** Usage known from other commands, and where this session's readings go. Default: none. */
-  usageStore?: UsageStore;
-  /** MAD-7 / MAD-10: move past an account that only has to wait. Default: false. */
-  burn?: boolean;
   /** The fixed prompt texts; default: read from the shipped files. */
   promptParts?: ImprovePromptParts;
 };
@@ -73,7 +62,7 @@ export type ImproveRunResult =
   | { kind: 'stopped' }
   | { kind: 'interrupted' };
 
-/** How the session loop ended; `weekly`: every account is weekly-low. */
+/** How the session ended; `weekly`: every account is weekly-low. */
 type SessionEnd =
   | { kind: 'reported'; improvements: ReportedImprovement[] }
   | { kind: 'failed'; why: string }
@@ -91,18 +80,13 @@ interface SpecLog {
   logPaths: string[];
 }
 
-/** What the session reached over all its segments. */
-interface SessionProgress {
-  sessionId: string | null;
-  segments: number;
-  account: string | null;
-  stats: ImproveStats;
-}
-
 // The run log files a task commit carries; not part of the task's own changes.
 const LOG_FILES = /(^|\/)(PROGRESS\.md|events\.jsonl)$/;
 
 const WEEKLY_LOW = 'weekly usage left below the minimum';
+
+// The improve prompt has none of a task prompt's parts.
+const NO_PARTS: PromptParts = { protocol: 0, spec: 0, brief: 0, deps: 0 };
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -110,24 +94,6 @@ function errorMessage(error: unknown): string {
 
 function isAbort(error: unknown): boolean {
   return error instanceof Error && error.name === 'AbortError';
-}
-
-function shorten(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim();
-  return line.length > 80 ? `${line.slice(0, 80)}…` : line;
-}
-
-function addSegment(stats: ImproveStats, segment: SegmentResult['stats']): ImproveStats {
-  return {
-    turns: stats.turns + segment.turns,
-    peakContext: Math.max(stats.peakContext, segment.peakContext),
-    inputTokens: stats.inputTokens + segment.inputTokens,
-    outputTokens: stats.outputTokens + segment.outputTokens,
-    cacheRead: stats.cacheRead + segment.cacheRead,
-    cacheWrite: stats.cacheWrite + segment.cacheWrite,
-    costUsd: stats.costUsd + segment.costUsd,
-    durationMs: stats.durationMs + segment.durationMs,
-  };
 }
 
 /** The workspace the run used: the shared worktree for several specs (SRD-31). */
@@ -183,11 +149,22 @@ async function specContext(
   };
 }
 
+/** The projects of every spec of the run; null as soon as one spec covers the whole repo. */
+function projectsOf(logs: readonly SpecLog[]): ProjectScope {
+  const projects = new Set<string>();
+  for (const log of logs) {
+    const own = specProjects(log.loaded.spec);
+    if (own === null) return null;
+    for (const project of own) projects.add(project);
+  }
+  return [...projects];
+}
+
 /**
  * IMD-12 – IMD-18: the unattended improve session on the run's finished specs. The caller checks
- * that every task is done and no stop was requested; this checks the clean tree and the weekly
- * limit. Its work never reaches the branch: an agent commit is undone and leftover changes are
- * parked. Never throws: every failure is a result.
+ * that every task is done and no stop was requested; this checks the clean tree, the driver the
+ * weekly limit. Its work never reaches the branch: the driver undoes an agent commit and leftover
+ * changes are parked. Never throws: every failure is a result.
  */
 export async function improveRun(
   options: ImproveRunOptions,
@@ -253,60 +230,49 @@ async function improveIn(
   });
   const ownerLog = logs.find((log) => log.name === owner) ?? logs[logs.length - 1];
   if (ownerLog === undefined) throw new Error('improve needs at least one spec');
-  const appendTo =
-    (log: SpecLog) =>
-    (event: NewEvent): SpecrunEvent => {
-      const saved = log.store.append(event);
-      reporter.event(saved);
-      return saved;
-    };
+  // DSD-9: only the owner's events reach the reporter, so the session reports once.
+  const appendToOwner = (event: NewEvent): SpecrunEvent => {
+    const saved = ownerLog.store.append(event);
+    reporter.event(saved);
+    return saved;
+  };
 
   const context: ImproveContext = { specs: [] };
   for (const log of logs) context.specs.push(await specContext(log, cwd, deps.run));
   const prompt = buildImprovePrompt(context, deps.promptParts ?? loadImprovePromptParts());
   const model = options.modelOverride ?? config.models.strong;
-  const head = await git.head();
 
-  const progress: SessionProgress = {
-    sessionId: null,
-    segments: 0,
-    account: null,
-    stats: {
-      turns: 0,
-      peakContext: 0,
-      inputTokens: 0,
-      outputTokens: 0,
-      cacheRead: 0,
-      cacheWrite: 0,
-      costUsd: 0,
-      durationMs: 0,
-    },
-  };
+  let result: DriveResult<ReportedImprovement[]> | null = null;
   let end: SessionEnd;
   try {
-    end = await runSegments({
-      deps,
-      git,
-      head,
-      cwd,
-      owner,
-      model,
-      prompt,
-      progress,
-      append: appendTo(ownerLog),
-      burn: deps.burn ?? false,
-      phase: {
+    result = await deps.driver.drive({
+      scope: {
         kind: 'improve',
-        specs: [...options.specs],
-        deviations: context.specs.reduce((sum, spec) => sum + spec.deviations.length, 0),
+        owner,
+        phase: {
+          kind: 'improve',
+          specs: [...options.specs],
+          deviations: context.specs.reduce((sum, spec) => sum + spec.deviations.length, 0),
+        },
       },
+      cwd,
+      model,
+      config: () => config,
+      prompt: () => ({ text: prompt, parts: NO_PARTS }),
+      compactAt: null,
+      entry: FRESH_ENTRY,
+      log: appendToOwner,
+      verifyCommands: finalVerifySteps(config, projectsOf(logs)).map((step) => step.command),
+      settle: (improvements) => Promise.resolve({ kind: 'done', value: improvements }),
     });
+    end = endOf(result);
   } catch (error) {
     end =
       isAbort(error) || deps.signal.aborted
         ? { kind: 'interrupted' }
         : { kind: 'failed', why: errorMessage(error) };
   }
+  const totals = result?.totals ?? null;
 
   const names = new Set(options.specs);
   const improvements =
@@ -317,12 +283,12 @@ async function improveIn(
         }))
       : [];
   // A weekly-low skip before any segment ran is no session: nothing to record.
-  const ran = !(end.kind === 'weekly' && progress.segments === 0);
+  const ran = !(end.kind === 'weekly' && (totals?.segments ?? 0) === 0);
   if (ran) {
     for (const log of logs) {
-      appendTo(log)(
-        finishedEvent(end, log.name === owner, { model, progress, improvements, spec: log.name }),
-      );
+      const event = finishedEvent(end, { model, totals, improvements, spec: log.name });
+      if (log === ownerLog) appendToOwner(event);
+      else log.store.append(event);
     }
   }
   // IMD-16 / SRD-22: the log is committed first, so parking takes only the agent's work.
@@ -331,7 +297,7 @@ async function improveIn(
 
   switch (end.kind) {
     case 'reported':
-      return { kind: 'reported', improvements, costUsd: progress.stats.costUsd };
+      return { kind: 'reported', improvements, costUsd: totals?.costUsd ?? 0 };
     case 'weekly':
       if (!ran) return skipped(deps, 'weekly limit');
       // The owner's improve.finished event line is the only failure line (IMD-34).
@@ -344,36 +310,50 @@ async function improveIn(
   }
 }
 
+function endOf(result: DriveResult<ReportedImprovement[]>): SessionEnd {
+  switch (result.kind) {
+    case 'settled':
+      return { kind: 'reported', improvements: result.value };
+    case 'failed':
+      return { kind: 'failed', why: result.cause.reason };
+    case 'weekly':
+    case 'stopped':
+    case 'interrupted':
+      return { kind: result.kind };
+  }
+}
+
 function skipped(deps: ImproveRunDeps, reason: string): ImproveRunResult {
   deps.reporter.log('warn', `improve skipped — ${reason}`);
   return { kind: 'skipped', reason };
 }
 
-/** IMD-18: one per spec; only the owner's carries the stats, so the cost counts once. */
+/** IMD-18: one per spec with its findings; the cost lives in the owner's session events (DSD-9). */
 function finishedEvent(
   end: SessionEnd,
-  isOwner: boolean,
   facts: {
     model: string;
-    progress: SessionProgress;
+    /** Null when the drive threw. */
+    totals: DriveTotals | null;
     improvements: readonly ReportedImprovement[];
     spec: string;
   },
 ): NewEvent {
-  const { progress } = facts;
+  const { totals } = facts;
   const { outcome, error } = outcomeOf(end);
   const improvements: Improvement[] = facts.improvements
     .filter((found) => found.spec === facts.spec)
     .map(({ spec: _spec, ...finding }) => finding);
+  const account = totals?.account ?? null;
   return {
     t: 'improve.finished',
     outcome,
     ...(error === null ? {} : { error }),
-    sessionId: progress.sessionId,
+    sessionId: totals?.sessionId ?? null,
     model: facts.model,
-    ...(progress.account === null ? {} : { account: progress.account }),
+    ...(account === null ? {} : { account }),
     improvements,
-    stats: isOwner && progress.segments > 0 ? progress.stats : null,
+    stats: null,
   };
 }
 
@@ -423,192 +403,5 @@ async function parkLeftovers(
   reporter.log(
     'warn',
     `improve session changed ${leftovers.join(', ')}; parked under ${ref}, nothing reached the branch`,
-  );
-}
-
-interface SegmentLoop {
-  deps: ImproveRunDeps;
-  git: Git;
-  /** HEAD before the session: an agent commit is reset to it. */
-  head: string;
-  cwd: string;
-  owner: string;
-  model: string;
-  /** The full first prompt. */
-  prompt: string;
-  /** Updated after every segment, so the totals survive a throw. */
-  progress: SessionProgress;
-  /** Into the owner's log, without `task`. */
-  append: (event: NewEvent) => SpecrunEvent;
-  phase: { kind: 'improve'; specs: string[]; deviations: number };
-  burn: boolean;
-}
-
-/** IMD-17: segments until the report, a failure, a stop or an abort. */
-async function runSegments(loop: SegmentLoop): Promise<SessionEnd> {
-  const { deps, git, head, progress } = loop;
-  const { config, clock, reporter, signal, repoRoot } = deps;
-  const stop = deps.stop ?? NO_STOP;
-  const pool = createAccountPool({
-    accounts: deps.accounts,
-    burn: loop.burn,
-    clock,
-    usageStore: deps.usageStore ?? NO_USAGE_STORE,
-    reporter,
-    stop,
-    signal,
-    append: loop.append,
-  });
-  // A stop request ends only this session; the run's own work is already done.
-  const controller = new AbortController();
-  const abort = (): void => controller.abort();
-  signal.addEventListener('abort', abort, { once: true });
-  const unsubscribe = stop.onRequest(abort);
-
-  let previous: CumulativeTotals | null = null;
-  let segment = 0;
-  let followUp: string | null = null;
-  let reminded = false;
-  let errorRetries = 0;
-  try {
-    for (;;) {
-      if (signal.aborted) return { kind: 'interrupted' };
-      if (stop.requested) return { kind: 'stopped' };
-      const pause = await pool.pauseCheck(null, progress.account);
-      if (pause === 'stop') return { kind: 'weekly' };
-      if (pause === 'stopped') return { kind: 'stopped' };
-      const account: RunAccount = pause;
-      pool.switchTo(null, account);
-      progress.account = account.name;
-      // Without a session id there is nothing to resume: start over with the full prompt.
-      const resume = progress.sessionId;
-      const text =
-        resume === null || followUp === null
-          ? followUp === null
-            ? loop.prompt
-            : `${loop.prompt}\n${followUp}\n`
-          : followUp;
-      reporter.phase(loop.phase);
-
-      const base = { turns: progress.stats.turns, costUsd: progress.stats.costUsd };
-      const seen: { snapshot: UsageSnapshot | null; turns: number } = { snapshot: null, turns: 0 };
-      const observer: SessionObserver = {
-        onToolUse: (tool, input) =>
-          reporter.activity({ task: IMPROVE_ACTIVITY, tool, detail: toolDetail(input) }),
-        onUsage: (snapshot) => (seen.snapshot = snapshot),
-        onTurn: (turn) => {
-          seen.turns += 1;
-          reporter.turn({
-            task: IMPROVE_ACTIVITY,
-            turns: base.turns + seen.turns,
-            context: turn.context,
-            costUsd: base.costUsd,
-          });
-        },
-      };
-      if (resume === null) segment = 0;
-      const thisSegment = segment;
-      const result = await deps.session.run(
-        {
-          prompt: text,
-          cwd: loop.cwd,
-          model: loop.model,
-          maxTurns: config.maxTurns,
-          resumeSessionId: resume,
-          previous: resume === null ? null : previous,
-          transcriptFile: (id) =>
-            join(
-              config.transcriptsDir,
-              basename(repoRoot),
-              loop.owner,
-              'improve',
-              `${id}-${thisSegment}.jsonl.gz`,
-            ),
-          signal: controller.signal,
-          env: account.env,
-          compaction: null,
-        },
-        observer,
-      );
-      progress.segments += 1;
-      segment += 1;
-      progress.stats = addSegment(progress.stats, result.stats);
-      progress.sessionId = result.sessionId ?? resume;
-      previous = result.cumulative;
-      if (seen.snapshot !== null) pool.recordSnapshot(account.name, seen.snapshot);
-      await undoCommit(git, head, reporter);
-
-      // RBD-24: only consecutive transient errors count against transientRetries.
-      if (result.outcome !== 'error') errorRetries = 0;
-      switch (result.outcome) {
-        case 'interrupted':
-          if (signal.aborted) return { kind: 'interrupted' };
-          if (stop.requested) return { kind: 'stopped' };
-          return { kind: 'failed', why: 'the session was interrupted' };
-        case 'limit': {
-          const hit = await pool.limitHit(null, account.name, result.limitResetsAt);
-          if (hit === 'stop') return { kind: 'weekly' };
-          if (hit === 'stopped') return { kind: 'stopped' };
-          followUp = improveLimitResumePrompt();
-          continue;
-        }
-        case 'no-call':
-          if (reminded) {
-            return {
-              kind: 'failed',
-              why: 'ended without calling report_improvements, also after a reminder',
-            };
-          }
-          reminded = true;
-          followUp = improveReminderPrompt();
-          continue;
-        case 'max-turns':
-          return { kind: 'failed', why: `reached maxTurns (${config.maxTurns})` };
-        case 'blocked':
-          return { kind: 'failed', why: 'the session ended blocked' };
-        case 'error': {
-          const error = result.error ?? 'session failed';
-          if (!isTransientError(error) || errorRetries >= config.transientRetries) {
-            return { kind: 'failed', why: error };
-          }
-          const waitMs =
-            TRANSIENT_WAITS_MS[Math.min(errorRetries, TRANSIENT_WAITS_MS.length - 1)] ?? 0;
-          errorRetries += 1;
-          reporter.log(
-            'warn',
-            `improve session error (${shorten(error)}), retry ${errorRetries}/${config.transientRetries} in ${waitMs / 1000} s`,
-          );
-          const until = new Date(clock.now().getTime() + waitMs);
-          if ((await pool.wait(null, account.name, 'error-retry', until)) === 'stopped') {
-            return { kind: 'stopped' };
-          }
-          followUp = improveErrorRetryPrompt(error);
-          continue;
-        }
-        case 'completed':
-          if (result.toolCall?.tool === 'report_improvements') {
-            return { kind: 'reported', improvements: result.toolCall.improvements };
-          }
-          return { kind: 'failed', why: 'completed without a report_improvements call' };
-      }
-    }
-  } finally {
-    signal.removeEventListener('abort', abort);
-    unsubscribe();
-  }
-}
-
-/** SRD-6: the runner owns git — an agent commit is undone, its changes kept for parking. */
-async function undoCommit(
-  git: Git,
-  head: string,
-  reporter: ImproveRunDeps['reporter'],
-): Promise<void> {
-  const after = await git.head();
-  if (after === head) return;
-  await git.resetSoft(head);
-  reporter.log(
-    'warn',
-    `improve session moved HEAD ${head.slice(0, 7)} → ${after.slice(0, 7)}; soft-reset`,
   );
 }

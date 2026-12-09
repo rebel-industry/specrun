@@ -72,29 +72,27 @@ const STRENGTH_LABELS = [
 
 type FinishedImprove = Extract<SpecrunEvent, { t: 'improve.finished' }>;
 
-function improveFinishedLine(event: FinishedImprove): Segment[] | null {
-  const { stats } = event;
+/** DSD-9: only the owner spec's event is forwarded, so every one it gets is printed. */
+function improveFinishedLine(event: FinishedImprove): Segment[] {
   switch (event.outcome) {
     case 'reported': {
       const count = event.improvements.length;
-      if (count === 0) return stats === null ? null : one('improve: no findings');
+      if (count === 0) return one('improve: no findings');
       const parts = STRENGTH_LABELS.flatMap(([strength, label]) => {
         const n = event.improvements.filter((item) => item.strength === strength).length;
         return n === 0 ? [] : [`${n} ${label}`];
       });
       const found = `${count} ${count === 1 ? 'finding' : 'findings'} (${parts.join(', ')})`;
-      // Only the run's last spec carries the session's stats and cost.
-      return stats === null
-        ? one(`✔ improve ${found}`, 'green')
-        : [
-            { text: `✔ improve: ${found}`, tone: 'green' },
-            { text: ` · ${formatUsd(stats.costUsd)}` },
-          ];
+      const line: Segment[] = [{ text: `✔ improve: ${found}`, tone: 'green' }];
+      // Only legacy events carry stats; new sessions report their cost in session events.
+      return event.stats === null
+        ? line
+        : [...line, { text: ` · ${formatUsd(event.stats.costUsd)}` }];
     }
     case 'failed':
-      return stats === null ? null : one(`improve failed: ${event.error ?? 'unknown'}`, 'yellow');
+      return one(`improve failed: ${event.error ?? 'unknown'}`, 'yellow');
     case 'stopped':
-      return stats === null ? null : one('improve stopped');
+      return one('improve stopped');
   }
 }
 

@@ -317,10 +317,6 @@ export async function createRunExecutor(
           ...runDeps,
           // The config as the run left it: a task may have committed a change (SRD-41).
           config,
-          session: sessions.improve,
-          accounts: runAccounts,
-          usageStore,
-          ...(flags.burn === true ? { burn: true } : {}),
         };
         const improved = await improveAfter(result.exitCode, names, improveDeps, controls);
         if (improved === 'interrupted') code = 130;
