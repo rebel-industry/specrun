@@ -162,78 +162,95 @@ async function mergeBase(
   }
   const before = await git.head();
   const fastForward = await git.isAncestor('HEAD', baseSha);
-  deps.reporter.log('info', `merging ${commits} commit(s) of ${base} into ${SHARED_BRANCH}`);
-  const byHand = `merge it by hand in ${where} (git merge ${baseSha.slice(0, 7)}), then run again`;
-  const merged = await git.merge(baseSha, fastForward ? 'ff-only' : 'merge', 'keep');
-  if (!merged.ok && !merged.kept) {
-    throw new SpecrunError('git-failed', `Merging ${base} into ${SHARED_BRANCH} failed (aborted)`, [
-      ...merged.error.split('\n').slice(-10),
-      byHand,
-    ]);
-  }
-  const left = merged.ok
-    ? []
-    : await resolveIndexConflict(workspace, deps.config, git, merged.conflicts);
-  // DSD-10: written after the merge commit or abort, so the tree is clean or committed then.
-  const sessionLog = createMergeSessionLog({
-    runId: randomUUID(),
-    clock: deps.clock,
-    reporter: deps.reporter,
-  });
-  const writeSessionLog = (): Promise<void> =>
-    sessionLog.write({ cwd: workspace, config: deps.config, specs: names, git });
-  if (left.length > 0) {
-    deps.reporter.log('warn', `conflicts in ${left.join(', ')} — a session resolves them`);
-    let resolved: ResolveMergeResult;
-    try {
-      resolved = await resolveMerge(
-        {
-          cwd: workspace,
-          base,
-          branch: SHARED_BRANCH,
-          conflicts: left,
-          projects: projectsOfSpecs(workspace, deps.config, names),
-        },
-        { config: deps.config, driver: deps.driver, git, log: sessionLog.log },
-      );
-    } finally {
-      await writeSessionLog();
-    }
-    switch (resolved.kind) {
-      case 'committed':
-        break;
-      case 'failed':
-        throw new SpecrunError(
-          'git-failed',
-          `The conflicts merging ${base} into ${SHARED_BRANCH} were not resolved (aborted)`,
-          [`conflicted: ${left.join(', ')}`, resolved.reason, byHand],
-        );
-      default:
-        return { kind: 'ended', end: mergeEnd(resolved.kind, deps.singleAccount ?? true) };
-    }
-  }
-  // A fast-forward lands on a tree the base already had; only a real merge is new.
+  // VMD-3: a real merge waits for the verify lock first, so an abort of the wait changes nothing.
+  let held: Lock | null = null;
   if (!fastForward) {
-    const verify = await runVerify({
-      // MRD-7: the union of the run's specs, read from the merged tree.
-      steps: finalVerifySteps(deps.config, projectsOfSpecs(workspace, deps.config, names)),
-      cwd: workspace,
-      logFile: join(deps.repoRoot, '.specrun', 'logs', 'all', 'merge-verify.log'),
-      run: deps.run,
-      ...lockOption(deps),
-    });
-    if (!verify.ok) {
-      await git.resetHard(before);
-      // The reset took the session log commit along; the spec logs keep the session.
-      await writeSessionLog();
+    const acquired = await acquireMergeVerifyLock(deps);
+    if (acquired === 'aborted') {
+      return { kind: 'ended', end: mergeEnd('interrupted', deps.singleAccount ?? true) };
+    }
+    held = acquired;
+  }
+  try {
+    deps.reporter.log('info', `merging ${commits} commit(s) of ${base} into ${SHARED_BRANCH}`);
+    const byHand = `merge it by hand in ${where} (git merge ${baseSha.slice(0, 7)}), then run again`;
+    const merged = await git.merge(baseSha, fastForward ? 'ff-only' : 'merge', 'keep');
+    if (!merged.ok && !merged.kept) {
       throw new SpecrunError(
         'git-failed',
-        `Verify failed after merging ${base} into ${SHARED_BRANCH} (merge undone)`,
-        [...verify.summary.split('\n'), `fix it on ${base}, or merge by hand in ${where}`],
+        `Merging ${base} into ${SHARED_BRANCH} failed (aborted)`,
+        [...merged.error.split('\n').slice(-10), byHand],
       );
     }
+    const left = merged.ok
+      ? []
+      : await resolveIndexConflict(workspace, deps.config, git, merged.conflicts);
+    // DSD-10: written after the merge commit or abort, so the tree is clean or committed then.
+    const sessionLog = createMergeSessionLog({
+      runId: randomUUID(),
+      clock: deps.clock,
+      reporter: deps.reporter,
+    });
+    const writeSessionLog = (): Promise<void> =>
+      sessionLog.write({ cwd: workspace, config: deps.config, specs: names, git });
+    if (left.length > 0) {
+      deps.reporter.log('warn', `conflicts in ${left.join(', ')} — a session resolves them`);
+      let resolved: ResolveMergeResult;
+      try {
+        resolved = await resolveMerge(
+          {
+            cwd: workspace,
+            base,
+            branch: SHARED_BRANCH,
+            conflicts: left,
+            projects: projectsOfSpecs(workspace, deps.config, names),
+          },
+          { config: deps.config, driver: deps.driver, git, log: sessionLog.log },
+        );
+      } finally {
+        await writeSessionLog();
+      }
+      switch (resolved.kind) {
+        case 'committed':
+          break;
+        case 'failed':
+          throw new SpecrunError(
+            'git-failed',
+            `The conflicts merging ${base} into ${SHARED_BRANCH} were not resolved (aborted)`,
+            [`conflicted: ${left.join(', ')}`, resolved.reason, byHand],
+          );
+        default:
+          return { kind: 'ended', end: mergeEnd(resolved.kind, deps.singleAccount ?? true) };
+      }
+    }
+    // A fast-forward lands on a tree the base already had; only a real merge is new.
+    if (!fastForward) {
+      // runVerify releases the lock it was handed; from here on it is no longer ours to release.
+      const taken = held;
+      held = null;
+      const verify = await runVerify({
+        // MRD-7: the union of the run's specs, read from the merged tree.
+        steps: finalVerifySteps(deps.config, projectsOfSpecs(workspace, deps.config, names)),
+        cwd: workspace,
+        logFile: join(deps.repoRoot, '.specrun', 'logs', 'all', 'merge-verify.log'),
+        run: deps.run,
+        ...(taken === null ? {} : { lock: () => Promise.resolve(taken) }),
+      });
+      if (!verify.ok) {
+        await git.resetHard(before);
+        // The reset took the session log commit along; the spec logs keep the session.
+        await writeSessionLog();
+        throw new SpecrunError(
+          'git-failed',
+          `Verify failed after merging ${base} into ${SHARED_BRANCH} (merge undone)`,
+          [...verify.summary.split('\n'), `fix it on ${base}, or merge by hand in ${where}`],
+        );
+      }
+    }
+    return { kind: 'merged', commits };
+  } finally {
+    held?.release();
   }
-  return { kind: 'merged', commits };
 }
 
 /** DSD-11: a stop, the weekly limit or an interrupt during the merge ends the run like a spec's. */
@@ -275,21 +292,26 @@ function withEnd(
   };
 }
 
-/** CTD-10: the merge verify takes turns with the other verifies on the machine, too. */
-function lockOption(deps: Pick<RunSpecDeps, 'verifyLock' | 'reporter' | 'signal'>): {
-  lock?: () => Promise<Lock>;
-} {
+/**
+ * CTD-10: the merge verify takes turns with the other verifies on the machine, too. Null without
+ * a verify lock; `aborted` when the signal ends the wait.
+ */
+async function acquireMergeVerifyLock(
+  deps: Pick<RunSpecDeps, 'verifyLock' | 'reporter' | 'signal'>,
+): Promise<Lock | null | 'aborted'> {
   const { verifyLock, reporter, signal } = deps;
-  if (verifyLock === undefined) return {};
-  return {
-    lock: () =>
-      verifyLock.acquire({
-        signal,
-        onWait: (pid) =>
-          reporter.log('info', `merge verify waits for another specrun verify (pid ${pid}) …`),
-        onWarning: (message) => reporter.log('warn', `merge verify: ${message}`),
-      }),
-  };
+  if (verifyLock === undefined) return null;
+  try {
+    return await verifyLock.acquire({
+      signal,
+      onWait: (pid) =>
+        reporter.log('info', `merge verify waits for another specrun verify (pid ${pid}) …`),
+      onWarning: (message) => reporter.log('warn', `merge verify: ${message}`),
+    });
+  } catch (error) {
+    if (error instanceof Error && error.name === 'AbortError') return 'aborted';
+    throw error;
+  }
 }
 
 function withPosition(reporter: RunReporter, index: number, total: number): RunReporter {

@@ -17,6 +17,7 @@ import { nullReporter, type RunPlan, type RunReporter } from './reporter.js';
 import { planAll, runAll, type RunAllDeps } from './runAll.js';
 import type { AgentSession } from '../session/agentSession.js';
 import type { RunResult } from './runSpec.js';
+import { createVerifyLock } from '../verify/verifyLock.js';
 import { createStopRequest } from './stopRequest.js';
 
 const env = {
@@ -210,6 +211,54 @@ describe('runAll', () => {
       ['alpha', 'skipped'],
       ['beta', 'ran'],
     ]);
+  });
+
+  it('merges nothing when the wait for the verify lock is aborted (VMD-12)', async () => {
+    addSpec('alpha', 'A');
+    await runAll({ base: 'main', retryBlocked: false }, deps([{}]));
+    addSpec('beta', 'B');
+    // A real merge: the shared branch has commits of its own, so main can't fast-forward it.
+    expect(() => git(shared, 'merge-base', '--is-ancestor', 'HEAD', 'main')).toThrow();
+    const lockFile = join(dir, 'home', '.specrun', 'locks', 'verify.lock');
+    mkdirSync(join(dir, 'home', '.specrun', 'locks'), { recursive: true });
+    writeFileSync(lockFile, '4242\n');
+    const head = git(shared, 'rev-parse', 'HEAD');
+    const controller = new AbortController();
+    const lines: string[] = [];
+    const reporter: RunReporter = {
+      ...nullReporter,
+      log: (_level, message) => {
+        lines.push(message);
+        if (message.includes('waits for another specrun verify')) controller.abort();
+      },
+    };
+
+    const result = await runAll(
+      { base: 'main', retryBlocked: false },
+      deps([], {
+        reporter,
+        signal: controller.signal,
+        verifyLock: createVerifyLock({
+          file: lockFile,
+          pid: 1,
+          isAlive: (pid) => pid === 4242,
+          clock: createFakeClock(new Date('2026-11-13T10:00:00.000Z')),
+        }),
+      }),
+    );
+
+    expect(lines).toContain('merge verify waits for another specrun verify (pid 4242) …');
+    expect(result).toMatchObject({ exitCode: 130, merged: 0 });
+    expect(result.specs.map((s) => [s.spec, s.outcome.kind])).toEqual([
+      ['alpha', 'not-run'],
+      ['beta', 'not-run'],
+    ]);
+    expect(git(shared, 'rev-parse', 'HEAD')).toBe(head);
+    expect(existsSync(join(git(shared, 'rev-parse', '--absolute-git-dir'), 'MERGE_HEAD'))).toBe(
+      false,
+    );
+    expect(git(shared, 'status', '--porcelain')).toBe('');
+    expect(readFileSync(lockFile, 'utf8')).toBe('4242\n');
   });
 
   describe('when the base conflicts with the shared branch', () => {
