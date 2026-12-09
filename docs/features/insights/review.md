@@ -9,15 +9,18 @@ code:
   - src/review/
   - src/cli/commands/review.ts
   - src/cli/reviewCommit.ts
+  - src/cli/claudeCodeSession.ts
 tests:
   - src/review/buildReview.spec.ts
   - src/review/reviewContext.spec.ts
   - src/cli/commands/review.spec.ts
+  - src/cli/claudeCodeSession.spec.ts
 specs:
   - 004-multi-account
   - 006-epics
   - 008-improve
   - 011-deepen-spec-workspace
+  - 013-deepen-verified-merge
 keywords:
   - review
   - deviations

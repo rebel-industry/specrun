@@ -21,6 +21,8 @@ code:
   - src/session/sessionDriver.ts
   - src/runner/taskWork.ts
   - src/merge/sdkResolver.ts
+  - src/merge/verifiedMerge.ts
+  - src/merge/resolver.ts
 tests:
   - src/runner/runSpec.spec.ts
   - src/runner/runAll.spec.ts
@@ -35,6 +37,7 @@ tests:
   - src/session/sessionDriver.spec.ts
   - src/runner/taskWork.spec.ts
   - src/merge/sdkResolver.spec.ts
+  - src/merge/verifiedMerge.spec.ts
 specs:
   - 004-multi-account
   - 005-retry-blocked
@@ -81,7 +84,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - A long session of a task whose size sets a compaction size is compacted by the agent SDK; the task prompt is given again after each compaction, so the agent keeps its brief.
 - A user can run without naming a spec and see which specs could be started (with the retry option where only blocked tasks are left), without starting anything.
 - A user can run every spec of the repository in one go, one after another in a shared workspace, and gets a summary row per spec.
-- When the base conflicts with the shared branch on a later all-specs run, an agent session resolves the conflicts; the run then commits and checks the merge before the specs run. A session that cannot resolve them, or leaves conflict markers, aborts the merge and the run. A conflict only in the generated index is regenerated and needs no session.
+- When the base conflicts with the shared branch on a later all-specs run, an agent session resolves and stages the conflicts; specrun then checks for markers, commits the merge (subject `Merge <ref> into <target>`, body naming the resolved files, commit trailers) and runs the check before the specs run. A session that cannot resolve them, or leaves conflict markers, undoes the merge and aborts the run. A conflict only in the generated index is regenerated and needs no session.
 - A user can preview that all-specs run (order, state, reasons it would refuse) without changing anything.
 - A user can run with several Claude accounts; each session uses the account the run chose, see [run/accounts](accounts.md).
 - A task that ends a session without a result gets a follow-up prompt asking for one before it is blocked.
@@ -99,6 +102,7 @@ and come back to committed work. Design: [SRD-3, SRD-4, SRD-8, SRD-9](../../v1/R
 - A failing, stopped or interrupted spec ends the all-specs run with that spec's exit code.
 - Without a global configuration the run uses one implicit account and behaves as before.
 - A blocked task is recovered by a plain run (red check) or by a run with the retry option (all other causes); starting over without the parked work is a deliberate status override.
+- An abort (Ctrl-C) while the all-specs run waits for the verify lock before its base merge leaves the shared worktree untouched and exits 130.
 - Exit codes are stable: 0 done or stopped on request, 1 failure, 75 weekly limit, 130 interrupted.
 - The improve step runs only after a complete run with exit code 0, once, and never changes the run's exit code, except an abort (130).
 

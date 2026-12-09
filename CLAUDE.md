@@ -26,6 +26,7 @@ src/
   progress/   generated PROGRESS.md
   git/        worktree, commit, parking of blocked work
   workspace/  spec workspace: location, branch, events file, run locks
+  merge/      verified merge: merge, resolve, verify, keep or undo; resolver adapters
   verify/     verify steps runner + failure summary
   limits/     plan usage windows, pause policy, waiting
   process/    child-process runner (spawn with timeout)

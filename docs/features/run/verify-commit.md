@@ -9,6 +9,7 @@ depends_on:
 code:
   - src/verify/
   - src/verify/verifyLock.ts
+  - src/merge/verifiedMerge.ts
   - src/git/git.ts
   - src/git/commitMessage.ts
   - src/config/configDiff.ts
@@ -18,6 +19,7 @@ code:
 tests:
   - src/verify/verify.spec.ts
   - src/verify/verifyLock.spec.ts
+  - src/merge/verifiedMerge.spec.ts
   - src/git/git.spec.ts
   - src/git/commitMessage.spec.ts
   - src/config/configDiff.spec.ts
@@ -29,6 +31,7 @@ specs:
   - 007-monorepo-support
   - 009-context-and-turns
   - 012-deepen-session-runner
+  - 013-deepen-verified-merge
 adrs:
   - monorepo-projects
   - session-driver

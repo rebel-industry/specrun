@@ -12,6 +12,9 @@ code:
   - src/cli/commands/archive.ts
   - src/cli/commands/close.ts
   - src/cli/claudeCodeResolver.ts
+  - src/cli/claudeCodeSession.ts
+  - src/merge/verifiedMerge.ts
+  - src/merge/resolver.ts
   - src/merge/conflictPrompt.ts
   - src/cli/settle.ts
   - src/cli/commands/shelve.ts
@@ -26,14 +29,18 @@ tests:
   - src/cli/commands/unshelve.spec.ts
   - src/cli/commands/archive.spec.ts
   - src/cli/commands/close.spec.ts
+  - src/merge/verifiedMerge.spec.ts
+  - src/cli/claudeCodeSession.spec.ts
 specs:
   - 006-epics
   - 007-monorepo-support
   - 008-improve
   - 010-tagging
   - 011-deepen-spec-workspace
+  - 013-deepen-verified-merge
 adrs:
   - monorepo-projects
+  - session-driver
 keywords:
   - close
   - archive
@@ -76,7 +83,7 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 - Every merge is a merge commit (`--no-ff`, never a fast-forward; per-task commits stay), followed by the configured check; a red check stops before archiving and tagging.
 - After a successful merge (also when the branch was already merged) the local tag `spec/<spec>` is set on the commit where the branch entered the target's history, moving an existing one; the report prints `git revert -m 1 spec/<spec>` to undo the spec. Tags are never pushed; shelve and `unshelve --no-merge` set none.
 - The wait for the machine-wide verify lock before a real merge can be interrupted (Ctrl-C): close and unshelve then end with `verify wait interrupted — nothing merged`, exit code 1, and the repo untouched.
-- On a terminal, a merge conflict while closing or unshelving starts a Claude Code session that resolves and stages the conflicts; specrun then checks no conflict markers are left, commits the merge, runs the check and archives the spec. Exiting the session with conflict markers left, or a conflict without a terminal, aborts the merge.
+- On a terminal, a merge conflict while closing or unshelving starts a Claude Code session that resolves and stages the conflicts but does not commit; specrun then checks no conflict markers are left, commits the merge (subject `Merge <ref> into <target>`, a body naming the resolved files, the commit trailers), runs the check and archives the spec. A session's own commit of exactly that merge is accepted; any other result, conflict markers left, or a conflict without a terminal undoes the merge.
 - Nothing is pushed except by shelve.
 - Archiving keeps run history so stats still cover the spec.
 - Archiving removes the spec's local verify logs (`.specrun/logs/<spec>/`); shelve keeps them because the spec comes back.

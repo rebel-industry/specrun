@@ -10,6 +10,7 @@ depends_on:
 code:
   - src/improve/
   - src/cli/commands/improve.ts
+  - src/cli/claudeCodeSession.ts
   - src/cli/offerImprove.ts
   - src/runner/improveRun.ts
   - src/runner/accountPool.ts
@@ -23,6 +24,7 @@ tests:
   - src/improve/mergedSpecs.spec.ts
   - src/improve/improveMessage.spec.ts
   - src/cli/commands/improve.spec.ts
+  - src/cli/claudeCodeSession.spec.ts
   - src/cli/offerImprove.spec.ts
   - src/runner/improveRun.spec.ts
   - src/session/improveTools.spec.ts
@@ -32,6 +34,7 @@ specs:
   - 008-improve
   - 010-tagging
   - 012-deepen-session-runner
+  - 013-deepen-verified-merge
 adrs:
   - session-driver
   - session-event-scope

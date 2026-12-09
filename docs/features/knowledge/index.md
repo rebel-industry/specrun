@@ -16,6 +16,7 @@ tests:
 specs:
   - 006-epics
   - 007-monorepo-support
+  - 013-deepen-verified-merge
 adrs:
   - monorepo-projects
 keywords:

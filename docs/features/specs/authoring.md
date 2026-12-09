@@ -10,6 +10,7 @@ depends_on:
 code:
   - src/plan/
   - src/cli/commands/plan.ts
+  - src/cli/claudeCodeSession.ts
   - plugin/skills/refine/
   - plugin/skills/write-spec/
   - plugin/skills/plan/
@@ -19,6 +20,7 @@ tests:
   - src/plan/claudeTranscript.spec.ts
   - src/plan/planCommit.spec.ts
   - src/cli/commands/plan.spec.ts
+  - src/cli/claudeCodeSession.spec.ts
   - src/plugin/templates.spec.ts
 specs:
   - 001-plan-command
@@ -26,6 +28,7 @@ specs:
   - 006-epics
   - 007-monorepo-support
   - 009-context-and-turns
+  - 013-deepen-verified-merge
 adrs:
   - monorepo-projects
 keywords:
