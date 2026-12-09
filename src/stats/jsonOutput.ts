@@ -37,8 +37,8 @@ export const PlanningSummarySchema = z.object({
 export type PlanningSummary = z.infer<typeof PlanningSummarySchema>;
 
 /**
- * IMD-20: improve sessions of one spec, from its `improve.finished` events with stats (only the
- * run's owner spec carries them).
+ * IMD-20, DSD-15: improve sessions of one spec, from its improve-scope `session.finished` events
+ * and legacy `improve.finished` events with stats.
  */
 export const ImproveSummarySchema = z.object({
   sessions: z.number(),
@@ -51,6 +51,10 @@ export const ImproveSummarySchema = z.object({
   costUsd: z.number(),
 });
 export type ImproveSummary = z.infer<typeof ImproveSummarySchema>;
+
+/** DSD-15: merge sessions of `run --all`, each counted once over the live specs' logs. */
+export const MergeSummarySchema = ImproveSummarySchema;
+export type MergeSummary = z.infer<typeof MergeSummarySchema>;
 
 /** Wall time of verify rounds or of one verify step, over all rounds of a spec. */
 const TimingSchema = z.object({
@@ -137,6 +141,8 @@ export const StatsJsonSchema = z.object({
   accounts: z.array(AccountSummarySchema.extend({ spec: z.string() })),
   /** Specs with improve sessions (IMD-20); additive, `version` stays 1. No task samples. */
   improve: z.array(ImproveSummarySchema.extend({ spec: z.string() })),
+  /** Merge sessions of `run --all` over the live specs; additive, `version` stays 1. */
+  merge: MergeSummarySchema.nullable(),
 });
 export type StatsJson = z.infer<typeof StatsJsonSchema>;
 

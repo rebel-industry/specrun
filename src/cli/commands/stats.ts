@@ -11,13 +11,14 @@ import {
   calibrate,
   groupStats,
   improveSummary,
+  mergeSummary,
   planningSummary,
   taskSamples,
   verifySummary,
   type CalibrationRow,
   type GroupDimension,
 } from '../../stats/aggregate.js';
-import { StatsJsonSchema, type StatsJson } from '../../stats/jsonOutput.js';
+import { StatsJsonSchema, type MergeSummary, type StatsJson } from '../../stats/jsonOutput.js';
 import type { CliDeps } from '../cliDeps.js';
 import { loadRunHistory, shelvedSpecs } from '../specInputs.js';
 import { table } from '../table.js';
@@ -76,6 +77,10 @@ function improveTable(rows: StatsJson['improve']): string {
       formatUsd(r.costUsd),
     ]),
   ]);
+}
+
+function mergeLine(m: MergeSummary): string {
+  return `Merge sessions (run --all): ${m.sessions} · ${m.turns} turns · ${formatUsd(m.costUsd)}`;
 }
 
 function accountsTable(rows: StatsJson['accounts']): string {
@@ -168,6 +173,7 @@ export function register(program: Command, deps: CliDeps): void {
           }),
           ...archived.flatMap((h) => (h.improve === null ? [] : [{ spec: h.spec, ...h.improve }])),
         ];
+        const merge = mergeSummary(inputs.map((i) => i.events));
         const git = createGit(repoRoot, runCommand);
         const verify = [
           ...inputs.flatMap((i) => {
@@ -205,6 +211,7 @@ export function register(program: Command, deps: CliDeps): void {
             verify,
             accounts,
             improve,
+            merge,
           });
           deps.stdout(`${JSON.stringify(output, null, 2)}\n`);
           return;
@@ -214,6 +221,7 @@ export function register(program: Command, deps: CliDeps): void {
           if (planning.length > 0) deps.stdout(`\n${planningTable(planning)}\n`);
           if (verify.length > 0) deps.stdout(`\n${verifyTable(verify, shelved)}\n`);
           if (improve.length > 0) deps.stdout(`\n${improveTable(improve)}\n`);
+          if (merge !== null) deps.stdout(`${mergeLine(merge)}\n`);
           if (showAccounts) deps.stdout(`\n${accountsTable(accounts)}\n`);
           return;
         }
@@ -256,6 +264,7 @@ export function register(program: Command, deps: CliDeps): void {
         if (planning.length > 0) deps.stdout(`\n${planningTable(planning)}\n`);
         if (verify.length > 0) deps.stdout(`\n${verifyTable(verify, shelved)}\n`);
         if (improve.length > 0) deps.stdout(`\n${improveTable(improve)}\n`);
+        if (merge !== null) deps.stdout(`${mergeLine(merge)}\n`);
         if (showAccounts) deps.stdout(`\n${accountsTable(accounts)}\n`);
       },
     );

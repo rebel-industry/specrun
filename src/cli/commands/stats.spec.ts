@@ -187,6 +187,38 @@ describe('specrun stats', () => {
     );
   });
 
+  it('prints the merge line and reports merge in --json only with merge sessions', async () => {
+    const specDir = writeDemoSpec(dir);
+    const events = doneTask('D-1', 12, 0.4);
+    writeFileSync(join(specDir, 'events.jsonl'), events);
+    expect(await stats()).not.toContain('Merge sessions');
+    expect(StatsJsonSchema.parse(JSON.parse(await stats('--json'))).merge).toBeNull();
+
+    writeFileSync(
+      join(specDir, 'events.jsonl'),
+      events +
+        eventLine({
+          t: 'session.finished',
+          scope: { kind: 'merge' },
+          sessionId: 's-merge',
+          segment: 0,
+          outcome: 'completed',
+          turns: 7,
+          peakContext: 60_000,
+          inputTokens: 1,
+          outputTokens: 1,
+          cacheRead: 1,
+          cacheWrite: 1,
+          costUsd: 0.75,
+          durationMs: 1000,
+        }),
+    );
+    const json = StatsJsonSchema.parse(JSON.parse(await stats('--json')));
+    expect(json.merge).toMatchObject({ sessions: 1, turns: 7, costUsd: 0.75 });
+    expect(json.samples.map((s) => s.task)).toEqual(['D-1']);
+    expect(await stats()).toContain('Merge sessions (run --all): 1 · 7 turns · $0.75');
+  });
+
   it('shows improve sessions of archived specs and when nothing is finished', async () => {
     writeDemoSpec(dir);
     const archived = join(dir, 'specrun', 'specs', 'archive', 'old');

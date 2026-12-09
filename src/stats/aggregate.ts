@@ -1,11 +1,18 @@
 import { createHash } from 'node:crypto';
 import { SIZE_NAMES, type Size, type SizeName } from '../config/configSchema.js';
-import type { Deviation, EventOf, PlanMetrics, SpecrunEvent } from '../events/eventSchema.js';
+import type {
+  Deviation,
+  EventOf,
+  ImproveStats,
+  PlanMetrics,
+  SpecrunEvent,
+} from '../events/eventSchema.js';
 import type { SpecState } from '../events/taskState.js';
 import { IMPLICIT_ACCOUNT } from '../accounts/accounts.js';
 import type {
   AccountSummary,
   ImproveSummary,
+  MergeSummary,
   PlanningSummary,
   VerifySummary,
 } from './jsonOutput.js';
@@ -93,12 +100,10 @@ export function planningSummary(events: readonly SpecrunEvent[]): PlanningSummar
   return total;
 }
 
-/**
- * IMD-20: every `improve.finished` with stats is one session — failed and stopped ones cost too.
- * Null when the log has none (no spec of an improve run but its owner carries stats).
- */
-export function improveSummary(events: readonly SpecrunEvent[]): ImproveSummary | null {
-  const total: ImproveSummary = {
+type SessionFinished = EventOf<'session.finished'>;
+
+function emptySummary(): ImproveSummary {
+  return {
     sessions: 0,
     turns: 0,
     inputTokens: 0,
@@ -108,17 +113,63 @@ export function improveSummary(events: readonly SpecrunEvent[]): ImproveSummary 
     peakContext: 0,
     costUsd: 0,
   };
+}
+
+function addSegment(total: ImproveSummary, e: ImproveStats): void {
+  total.turns += e.turns;
+  total.inputTokens += e.inputTokens;
+  total.outputTokens += e.outputTokens;
+  total.cacheRead += e.cacheRead;
+  total.cacheWrite += e.cacheWrite;
+  total.peakContext = Math.max(total.peakContext, e.peakContext);
+  total.costUsd += e.costUsd;
+}
+
+/**
+ * DSD-15: improve-scope `session.finished` events (sessions = distinct session ids, an anonymous
+ * segment counts as one) plus legacy `improve.finished` with stats whose session has no such event.
+ * Null when the log has none.
+ */
+export function improveSummary(events: readonly SpecrunEvent[]): ImproveSummary | null {
+  const total = emptySummary();
+  const sessions = new Set<string>();
+  const covered = new Set<string>();
+  for (const e of events) {
+    if (e.t !== 'session.finished' || e.scope.kind !== 'improve') continue;
+    sessions.add(e.sessionId ?? `anonymous:${e.runId}:${e.segment}`);
+    if (e.sessionId !== null) covered.add(e.sessionId);
+    addSegment(total, e);
+  }
+  total.sessions = sessions.size;
   for (const e of events) {
     if (e.t !== 'improve.finished' || e.stats === null) continue;
+    if (e.sessionId !== null && covered.has(e.sessionId)) continue;
     total.sessions += 1;
-    total.turns += e.stats.turns;
-    total.inputTokens += e.stats.inputTokens;
-    total.outputTokens += e.stats.outputTokens;
-    total.cacheRead += e.stats.cacheRead;
-    total.cacheWrite += e.stats.cacheWrite;
-    total.peakContext = Math.max(total.peakContext, e.stats.peakContext);
-    total.costUsd += e.stats.costUsd;
+    addSegment(total, e.stats);
   }
+  return total.sessions === 0 ? null : total;
+}
+
+/**
+ * DSD-15: merge-scope `session.finished` events of the live specs' logs. A merge segment is copied
+ * into every spec log, so segments are deduped by run, session and segment.
+ */
+export function mergeSummary(logs: readonly (readonly SpecrunEvent[])[]): MergeSummary | null {
+  const total = emptySummary();
+  const segments = new Set<string>();
+  const sessions = new Set<string>();
+  for (const events of logs) {
+    for (const e of events) {
+      if (e.t !== 'session.finished' || e.scope.kind !== 'merge') continue;
+      const session = `${e.runId}:${e.sessionId ?? 'anonymous'}`;
+      const key = `${session}:${e.segment}`;
+      if (segments.has(key)) continue;
+      segments.add(key);
+      sessions.add(e.sessionId === null ? key : session);
+      addSegment(total, e as SessionFinished);
+    }
+  }
+  total.sessions = sessions.size;
   return total.sessions === 0 ? null : total;
 }
 

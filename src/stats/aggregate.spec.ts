@@ -8,6 +8,7 @@ import {
   calibrate,
   groupStats,
   improveSummary,
+  mergeSummary,
   percentile,
   planningSummary,
   verifySummary,
@@ -198,6 +199,107 @@ describe('improveSummary', () => {
   it('is null without an improve session with stats', () => {
     expect(improveSummary([])).toBeNull();
     expect(improveSummary([event(improveFinishedFields('reported', []))])).toBeNull();
+  });
+});
+
+describe('improveSummary from session events', () => {
+  const event = (fields: Record<string, unknown>): SpecrunEvent =>
+    EventSchema.parse(JSON.parse(eventLine(fields)));
+  const sessionFinished = (
+    kind: 'improve' | 'merge',
+    sessionId: string | null,
+    segment: number,
+    runId = 'r1',
+  ): SpecrunEvent =>
+    event({
+      t: 'session.finished',
+      runId,
+      scope: { kind },
+      sessionId,
+      segment,
+      outcome: 'completed',
+      turns: 10,
+      peakContext: segment === 0 ? 50_000 : 70_000,
+      inputTokens: 100,
+      outputTokens: 200,
+      cacheRead: 300,
+      cacheWrite: 400,
+      costUsd: 1,
+      durationMs: 1000,
+    });
+
+  it('gives the same totals for a new log as for the legacy one', () => {
+    const s = improveSummary([
+      sessionFinished('improve', 's-improve', 0),
+      sessionFinished('improve', 's-improve', 1),
+      event({ ...improveFinishedFields('reported', []), sessionId: 's-improve' }),
+    ]);
+    expect(s).toEqual({
+      sessions: 1,
+      turns: 20,
+      inputTokens: 200,
+      outputTokens: 400,
+      cacheRead: 600,
+      cacheWrite: 800,
+      peakContext: 70_000,
+      costUsd: 2,
+    });
+  });
+
+  it('counts a session of a mixed log once and an anonymous segment as one', () => {
+    const s = improveSummary([
+      sessionFinished('improve', 's-improve', 0),
+      sessionFinished('improve', null, 0),
+      sessionFinished('merge', 's-merge', 0),
+      event(improveFinishedFields('reported', [], IMPROVE_STATS)),
+      event({ ...improveFinishedFields('failed', [], IMPROVE_STATS), sessionId: 's-old' }),
+    ]);
+    expect(s?.sessions).toBe(3);
+    expect(s?.turns).toBe(10 + 10 + 24);
+  });
+});
+
+describe('mergeSummary', () => {
+  const finished = (sessionId: string, segment: number, runId = 'r1'): SpecrunEvent =>
+    EventSchema.parse(
+      JSON.parse(
+        eventLine({
+          t: 'session.finished',
+          runId,
+          scope: { kind: 'merge' },
+          sessionId,
+          segment,
+          outcome: 'completed',
+          turns: 5,
+          peakContext: 40_000,
+          inputTokens: 10,
+          outputTokens: 20,
+          cacheRead: 30,
+          cacheWrite: 40,
+          costUsd: 0.5,
+          durationMs: 1000,
+        }),
+      ),
+    );
+
+  it('counts a merge session copied into several logs once', () => {
+    const log = [finished('s-merge', 0), finished('s-merge', 1)];
+    const s = mergeSummary([log, log]);
+    expect(s).toEqual({
+      sessions: 1,
+      turns: 10,
+      inputTokens: 20,
+      outputTokens: 40,
+      cacheRead: 60,
+      cacheWrite: 80,
+      peakContext: 40_000,
+      costUsd: 1,
+    });
+    expect(mergeSummary([log, [finished('s-merge', 0, 'r2')]])?.sessions).toBe(2);
+  });
+
+  it('is null without merge sessions', () => {
+    expect(mergeSummary([[], []])).toBeNull();
   });
 });
 

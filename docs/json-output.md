@@ -32,12 +32,17 @@ the archive predates it.
 `accounts` has one entry per spec and Claude account (`account`, `segments`, `turns`, `costUsd`),
 summed over the `session.finished` events of the run log in the order accounts first appear; events
 without `account` count as `default` (MAD-12). Archived specs contribute nothing.
-`improve` has one entry per spec with improve sessions (IMD-20): every `improve.finished` event
-with `stats` is one session — failed and stopped ones included — summed into `sessions`, `turns`,
-`inputTokens`, `outputTokens`, `cacheRead`, `cacheWrite`, `costUsd` and the max
-`peakContext`. Only the run's last spec carries the stats of an improve session over several specs,
-so its cost counts once. Archived specs take it from `history.json`. Improve sessions are no task
-samples: `samples`, `groups`, `calibration` and `accounts` do not include them.
+`improve` has one entry per spec with improve sessions (IMD-20, DSD-15): it sums the improve-scope
+`session.finished` events of the run log (`sessions` = distinct session ids, an anonymous segment
+counts as one) into `turns`, `inputTokens`, `outputTokens`, `cacheRead`, `cacheWrite`, `costUsd` and
+the max `peakContext`. Legacy `improve.finished` events with `stats` count too when their session
+has no improve-scope `session.finished`. Archived specs take it from `history.json`.
+`merge` is `null` or one summary of the merge sessions of `run --all` with the same fields as an
+`improve` entry (without `spec`): merge-scope `session.finished` events of the live specs' logs,
+deduped by `runId`, `sessionId` and `segment` because every spec log holds a copy; `sessions` =
+distinct `runId` + `sessionId`. Archived specs and `history.json` contribute nothing. Improve and
+merge sessions are no task samples: `samples`, `groups`, `calibration` and `accounts` do not
+include them.
 
 ```json
 {
@@ -130,7 +135,8 @@ samples: `samples`, `groups`, `calibration` and `accounts` do not include them.
         }
       ]
     }
-  ]
+  ],
+  "merge": null
 }
 ```
 
