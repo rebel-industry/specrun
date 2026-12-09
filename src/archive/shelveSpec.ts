@@ -11,7 +11,7 @@ import {
   type ArchiveDeps,
   type WrittenArchive,
 } from './archiveSpec.js';
-import { targetBranch } from './closeSpec.js';
+import { targetBranch } from '../merge/verifiedMerge.js';
 import { archiveRoot, refuseShelved } from './history.js';
 
 export interface ShelveOptions {

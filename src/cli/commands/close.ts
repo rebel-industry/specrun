@@ -22,7 +22,7 @@ import { isProcessAlive } from '../../runner/lock.js';
 import { withAbortOnSignal, type SignalSource } from '../abortOnSignal.js';
 import { machineVerifyLock, type CliDeps } from '../cliDeps.js';
 import { openTasks } from '../afterRun.js';
-import { conflictResolvers } from '../conflictSession.js';
+import { claudeCodeResolver } from '../claudeCodeResolver.js';
 import { stepDuration } from '../eventLines.js';
 import { offerImprove } from '../offerImprove.js';
 import { createRunExecutor } from '../runExecutor.js';
@@ -48,7 +48,7 @@ export function progressLine(step: CloseStep): string {
     case 'resolve':
       return (
         `conflicts in ${step.conflicts.join(', ')} — starting Claude Code to resolve them ` +
-        `(exit it when the merge is committed)`
+        `(exit it when the conflicts are resolved; specrun commits the merge)`
       );
     case 'verify':
       return `verify after the merge: ${step.steps.join(' → ')} …`;
@@ -108,6 +108,7 @@ function closeDepsOf(
   overrides: CloseOverrides,
   signal?: AbortSignal,
 ): CloseDeps {
+  const resolver = claudeCodeResolver(repoRoot, config, deps);
   return {
     repoRoot,
     config,
@@ -117,7 +118,7 @@ function closeDepsOf(
     verifyLock: machineVerifyLock(deps),
     ...(signal === undefined ? {} : { signal }),
     onProgress: (step: CloseStep) => deps.stdout(`${progressLine(step)}\n`),
-    ...conflictResolvers(repoRoot, config, deps),
+    ...(resolver === null ? {} : { resolver }),
   };
 }
 

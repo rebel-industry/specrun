@@ -17,10 +17,11 @@ import { SpecSchema } from '../spec/specSchema.js';
 import { deviationId } from '../stats/aggregate.js';
 import type { VerifyLock } from '../verify/verifyLock.js';
 import { archiveSpec, type ArchiveDeps, type ArchiveResult } from './archiveSpec.js';
+import type { Resolver } from '../merge/resolver.js';
+import { targetBranch, verifiedMerge } from '../merge/verifiedMerge.js';
 import {
-  mergeInto,
-  targetBranch,
-  type CloseDeps,
+  closeMergeInput,
+  mergedOrCancelled,
   type CloseStep,
   type MergeResult,
 } from './closeSpec.js';
@@ -45,8 +46,8 @@ export type UnshelveStep =
 export interface UnshelveDeps extends ArchiveDeps {
   /** Before the slow steps, so a terminal shows what runs. */
   onProgress?: (step: UnshelveStep) => void;
-  /** As for close: resolves a conflicted merge; without it a conflict aborts the merge. */
-  resolveConflicts?: NonNullable<CloseDeps['resolveConflicts']>;
+  /** As for close: resolves a merge's conflicts; without it a conflict aborts the merge. */
+  resolver?: Resolver;
   /** As for close: the merge verify takes turns with the other verifies on the machine. */
   verifyLock?: VerifyLock;
   /** CTD-13: as for close, aborts the wait for the verify lock. */
@@ -357,10 +358,21 @@ export async function unshelveSpec(
   };
   if (!options.merge) return { ...result, closed: null };
 
-  const merged = await mergeInto(
-    { branch, into, again: `specrun close ${name}`, logName: name, specs: [name] },
-    await projectsOnBranch(git, branch, relDir),
-    deps,
+  const merged = mergedOrCancelled(
+    await verifiedMerge(
+      closeMergeInput(
+        {
+          branch,
+          into,
+          again: `specrun close ${name}`,
+          logName: name,
+          specs: [name],
+          projects: await projectsOnBranch(git, branch, relDir),
+        },
+        deps,
+      ),
+      deps,
+    ),
   );
   deps.onProgress?.({ step: 'archive', spec: name });
   const archive = await archiveSpec(

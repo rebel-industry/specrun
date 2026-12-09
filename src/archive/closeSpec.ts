@@ -1,20 +1,18 @@
 import { join } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { refuseProposedAdrs } from '../adr/proposedAdrs.js';
-import { createGit, type Git } from '../git/git.js';
+import { createGit } from '../git/git.js';
+import type { Resolver } from '../merge/resolver.js';
+import {
+  verifiedMerge,
+  type MergeStep,
+  type VerifiedMergeInput,
+  type VerifiedMergeResult,
+} from '../merge/verifiedMerge.js';
 import { specWorkspace, SHARED_BRANCH } from '../workspace/specWorkspace.js';
-import { PROTECTED_BRANCHES } from '../git/worktree.js';
-import { resolveIndexConflict } from '../index/resolveIndexConflict.js';
 import { loadSpec } from '../spec/loadSpec.js';
 import { specProjects } from '../spec/specProjects.js';
-import {
-  runVerify,
-  finalVerifySteps,
-  type ProjectScope,
-  type VerifyResult,
-  type VerifyStepResult,
-} from '../verify/verify.js';
-import type { Lock } from '../runner/lock.js';
+import type { ProjectScope } from '../verify/verify.js';
 import type { VerifyLock } from '../verify/verifyLock.js';
 import { archiveSpec, type ArchiveDeps, type ArchiveResult } from './archiveSpec.js';
 import { refuseShelved } from './history.js';
@@ -38,62 +36,20 @@ export interface CloseDeps extends ArchiveDeps {
   /** Before the slow steps, so a terminal shows what runs. */
   onProgress?: (step: CloseStep) => void;
   /**
-   * Resolves a conflicted merge left in progress in `cwd` and commits it (e.g. a Claude Code
-   * session on this terminal). Without it a conflicting merge is aborted.
+   * Resolves the conflicts of a merge (e.g. a Claude Code session on this terminal); the merge
+   * commits it. Without one a conflicting merge is aborted.
    */
-  resolveConflicts?: (conflict: MergeConflict) => Promise<void>;
+  resolver?: Resolver;
   /** CTD-11: the merge verify takes turns with the other verifies on the machine. Default: none. */
   verifyLock?: VerifyLock;
   /** CTD-13: aborts the wait for the verify lock (Ctrl-C); a running verify step is not aborted. */
   signal?: AbortSignal;
 }
 
-export interface MergeConflict {
-  branch: string;
-  into: string;
-  /** Files with conflict markers, relative to `cwd`. */
-  conflicts: string[];
-  cwd: string;
-  /** The command that resumes the close after a fix by hand. */
-  again: string;
-  /** MRD-7: the projects of the merged spec(s); null for every project. */
-  projects: readonly string[] | null;
-}
+export type CloseStep = MergeStep | { step: 'archive'; spec: string };
 
-export type CloseStep =
-  | { step: 'merge'; branch: string; into: string; commits: number }
-  | { step: 'resolve'; branch: string; into: string; conflicts: string[] }
-  | { step: 'verify'; steps: string[] }
-  /** CTD-10: the merge verify waits for another specrun's verify (`pid`). */
-  | { step: 'verify-wait'; pid: number }
-  | { step: 'verify-unlocked'; message: string }
-  | { step: 'verify-step'; finished: VerifyStepResult }
-  | { step: 'archive'; spec: string };
-
-export interface MergeResult {
-  branch: string;
-  into: string;
-  /** `already`: the branch was merged before (e.g. by hand), nothing to merge. */
-  merge: 'already' | 'merge-commit';
-  commits: number;
-  /** Files whose conflicts `resolveConflicts` resolved; empty for a clean merge. */
-  resolved: string[];
-  /**
-   * TGD-2: null when HEAD was an ancestor of the branch (the merge commit has the branch tip's tree,
-   * the one the last task verified) or nothing was merged.
-   */
-  verify: VerifyResult | null;
-  /** TGD-3: the spec tags set on the merge point; `[]` with `tagOnClose: false`. */
-  tags: SpecTag[];
-}
-
-export interface SpecTag {
-  /** `spec/<spec>`. */
-  tag: string;
-  commit: string;
-  /** TGD-5: where an existing tag pointed before it was moved; null when new or already there. */
-  movedFrom: string | null;
-}
+/** The merge part of a close: what the verified merge reports for a merge it made or found. */
+export type MergeResult = Extract<VerifiedMergeResult, { kind: 'merged' }>;
 
 export interface CloseResult extends MergeResult {
   archive: ArchiveResult;
@@ -105,20 +61,55 @@ export interface CloseResult extends MergeResult {
   unreviewed: Unreviewed;
 }
 
-/** `--into`, else the main checkout's branch, else (checkout on the spec branch) main / master. */
-export async function targetBranch(
-  into: string | undefined,
-  current: string | null,
-  branch: string,
-  branchExists: (name: string) => Promise<boolean>,
-): Promise<string> {
-  if (into !== undefined) return into;
-  // `"worktree": false` leaves the checkout on the spec branch; the base is main / master then.
-  if (current !== null && current !== branch) return current;
-  for (const name of PROTECTED_BRANCHES) if (await branchExists(name)) return name;
-  throw new SpecrunError('git-failed', `No branch to merge ${branch} into`, [
-    'name one with --into <branch>',
-  ]);
+/** What tells the merges of close, close --all and unshelve apart (VMD-7). */
+export interface CloseMerge {
+  /** The branch merged; also how messages name it. */
+  branch: string;
+  /** `--into`; default the main checkout's branch. */
+  into: string | undefined;
+  /** The command that resumes after a fix. */
+  again: string;
+  /** Folder of the verify log under `.specrun/logs`. */
+  logName: string;
+  /** TGD-3: the specs whose tag `spec/<spec>` goes on the merge point. */
+  specs: readonly string[];
+  /** MRD-7: whose checks verify the merged tree. */
+  projects: ProjectScope;
+}
+
+/** VMD-7: the verified merge input of a close-like command; a red verify keeps the merge. */
+export function closeMergeInput(merge: CloseMerge, deps: CloseDeps): VerifiedMergeInput {
+  const { branch, again } = merge;
+  const { signal, onProgress } = deps;
+  return {
+    cwd: deps.repoRoot,
+    ref: branch,
+    label: branch,
+    target: { kind: 'pick', into: merge.into },
+    mode: 'merge-commit',
+    projects: merge.projects,
+    onRed: {
+      kind: 'keep',
+      hint: `the merge is kept and nothing is archived — fix and commit, then run ${again} again`,
+    },
+    again,
+    byHand: `merge it by hand (git merge ${branch}), then run ${again} again`,
+    resolver: deps.resolver ?? null,
+    verifyLock: deps.verifyLock,
+    ...(signal === undefined ? {} : { signal }),
+    tags: merge.specs,
+    logFile: join(deps.repoRoot, '.specrun', 'logs', merge.logName, 'close-verify.log'),
+    ...(onProgress === undefined ? {} : { onProgress }),
+  };
+}
+
+/** A close goes on only after a merge; an ended one merged nothing and ends the close. */
+export function mergedOrCancelled(result: VerifiedMergeResult): MergeResult {
+  if (result.kind === 'merged') return result;
+  if (result.how === 'interrupted') {
+    throw new SpecrunError('cancelled', 'verify wait interrupted — nothing merged');
+  }
+  throw new SpecrunError('cancelled', `the merge ended (${result.how}) — nothing merged`);
 }
 
 /** Where a closable spec lives. */
@@ -218,10 +209,21 @@ export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise
   const proposedAdrs = refuseProposedAdrs([{ spec: name, ids: work.proposedAdrs }], options.force);
   await refuseDirty(worktree, deps);
 
-  const merged = await mergeInto(
-    { branch, into: options.into, again: `specrun close ${name}`, logName: name, specs: [name] },
-    specProjects(loaded.spec),
-    deps,
+  const merged = mergedOrCancelled(
+    await verifiedMerge(
+      closeMergeInput(
+        {
+          branch,
+          into: options.into,
+          again: `specrun close ${name}`,
+          logName: name,
+          specs: [name],
+          projects: specProjects(loaded.spec),
+        },
+        deps,
+      ),
+      deps,
+    ),
   );
 
   deps.onProgress?.({ step: 'archive', spec: name });
@@ -233,187 +235,4 @@ export async function closeSpec(options: CloseOptions, deps: CloseDeps): Promise
     deletedBranch = branch;
   }
   return { ...merged, archive, deletedBranch, proposedAdrs, unreviewed };
-}
-
-export interface MergeTarget {
-  branch: string;
-  /** Branch to merge into; default the main checkout's current one. */
-  into: string | undefined;
-  /** The command that resumes after a fix. */
-  again: string;
-  logName: string;
-  /** TGD-3: the specs whose tag `spec/<spec>` goes on the merge point. */
-  specs: readonly string[];
-}
-
-/**
- * Merges `branch` into the target (`into`, else the main checkout's branch) with a merge commit
- * (TGD-1), verifies a merge whose tree no task verified with the checks of `projects` (MRD-7; red
- * keeps the merge and throws) and tags the merge point for every spec (TGD-3).
- */
-export async function mergeInto(
-  target: MergeTarget,
-  projects: ProjectScope,
-  deps: CloseDeps,
-): Promise<MergeResult> {
-  const { branch, into: intoOption, again, logName, specs } = target;
-  const { repoRoot, config } = deps;
-  const git = createGit(repoRoot, deps.run);
-  const current = await git.currentBranch();
-  const into = await targetBranch(intoOption, current, branch, (b) => git.branchExists(b));
-  if (into === branch) {
-    throw new SpecrunError('git-failed', `Cannot merge ${branch} into itself`);
-  }
-  if (!(await git.branchExists(into))) {
-    throw new SpecrunError('git-failed', `Branch ${into} does not exist`);
-  }
-  if (into !== current) await git.switchBranch(into, 'HEAD');
-
-  let merge: CloseResult['merge'] = 'already';
-  const commits = await git.countCommits('HEAD', branch);
-  let verify: VerifyResult | null = null;
-  let resolved: string[] = [];
-  let held: Lock | null = null;
-  try {
-    if (commits > 0) {
-      // TGD-2: then the merge commit gets the branch tip's tree, which the last task verified.
-      const tipTree = await git.isAncestor('HEAD', branch);
-      // CTD-13: the wait comes before the merge, so an interrupt leaves the repo untouched.
-      held = tipTree ? null : await acquireMergeVerifyLock(deps);
-      deps.onProgress?.({ step: 'merge', branch, into, commits });
-      // Kept even without a resolver: a conflict in the generated index alone needs none (IXD-12).
-      const merged = await git.merge(branch, 'no-ff', 'keep');
-      const byHand = `merge it by hand (git merge ${branch}), then run ${again} again`;
-      if (!merged.ok && !merged.kept) {
-        throw new SpecrunError('git-failed', `Merging ${branch} into ${into} failed (aborted)`, [
-          ...merged.error.split('\n').slice(-10),
-          byHand,
-        ]);
-      }
-      if (!merged.ok) {
-        const left = await resolveIndexConflict(repoRoot, config, git, merged.conflicts);
-        if (left.length > 0 && deps.resolveConflicts === undefined) {
-          await git.abortMerge();
-          throw new SpecrunError('git-failed', `Merging ${branch} into ${into} failed (aborted)`, [
-            `conflicted: ${left.join(', ')}`,
-            byHand,
-          ]);
-        }
-        if (left.length > 0 && deps.resolveConflicts !== undefined) {
-          const conflict = { branch, into, conflicts: left, cwd: repoRoot, again, projects };
-          deps.onProgress?.({ step: 'resolve', branch, into, conflicts: left });
-          await resolveMerge(conflict, deps.resolveConflicts, deps);
-          resolved = left;
-        }
-      }
-      merge = 'merge-commit';
-
-      if (!tipTree) {
-        const steps = finalVerifySteps(config, projects);
-        const takenLock = held;
-        held = null;
-        deps.onProgress?.({ step: 'verify', steps: steps.map((step) => step.name) });
-        verify = await runVerify({
-          steps,
-          cwd: repoRoot,
-          logFile: join(repoRoot, '.specrun', 'logs', logName, 'close-verify.log'),
-          run: deps.run,
-          onStep: (finished) => deps.onProgress?.({ step: 'verify-step', finished }),
-          ...(takenLock === null ? {} : { lock: () => Promise.resolve(takenLock) }),
-        });
-        if (!verify.ok) {
-          throw new SpecrunError(
-            'spec-invalid',
-            `Verify failed after merging ${branch} into ${into}`,
-            [
-              ...verify.summary.split('\n'),
-              `the merge is kept and nothing is archived — fix and commit, then run ${again} again`,
-            ],
-          );
-        }
-      }
-    }
-
-    const tags = config.tagOnClose ? await tagMergePoint(git, branch, specs) : [];
-    return { branch, into, merge, commits, resolved, verify, tags };
-  } finally {
-    // Only set when the merge or the conflict resolution ended before the verify took it over.
-    held?.release();
-  }
-}
-
-/** TGD-4/TGD-5: sets `spec/<spec>` on the merge point, moving a tag that points elsewhere. */
-async function tagMergePoint(
-  git: Git,
-  branch: string,
-  specs: readonly string[],
-): Promise<SpecTag[]> {
-  const commit = await git.mergePoint(branch);
-  if (commit === null) {
-    throw new SpecrunError('git-failed', `${branch} is not merged into HEAD — nothing to tag`);
-  }
-  const tags: SpecTag[] = [];
-  for (const spec of specs) {
-    const tag = `spec/${spec}`;
-    const current = await git.tagTarget(tag);
-    if (current !== commit) await git.setTag(tag, commit);
-    tags.push({ tag, commit, movedFrom: current === commit ? null : current });
-  }
-  return tags;
-}
-
-/** Waits for the machine's verify lock; an abort ends the close before anything is merged. */
-async function acquireMergeVerifyLock(deps: CloseDeps): Promise<Lock | null> {
-  const { verifyLock, signal, onProgress } = deps;
-  if (verifyLock === undefined) return null;
-  try {
-    return await verifyLock.acquire({
-      ...(signal === undefined ? {} : { signal }),
-      onWait: (pid) => onProgress?.({ step: 'verify-wait', pid }),
-      onWarning: (message) => onProgress?.({ step: 'verify-unlocked', message }),
-    });
-  } catch (error) {
-    if (error instanceof Error && error.name === 'AbortError') {
-      throw new SpecrunError('cancelled', 'verify wait interrupted — nothing merged');
-    }
-    throw error;
-  }
-}
-
-/**
- * Hands the conflicted merge to `resolve`, then checks it ended in a commit of the branch on a
- * clean tree. A merge left unresolved is aborted, so the checkout is as it was before the close.
- */
-async function resolveMerge(
-  conflict: MergeConflict,
-  resolve: (conflict: MergeConflict) => Promise<void>,
-  deps: CloseDeps,
-): Promise<void> {
-  const { branch, into, again } = conflict;
-  const git = createGit(conflict.cwd, deps.run);
-  const byHand = `merge it by hand (git merge ${branch}), then run ${again} again`;
-  try {
-    await resolve(conflict);
-  } catch (error) {
-    await git.abortMerge();
-    throw error;
-  }
-  if ((await git.mergeInProgress()) || !(await git.isAncestor(branch, 'HEAD'))) {
-    await git.abortMerge();
-    throw new SpecrunError(
-      'git-failed',
-      `The conflicts merging ${branch} into ${into} were not resolved (aborted)`,
-      [`conflicted: ${conflict.conflicts.join(', ')}`, byHand],
-    );
-  }
-  if (!(await git.isClean())) {
-    throw new SpecrunError(
-      'checkout-dirty',
-      `The merge of ${branch} into ${into} is committed, but the checkout has changes`,
-      [
-        'the merge is kept and nothing is archived — commit or discard them, then run ' +
-          `${again} again (it re-runs no verify for an existing merge: run the checks yourself)`,
-      ],
-    );
-  }
 }

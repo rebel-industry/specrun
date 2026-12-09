@@ -10,7 +10,7 @@ import { runCommand } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
 import { withAbortOnSignal } from '../abortOnSignal.js';
 import { machineVerifyLock, type CliDeps } from '../cliDeps.js';
-import { conflictResolvers } from '../conflictSession.js';
+import { claudeCodeResolver } from '../claudeCodeResolver.js';
 import { offerImprove } from '../offerImprove.js';
 import { archiveLines, LIVING_DOCS_HINT } from './archive.js';
 import {
@@ -89,6 +89,7 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
     .action(async (name: string, flags: { into?: string; force?: boolean; merge: boolean }) => {
       const repoRoot = findRepoRoot(deps.cwd);
       const config = loadConfig(repoRoot);
+      const resolver = claudeCodeResolver(repoRoot, config, deps);
       const result = await withAbortOnSignal(
         (signal) =>
           unshelveSpec(
@@ -107,7 +108,7 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
               verifyLock: machineVerifyLock(deps),
               signal,
               onProgress: (step) => deps.stdout(`${progressLine(step)}\n`),
-              ...conflictResolvers(repoRoot, config, deps),
+              ...(resolver === null ? {} : { resolver }),
             },
           ),
         overrides.onSignal,

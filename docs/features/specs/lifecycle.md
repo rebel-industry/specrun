@@ -11,6 +11,8 @@ code:
   - src/archive/
   - src/cli/commands/archive.ts
   - src/cli/commands/close.ts
+  - src/cli/claudeCodeResolver.ts
+  - src/merge/conflictPrompt.ts
   - src/cli/settle.ts
   - src/cli/commands/shelve.ts
   - src/cli/commands/unshelve.ts
@@ -74,7 +76,7 @@ losing it. Design: [SRD-26, SRD-30, SRD-32, SRD-35, SRD-36](../../v1/README.md).
 - Every merge is a merge commit (`--no-ff`, never a fast-forward; per-task commits stay), followed by the configured check; a red check stops before archiving and tagging.
 - After a successful merge (also when the branch was already merged) the local tag `spec/<spec>` is set on the commit where the branch entered the target's history, moving an existing one; the report prints `git revert -m 1 spec/<spec>` to undo the spec. Tags are never pushed; shelve and `unshelve --no-merge` set none.
 - The wait for the machine-wide verify lock before a real merge can be interrupted (Ctrl-C): close and unshelve then end with `verify wait interrupted — nothing merged`, exit code 1, and the repo untouched.
-- On a terminal, a merge conflict while closing or unshelving starts a Claude Code session that resolves and commits it; then the check runs and the spec is archived. Exiting the session with the merge unresolved, or a conflict without a terminal, aborts the merge.
+- On a terminal, a merge conflict while closing or unshelving starts a Claude Code session that resolves and stages the conflicts; specrun then checks no conflict markers are left, commits the merge, runs the check and archives the spec. Exiting the session with conflict markers left, or a conflict without a terminal, aborts the merge.
 - Nothing is pushed except by shelve.
 - Archiving keeps run history so stats still cover the spec.
 - Archiving removes the spec's local verify logs (`.specrun/logs/<spec>/`); shelve keeps them because the spec comes back.

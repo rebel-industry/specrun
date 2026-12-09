@@ -14,7 +14,6 @@ import { HISTORY_FILE, readArchivedHistory, type History } from './history.js';
 import { shelveSpec } from './shelveSpec.js';
 import {
   unshelveSpec,
-  type UnshelveDeps,
   type UnshelveOptions,
   type UnshelveResult,
   type UnshelveStep,
@@ -95,7 +94,6 @@ async function shelved(
 
 async function unshelve(
   options: Partial<UnshelveOptions> = {},
-  resolveConflicts?: UnshelveDeps['resolveConflicts'],
 ): Promise<{ result: UnshelveResult; steps: UnshelveStep[] }> {
   const steps: UnshelveStep[] = [];
   const result = await unshelveSpec(
@@ -104,7 +102,6 @@ async function unshelve(
       ...deps,
       repoRoot: repo,
       onProgress: (step) => void steps.push(step),
-      ...(resolveConflicts === undefined ? {} : { resolveConflicts }),
     },
   );
   return { result, steps };
@@ -208,34 +205,25 @@ describe('unshelveSpec', () => {
     expect(git(repo, 'tag', '--list')).toBe('');
   });
 
-  it('tags the merge commit of a merging unshelve (TGD-3)', async () => {
+  it('keeps the merge but archives nothing when verify is red', async () => {
     await shelved();
-    const { result } = await unshelve();
-    const mergeCommit = git(repo, 'rev-parse', 'HEAD~1');
-    expect(git(repo, 'log', '-1', '--format=%s', mergeCommit)).toBe("Merge branch 'specrun/demo'");
-    expect(result.closed?.tags).toEqual([
-      { tag: 'spec/demo', commit: mergeCommit, movedFrom: null },
-    ]);
-    expect(git(repo, 'rev-parse', 'refs/tags/spec/demo^{commit}')).toBe(mergeCommit);
-  });
+    const red = ConfigSchema.parse({ verify: [{ name: 'typecheck', command: 'exit 1' }] });
 
-  it('hands a conflicting merge to the resolver, then archives', async () => {
-    await shelved();
-    writeFileSync(join(repo, 'feature.txt'), 'main\n');
-    git(repo, 'add', '-A');
-    git(repo, 'commit', '-q', '-m', 'feature on main');
-
-    const { result, steps } = await unshelve({}, (conflict) => {
-      writeFileSync(join(conflict.cwd, 'feature.txt'), 'main\nfeature\n');
-      git(conflict.cwd, 'add', 'feature.txt');
-      git(conflict.cwd, 'commit', '-q', '--no-edit');
-      return Promise.resolve();
+    await expect(
+      unshelveSpec(
+        { spec: 'demo', force: false, merge: true },
+        { ...deps, config: red, repoRoot: repo },
+      ),
+    ).rejects.toMatchObject({
+      code: 'spec-invalid',
+      summary: 'Verify failed after merging specrun/demo into main',
+      details: expect.arrayContaining([
+        'the merge is kept and nothing is archived — fix and commit, then run specrun close demo again',
+      ]) as unknown,
     });
-
-    expect(steps.map((s) => s.step)).toContain('resolve');
-    expect(result.closed).toMatchObject({ merge: 'merge-commit', resolved: ['feature.txt'] });
-    expect(readFileSync(join(repo, 'feature.txt'), 'utf8')).toBe('main\nfeature\n');
-    expect(git(repo, 'status', '--porcelain')).toBe('');
+    expect(git(repo, 'merge-base', '--is-ancestor', 'specrun/demo', 'HEAD')).toBe('');
+    expect(existsSync(join(repo, 'specrun', 'specs', 'demo', 'tasks.yaml'))).toBe(true);
+    expect(existsSync(join(repo, 'specrun', 'specs', 'archive', 'demo'))).toBe(false);
   });
 
   it('fetches a branch that only the remote still has', async () => {

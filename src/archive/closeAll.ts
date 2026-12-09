@@ -11,8 +11,10 @@ import {
 import { listSpecs } from '../spec/loadSpec.js';
 import { projectsOfSpecs } from '../spec/specProjects.js';
 import { archiveSpec, type ArchiveResult } from './archiveSpec.js';
+import { verifiedMerge } from '../merge/verifiedMerge.js';
 import {
-  mergeInto,
+  closeMergeInput,
+  mergedOrCancelled,
   refuseDirty,
   refuseDirtyBeforeOffer,
   type CloseDeps,
@@ -106,16 +108,21 @@ export async function closeAll(options: CloseAllOptions, deps: CloseDeps): Promi
   const proposedAdrs = options.force ? uniqueIds(found) : refuseProposedAdrs(found, false);
   await refuseDirty(worktree, deps);
 
-  const merged = await mergeInto(
-    {
-      branch: SHARED_BRANCH,
-      into: options.into,
-      again: 'specrun close --all',
-      logName: 'all',
-      specs: members,
-    },
-    projectsOfSpecs(root, config, members),
-    deps,
+  const merged = mergedOrCancelled(
+    await verifiedMerge(
+      closeMergeInput(
+        {
+          branch: SHARED_BRANCH,
+          into: options.into,
+          again: 'specrun close --all',
+          logName: 'all',
+          specs: members,
+          projects: projectsOfSpecs(root, config, members),
+        },
+        deps,
+      ),
+      deps,
+    ),
   );
 
   const archived: CloseAllResult['archived'] = [];

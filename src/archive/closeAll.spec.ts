@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { writeAdrOfSpecs } from '../../test/fixtures/adr.js';
@@ -78,22 +78,25 @@ describe('closeAll', () => {
     expect(git(repo, 'branch', '--list')).not.toContain('specrun/all');
   });
 
-  it('tags every member on the one merge commit', async () => {
-    const specs = join(shared, 'specrun', 'specs');
-    cpSync(join(specs, 'demo'), join(specs, 'billing'), { recursive: true });
-    writeFileSync(
-      join(specs, 'billing', 'events.jsonl'),
-      sharedRun.replace('"demo"', '"billing"') + doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1),
-    );
+  it('keeps the merge but archives nothing when verify is red', async () => {
     ranShared(doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1));
+    writeFileSync(join(repo, 'changelog.md'), '# Changelog\n');
+    git(repo, 'add', '-A');
+    git(repo, 'commit', '-q', '-m', 'docs: changelog');
+    const config = ConfigSchema.parse({ verify: [{ name: 'typecheck', command: 'exit 1' }] });
 
-    const result = await closeAll({ force: false }, { ...deps, repoRoot: repo });
-    const mergeCommit = git(repo, 'log', '--first-parent', '--merges', '-1', '--format=%H');
-    expect(result.archived.map((a) => a.spec).sort()).toEqual(['billing', 'demo']);
-    expect(result.tags.map((t) => t.tag).sort()).toEqual(['spec/billing', 'spec/demo']);
-    expect(result.tags.every((t) => t.commit === mergeCommit && t.movedFrom === null)).toBe(true);
-    expect(git(repo, 'rev-parse', 'refs/tags/spec/demo^{commit}')).toBe(mergeCommit);
-    expect(git(repo, 'rev-parse', 'refs/tags/spec/billing^{commit}')).toBe(mergeCommit);
+    await expect(
+      closeAll({ force: false }, { ...deps, config, repoRoot: repo }),
+    ).rejects.toMatchObject({
+      code: 'spec-invalid',
+      summary: 'Verify failed after merging specrun/all into main',
+      details: expect.arrayContaining([
+        'the merge is kept and nothing is archived — fix and commit, then run specrun close --all again',
+      ]) as unknown,
+    });
+    expect(git(repo, 'merge-base', '--is-ancestor', 'specrun/all', 'HEAD')).toBe('');
+    expect(existsSync(join(repo, 'specrun', 'specs', 'archive', 'demo'))).toBe(false);
+    expect(existsSync(shared)).toBe(true);
   });
 
   it('refuses while a run holds the lock', async () => {

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process';
-import { cpSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -276,13 +276,13 @@ describe('specrun close', () => {
       git(repo, 'commit', '-q', '-m', 'feat: shared on main');
     });
 
-    it('starts Claude Code on the conflict in a terminal and closes after its commit', async () => {
-      const launches: { args: readonly string[]; cwd: string | undefined }[] = [];
+    it('starts Claude Code on the conflict, then commits the merge it staged and archives', async () => {
+      const launches: { args: readonly string[]; cwd: string | undefined; marked: boolean }[] = [];
       const launch: InteractiveRunner = (_cmd, args, opts) => {
-        launches.push({ args, cwd: opts.cwd });
+        const marked = readFileSync(join(repo, 'shared.txt'), 'utf8').includes('<<<<<<<');
+        launches.push({ args, cwd: opts.cwd, marked });
         writeFileSync(join(repo, 'shared.txt'), 'main\nbranch\n');
         git(repo, 'add', 'shared.txt');
-        git(repo, 'commit', '-q', '--no-edit');
         return Promise.resolve({ code: 0, error: null });
       };
       const deps = { ...captureDeps(repo), interactive: true, claudeCode: { launch } };
@@ -290,11 +290,25 @@ describe('specrun close', () => {
       register(program, deps, { run, isAlive: () => false });
       await program.parseAsync(['node', 'specrun', 'close', 'demo']);
 
+      // The conflict did happen: the session saw the markers in the merge in progress.
       expect(launches).toHaveLength(1);
-      expect(launches[0]?.cwd).toBe(repo);
+      expect(launches[0]).toMatchObject({ cwd: repo, marked: true });
       expect(launches[0]?.args[0]).toContain('conflicts in: shared.txt');
+      expect(launches[0]?.args[0]).toContain('Do not commit');
+      const mergeCommit = 'HEAD~1';
+      expect(git(repo, 'log', '-1', '--format=%s', mergeCommit)).toBe(
+        'Merge specrun/demo into main',
+      );
+      expect(git(repo, 'log', '-1', '--format=%b', mergeCommit)).toContain(
+        'Conflicts resolved by a Claude Code session: shared.txt',
+      );
+      expect(git(repo, 'rev-list', '--parents', '-n', '1', mergeCommit).split(' ')).toHaveLength(3);
+      expect(git(repo, 'log', '-1', '--format=%s')).toBe('docs(demo): archive spec');
       const out = deps.out.join('');
-      expect(out).toContain('conflicts in shared.txt — starting Claude Code to resolve them');
+      expect(out).toContain(
+        'conflicts in shared.txt — starting Claude Code to resolve them ' +
+          '(exit it when the conflicts are resolved; specrun commits the merge)',
+      );
       expect(out).toContain(
         'Closed demo: merged specrun/demo into main (merge-commit, 2 commit(s), ' +
           'conflicts resolved in shared.txt)',
