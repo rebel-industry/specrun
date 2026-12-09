@@ -67,17 +67,21 @@ async function unshelve(
   answers: string[],
 ): Promise<{ out: string; prompts: string[]; launches: number }> {
   const scripted = createScriptedPrompter(answers);
-  const deps = { ...captureDeps(repo), interactive: true, prompter: () => scripted.prompter };
   let launches = 0;
-  const program = new Command('specrun');
-  register(program, deps, {
-    run,
-    isAlive: () => false,
+  const claudeCode = {
     launch: () => {
       launches += 1;
       return Promise.resolve({ code: 0, error: null });
     },
-  });
+  };
+  const deps = {
+    ...captureDeps(repo),
+    interactive: true,
+    prompter: () => scripted.prompter,
+    claudeCode,
+  };
+  const program = new Command('specrun');
+  register(program, deps, { run, isAlive: () => false });
   await program.parseAsync(['node', 'specrun', 'unshelve', 'demo', ...args]);
   return { out: deps.out.join(''), prompts: scripted.prompts, launches };
 }

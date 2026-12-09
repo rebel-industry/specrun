@@ -26,11 +26,7 @@ export function archiveLines(name: string, result: ArchiveResult): string[] {
   return lines;
 }
 
-export function register(
-  program: Command,
-  deps: CliDeps,
-  overrides: Pick<ImproveOverrides, 'launch'> = {},
-): void {
+export function register(program: Command, deps: CliDeps): void {
   program
     .command('archive')
     .description('Replace a finished spec by its README and run history under <specsDir>/archive')
@@ -44,10 +40,6 @@ export function register(
         { repoRoot, config, run: runCommand, now: deps.now, isAlive: isProcessAlive },
       );
       deps.stdout(`${[...archiveLines(name, result), LIVING_DOCS_HINT].join('\n')}\n`);
-      await offerImprove(
-        { repoRoot, config, archived: [name] },
-        deps,
-        overrides.launch === undefined ? {} : { launch: overrides.launch },
-      );
+      await offerImprove({ repoRoot, config, archived: [name] }, deps);
     });
 }

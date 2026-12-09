@@ -6,7 +6,7 @@ import {
   type UnshelveStep,
 } from '../../archive/unshelveSpec.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
-import { runCommand, runInteractive } from '../../process/run.js';
+import { runCommand } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
 import { withAbortOnSignal } from '../abortOnSignal.js';
 import { machineVerifyLock, type CliDeps } from '../cliDeps.js';
@@ -107,7 +107,7 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
               verifyLock: machineVerifyLock(deps),
               signal,
               onProgress: (step) => deps.stdout(`${progressLine(step)}\n`),
-              ...conflictResolvers(repoRoot, config, deps, overrides.launch ?? runInteractive),
+              ...conflictResolvers(repoRoot, config, deps),
             },
           ),
         overrides.onSignal,
@@ -116,7 +116,6 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
       if (result.closed === null) return;
       await offerImprove({ repoRoot, config, archived: [name] }, deps, {
         ...(overrides.run === undefined ? {} : { run: overrides.run }),
-        ...(overrides.launch === undefined ? {} : { launch: overrides.launch }),
       });
     });
 }

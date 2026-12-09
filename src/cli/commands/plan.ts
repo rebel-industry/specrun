@@ -18,22 +18,15 @@ import {
 import { readPlanCommitMessage } from '../../plan/planCommit.js';
 import { planLaunchArgs, renderPlanContext } from '../../plan/planContext.js';
 import { createPlanFolder, resolvePlanFolder } from '../../plan/specFolder.js';
-import {
-  runCommand,
-  runInteractive,
-  type InteractiveRunner,
-  type ProcessRunner,
-} from '../../process/run.js';
+import { runCommand, type ProcessRunner } from '../../process/run.js';
 import { formatTokens } from '../../progress/renderProgress.js';
 import { loadSpec, SPEC_FILE } from '../../spec/loadSpec.js';
-import { accountForSession, type SessionAccountSeams } from '../accountsFor.js';
+import { openClaudeCode } from '../claudeCodeSession.js';
 import type { CliDeps } from '../cliDeps.js';
 import { specWorkspace } from '../../workspace/specWorkspace.js';
 
-/** Seams for tests: the Claude Code process, git, the exit code, the session id and the config dir. */
+/** Seams for tests: git, the exit code, the session id and the config dir. */
 export interface PlanOverrides {
-  launch?: InteractiveRunner;
-  accounts?: SessionAccountSeams;
   run?: ProcessRunner;
   setExitCode?: (code: number) => void;
   newSessionId?: () => string;
@@ -127,19 +120,16 @@ export async function runPlan(
     deps.stdout(`${context}\n---\n\n${message}\n`);
     return 0;
   }
-  if (!deps.interactive) {
-    throw new SpecrunError('terminal-required', 'specrun plan needs a terminal', [
-      'run it in a terminal, or use --print for the text',
-    ]);
-  }
-
-  // MAD-15: the token is resolved before anything is written; an error ends the command here.
-  const account = await accountForSession(
-    repoRoot,
-    config,
-    flags.account,
+  // MAD-15: the terminal and the token are checked before anything is written.
+  const session = await openClaudeCode(
+    {
+      repoRoot,
+      config,
+      command: 'specrun plan',
+      printHint: 'use --print for the text',
+      account: flags.account,
+    },
     deps,
-    overrides.accounts,
   );
 
   if (folder.created) createPlanFolder(folder);
@@ -149,16 +139,7 @@ export async function runPlan(
   rmSync(commitMessageFile, { force: true });
   deps.stdout(`Planning ${spec} with Claude — context in ${relative(repoRoot, contextFile)}\n`);
 
-  const result = await (overrides.launch ?? runInteractive)('claude', args, {
-    cwd: repoRoot,
-    env: account.env ?? deps.env,
-  });
-  if (result.error !== null) {
-    throw new SpecrunError('claude-missing', 'Could not start claude', [
-      result.error,
-      'install Claude Code (https://claude.com/claude-code), or use --print',
-    ]);
-  }
+  const result = await session.start(args, { cwd: repoRoot, fallback: 'use --print' });
 
   const metrics = readMetrics(sessionId, overrides, deps);
   createEventStore({

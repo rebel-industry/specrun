@@ -17,7 +17,6 @@ import { doneTask } from '../../../test/fixtures/taskEvents.js';
 import { readArchivedHistories } from '../../archive/history.js';
 import { ConfigSchema } from '../../config/configSchema.js';
 import { readEvents } from '../../events/eventStore.js';
-import type { UsageSnapshot } from '../../limits/usage.js';
 import { runCommand, type InteractiveResult, type ProcessRunner } from '../../process/run.js';
 import { register } from './review.js';
 
@@ -73,17 +72,6 @@ function writeAccounts(): void {
 
 const TOKEN_ENV = { LOREM_TOKEN: 'lorem-token', IPSUM_TOKEN: 'ipsum-token' };
 
-const NOW = new Date('2026-01-01T10:00:00.000Z');
-const usage = (session: number, weekly: number): UsageSnapshot => ({
-  session: { leftPercent: session, resetsAt: new Date(NOW.getTime() + 80 * 60_000) },
-  weekly: { leftPercent: weekly, resetsAt: new Date(NOW.getTime() + 2 * 86_400_000) },
-  source: 'probe',
-  at: NOW,
-  rejected: false,
-});
-type ProbeByToken = Readonly<Record<string, UsageSnapshot>>;
-const HEALTHY: ProbeByToken = { 'lorem-token': usage(80, 60), 'ipsum-token': usage(80, 60) };
-
 async function review(
   args: string[],
   {
@@ -91,7 +79,6 @@ async function review(
     result = { code: 0, error: null } as InteractiveResult,
     answers = [] as string[],
     env = {} as Record<string, string>,
-    probes = HEALTHY,
     // No git here: every git call fails, so commits and branches are simply unknown.
     run = (() =>
       Promise.resolve({ code: 128, stdout: '', stderr: 'no git', durationMs: 0 })) as ProcessRunner,
@@ -104,24 +91,23 @@ async function review(
   prompts: string[];
 }> {
   const scripted = createScriptedPrompter(answers);
-  const deps = { ...captureDeps(dir), interactive, env, prompter: () => scripted.prompter };
   const launches: Launch[] = [];
-  const exit: number[] = [];
-  const program = new Command('specrun');
-  register(program, deps, {
-    run,
-    launch: (cmd, launchArgs, opts) => {
-      launches.push({ cmd, args: launchArgs, cwd: opts.cwd, env: opts.env });
+  const claudeCode = {
+    launch: (cmd: string, launchArgs: readonly string[], opts: { cwd?: string; env?: unknown }) => {
+      launches.push({ cmd, args: launchArgs, cwd: String(opts.cwd), env: opts.env });
       return Promise.resolve(result);
     },
-    setExitCode: (code) => void exit.push(code),
-    accounts: {
-      probe: ({ env: probeEnv }) => {
-        const token = probeEnv?.['CLAUDE_CODE_OAUTH_TOKEN'];
-        return Promise.resolve(token === undefined ? null : (probes[token] ?? null));
-      },
-    },
-  });
+  };
+  const deps = {
+    ...captureDeps(dir),
+    interactive,
+    env,
+    prompter: () => scripted.prompter,
+    claudeCode,
+  };
+  const exit: number[] = [];
+  const program = new Command('specrun');
+  register(program, deps, { run, setExitCode: (code) => void exit.push(code) });
   await program.parseAsync(['node', 'specrun', 'review', ...args]);
   return {
     launches,
@@ -359,79 +345,17 @@ describe('specrun review', () => {
     expect(git('status', '--porcelain')).toBe('');
   });
 
-  it('explains a missing claude binary', async () => {
-    await expect(
-      review([], { result: { code: -1, error: 'spawn claude ENOENT' } }),
-    ).rejects.toThrow('Could not start claude');
+  it('fails on an unknown account without launching', async () => {
+    writeAccounts();
+    await expect(review(['--account', 'dolor'], { env: TOKEN_ENV })).rejects.toMatchObject({
+      code: 'account-unknown',
+    });
   });
 
-  describe('accounts', () => {
-    const tokenOf = (env: unknown): unknown =>
-      (env as Record<string, string | undefined>)['CLAUDE_CODE_OAUTH_TOKEN'];
-
-    it('launches on the priority account', async () => {
-      writeAccounts();
-      const { launches } = await review([], { env: TOKEN_ENV, answers: ['n'] });
-      expect(tokenOf(launches[0]?.env)).toBe('lorem-token');
-    });
-
-    it('--account picks another one', async () => {
-      writeAccounts();
-      const { launches } = await review(['--account', 'ipsum'], { env: TOKEN_ENV, answers: ['n'] });
-      expect(tokenOf(launches[0]?.env)).toBe('ipsum-token');
-    });
-
-    it('moves on when the priority account is out for the week', async () => {
-      writeAccounts();
-      const { launches, out, err } = await review([], {
-        env: TOKEN_ENV,
-        answers: ['n'],
-        probes: { 'lorem-token': usage(80, 2), 'ipsum-token': usage(80, 60) },
-      });
-      expect(tokenOf(launches[0]?.env)).toBe('ipsum-token');
-      expect(out).toContain('Using account ipsum — lorem: week 2% left (resets in 2d 0h)');
-      expect(err).toContain('Checking account usage…');
-    });
-
-    it('starts nothing when no account has capacity', async () => {
-      writeAccounts();
-      const result = review([], {
-        env: TOKEN_ENV,
-        probes: { 'lorem-token': usage(80, 2), 'ipsum-token': usage(4, 60) },
-      });
-      await expect(result).rejects.toMatchObject({
-        code: 'account-none',
-        details: [
-          'lorem: week 2% left (resets in 2d 0h)',
-          'ipsum: 5h 4% left (resets in 1h 20m)',
-          'use --account <name> to start anyway',
-        ],
-      });
-    });
-
-    it('--account starts on a low account with a warning', async () => {
-      writeAccounts();
-      const { launches, err } = await review(['--account', 'lorem'], {
-        env: TOKEN_ENV,
-        answers: ['n'],
-        probes: { 'lorem-token': usage(80, 2) },
-      });
-      expect(tokenOf(launches[0]?.env)).toBe('lorem-token');
-      expect(err).toContain('warning: account lorem: week 2% left (resets in 2d 0h)');
-    });
-
-    it('fails on an unknown account without launching', async () => {
-      writeAccounts();
-      await expect(review(['--account', 'dolor'], { env: TOKEN_ENV })).rejects.toMatchObject({
-        code: 'account-unknown',
-      });
-    });
-
-    it('--print resolves no token', async () => {
-      writeAccounts();
-      const { launches, out } = await review(['--print', '--account', 'dolor']);
-      expect(launches).toEqual([]);
-      expect(out).not.toContain('token');
-    });
+  it('--print resolves no token', async () => {
+    writeAccounts();
+    const { launches, out } = await review(['--print', '--account', 'dolor']);
+    expect(launches).toEqual([]);
+    expect(out).not.toContain('token');
   });
 });

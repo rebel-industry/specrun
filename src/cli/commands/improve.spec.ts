@@ -86,21 +86,25 @@ async function improve(
   } = {},
 ): Promise<{ launches: Launch[]; exit: number[]; out: string; prompts: string[] }> {
   const scripted = createScriptedPrompter(answers);
-  const deps = { ...captureDeps(dir), interactive, env, prompter: () => scripted.prompter };
   const launches: Launch[] = [];
-  const exit: number[] = [];
-  const program = new Command('specrun');
-  register(program, deps, {
-    launch: (cmd, launchArgs, opts) => {
-      launches.push({ cmd, args: launchArgs, cwd: opts.cwd, env: opts.env });
+  const claudeCode = {
+    launch: (cmd: string, launchArgs: readonly string[], opts: { cwd?: string; env?: unknown }) => {
+      launches.push({ cmd, args: launchArgs, cwd: String(opts.cwd), env: opts.env });
       onLaunch();
       return Promise.resolve(result);
     },
-    setExitCode: (code) => void exit.push(code),
-    accounts: {
-      probe: () => Promise.resolve(usage),
-    },
-  });
+    accounts: { probe: () => Promise.resolve(usage) },
+  };
+  const deps = {
+    ...captureDeps(dir),
+    interactive,
+    env,
+    prompter: () => scripted.prompter,
+    claudeCode,
+  };
+  const exit: number[] = [];
+  const program = new Command('specrun');
+  register(program, deps, { setExitCode: (code) => void exit.push(code) });
   await program.parseAsync(['node', 'specrun', 'improve', ...args]);
   return { launches, exit, out: deps.out.join(''), prompts: scripted.prompts };
 }
@@ -167,24 +171,6 @@ describe('specrun improve', () => {
     expect(launches).toEqual([]);
     expect(out).toContain('/specrun:improve-codebase-architecture Focus hint');
     expect(exit).toEqual([]);
-  });
-
-  it('needs a terminal otherwise', async () => {
-    await expect(improve([], { interactive: false })).rejects.toMatchObject({
-      code: 'terminal-required',
-    });
-  });
-
-  it('fails when claude is missing', async () => {
-    await expect(
-      improve([], { result: { code: 1, error: 'spawn claude ENOENT' } }),
-    ).rejects.toMatchObject({ code: 'claude-missing' });
-  });
-
-  it('starts Claude on the account of --account', async () => {
-    const { launches } = await improve(['--account', 'ipsum']);
-    const env = launches[0]?.env as Record<string, string>;
-    expect(env['CLAUDE_CODE_OAUTH_TOKEN']).toBe('ipsum-token');
   });
 
   describe('changes of the session', () => {

@@ -179,10 +179,21 @@ describe('specrun close', () => {
       exit: number[];
     }> {
       const scripted = createScriptedPrompter(answers);
-      const deps = { ...captureDeps(repo), interactive: true, prompter: () => scripted.prompter };
+      let launches = 0;
+      const claudeCode = {
+        launch: () => {
+          launches += 1;
+          return Promise.resolve({ code: 0, error: null });
+        },
+      };
+      const deps = {
+        ...captureDeps(repo),
+        interactive: true,
+        prompter: () => scripted.prompter,
+        claudeCode,
+      };
       const runs: unknown[] = [];
       const exit: number[] = [];
-      let launches = 0;
       const program = new Command('specrun');
       register(program, deps, {
         run,
@@ -192,10 +203,6 @@ describe('specrun close', () => {
           runs.push([spec, options]);
           commitEvents(doneTask('D-1', 5, 0.1) + doneTask('D-2', 5, 0.1, completed));
           return Promise.resolve(true);
-        },
-        launch: () => {
-          launches += 1;
-          return Promise.resolve({ code: 0, error: null });
         },
       });
       await program.parseAsync(['node', 'specrun', 'close', 'demo', ...args]);
@@ -270,7 +277,6 @@ describe('specrun close', () => {
     });
 
     it('starts Claude Code on the conflict in a terminal and closes after its commit', async () => {
-      const deps = { ...captureDeps(repo), interactive: true };
       const launches: { args: readonly string[]; cwd: string | undefined }[] = [];
       const launch: InteractiveRunner = (_cmd, args, opts) => {
         launches.push({ args, cwd: opts.cwd });
@@ -279,8 +285,9 @@ describe('specrun close', () => {
         git(repo, 'commit', '-q', '--no-edit');
         return Promise.resolve({ code: 0, error: null });
       };
+      const deps = { ...captureDeps(repo), interactive: true, claudeCode: { launch } };
       const program = new Command('specrun');
-      register(program, deps, { run, isAlive: () => false, launch });
+      register(program, deps, { run, isAlive: () => false });
       await program.parseAsync(['node', 'specrun', 'close', 'demo']);
 
       expect(launches).toHaveLength(1);
@@ -297,11 +304,7 @@ describe('specrun close', () => {
     it('aborts the merge without a terminal', async () => {
       const deps = captureDeps(repo);
       const program = new Command('specrun');
-      register(program, deps, {
-        run,
-        isAlive: () => false,
-        launch: () => Promise.reject(new Error('not expected')),
-      });
+      register(program, deps, { run, isAlive: () => false });
       await expect(program.parseAsync(['node', 'specrun', 'close', 'demo'])).rejects.toThrow(
         'Merging specrun/demo into main failed (aborted)',
       );
@@ -330,14 +333,19 @@ describe('specrun close', () => {
       answers: string[],
     ): Promise<{ out: string; prompts: string[]; cwds: (string | undefined)[] }> {
       const scripted = createScriptedPrompter(answers);
-      const deps = { ...captureDeps(repo), interactive: true, prompter: () => scripted.prompter };
       const cwds: (string | undefined)[] = [];
       const launch: InteractiveRunner = (_cmd, _args, opts) => {
         cwds.push(opts.cwd);
         return Promise.resolve({ code: 0, error: null });
       };
+      const deps = {
+        ...captureDeps(repo),
+        interactive: true,
+        prompter: () => scripted.prompter,
+        claudeCode: { launch },
+      };
       const program = new Command('specrun');
-      register(program, deps, { run, isAlive: () => false, launch });
+      register(program, deps, { run, isAlive: () => false });
       await program.parseAsync(['node', 'specrun', 'close', ...args]);
       return { out: deps.out.join(''), prompts: scripted.prompts, cwds };
     }

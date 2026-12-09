@@ -6,24 +6,17 @@ import { SpecrunError } from '../../errors.js';
 import { createGit } from '../../git/git.js';
 import { improveMessage } from '../../improve/improveMessage.js';
 import { lastMerged } from '../../improve/mergedSpecs.js';
-import {
-  runCommand,
-  runInteractive,
-  type InteractiveRunner,
-  type ProcessRunner,
-} from '../../process/run.js';
-import { accountForSession, type SessionAccountSeams } from '../accountsFor.js';
+import { runCommand, type ProcessRunner } from '../../process/run.js';
+import { openClaudeCode } from '../claudeCodeSession.js';
 import type { CliDeps } from '../cliDeps.js';
 import { askYes } from '../prompter.js';
 
 const DEFAULT_LAST = 10;
 const SHORT_SHA_LENGTH = 7;
 
-/** Seams for tests: git, the Claude Code process, the account choice and the exit code. */
+/** Seams for tests: git and the exit code. */
 export interface ImproveOverrides {
   run?: ProcessRunner;
-  accounts?: SessionAccountSeams;
-  launch?: InteractiveRunner;
   setExitCode?: (code: number) => void;
 }
 
@@ -69,32 +62,21 @@ export async function runImprove(
     deps.stdout(`${message}\n`);
     return null;
   }
-  if (!deps.interactive) {
-    throw new SpecrunError('terminal-required', 'specrun improve needs a terminal', [
-      'run it in a terminal, or use --print for the message',
-    ]);
-  }
-  const account = await accountForSession(
-    repoRoot,
-    config,
-    flags.account,
+  const session = await openClaudeCode(
+    {
+      repoRoot,
+      config,
+      command: 'specrun improve',
+      printHint: 'use --print for the message',
+      account: flags.account,
+    },
     deps,
-    overrides.accounts,
   );
 
   const focus = specs.length > 0 ? ` — focus: last ${specs.length} merged specs` : '';
   deps.stdout(`Improving the architecture with Claude${focus}\n`);
   const cleanBefore = await git.isClean();
-  const result = await (overrides.launch ?? runInteractive)('claude', [message], {
-    cwd: repoRoot,
-    env: account.env ?? deps.env,
-  });
-  if (result.error !== null) {
-    throw new SpecrunError('claude-missing', 'Could not start claude', [
-      result.error,
-      'install Claude Code (https://claude.com/claude-code), or use --print',
-    ]);
-  }
+  const result = await session.start([message], { cwd: repoRoot, fallback: 'use --print' });
 
   // IMD-6: only what this session left behind is offered; earlier changes are the user's own.
   if (cleanBefore && !(await git.isClean())) {

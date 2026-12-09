@@ -1,10 +1,8 @@
 import { conflictPrompt } from '../archive/conflictPrompt.js';
 import type { MergeConflict } from '../archive/closeSpec.js';
 import type { Config } from '../config/configSchema.js';
-import { SpecrunError } from '../errors.js';
-import type { InteractiveRunner } from '../process/run.js';
 import { finalVerifySteps } from '../verify/verify.js';
-import { accountForSession, type SessionAccountSeams } from './accountsFor.js';
+import { openClaudeCode } from './claudeCodeSession.js';
 import type { CliDeps } from './cliDeps.js';
 
 /**
@@ -15,23 +13,23 @@ export function conflictResolver(
   repoRoot: string,
   config: Config,
   deps: CliDeps,
-  launch: InteractiveRunner,
-  seams: SessionAccountSeams = {},
 ): (conflict: MergeConflict) => Promise<void> {
   return async (conflict) => {
-    const account = await accountForSession(repoRoot, config, undefined, deps, seams);
+    const session = await openClaudeCode(
+      {
+        repoRoot,
+        config,
+        command: 'specrun close',
+        printHint: 'merge by hand',
+        account: undefined,
+      },
+      deps,
+    );
     const checks = finalVerifySteps(config, conflict.projects).map((step) => step.command);
-    const result = await launch('claude', [conflictPrompt({ conflict, checks })], {
+    await session.start([conflictPrompt({ conflict, checks })], {
       cwd: conflict.cwd,
-      env: account.env ?? deps.env,
+      fallback: `merge by hand (git merge ${conflict.branch}) and run ${conflict.again} again`,
     });
-    if (result.error !== null) {
-      throw new SpecrunError('claude-missing', 'Could not start claude to resolve the conflicts', [
-        result.error,
-        `install Claude Code (https://claude.com/claude-code), or merge by hand ` +
-          `(git merge ${conflict.branch}) and run ${conflict.again} again`,
-      ]);
-    }
   };
 }
 
@@ -43,9 +41,6 @@ export function conflictResolvers(
   repoRoot: string,
   config: Config,
   deps: CliDeps,
-  launch: InteractiveRunner,
 ): { resolveConflicts?: (conflict: MergeConflict) => Promise<void> } {
-  return deps.interactive
-    ? { resolveConflicts: conflictResolver(repoRoot, config, deps, launch) }
-    : {};
+  return deps.interactive ? { resolveConflicts: conflictResolver(repoRoot, config, deps) } : {};
 }

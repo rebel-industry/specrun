@@ -59,14 +59,15 @@ async function offer(
   } = {},
 ): Promise<Offered> {
   const scripted = createScriptedPrompter(answers);
-  const deps = { ...captureDeps(dir), interactive, prompter: () => scripted.prompter };
   const launches: Offered['launches'] = [];
-  await offerImprove({ repoRoot: dir, config: configWith(every), archived }, deps, {
-    launch: (cmd, _args, opts) => {
-      launches.push({ cmd, cwd: opts.cwd });
+  const claudeCode = {
+    launch: (cmd: string, _args: readonly string[], opts: { cwd?: string }) => {
+      launches.push({ cmd, cwd: String(opts.cwd) });
       return Promise.resolve(result);
     },
-  });
+  };
+  const deps = { ...captureDeps(dir), interactive, prompter: () => scripted.prompter, claudeCode };
+  await offerImprove({ repoRoot: dir, config: configWith(every), archived }, deps);
   return { out: deps.out.join(''), err: deps.err.join(''), prompts: scripted.prompts, launches };
 }
 

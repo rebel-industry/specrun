@@ -1,6 +1,8 @@
 import { homedir } from 'node:os';
 import { join } from 'node:path';
 import type { Config } from '../config/configSchema.js';
+import { runInteractive, type InteractiveRunner } from '../process/run.js';
+import type { SessionAccountSeams } from './accountsFor.js';
 import { systemClock } from '../limits/clock.js';
 import { isProcessAlive } from '../runner/lock.js';
 import { createVerifyLock, verifyLockFile, type VerifyLock } from '../verify/verifyLock.js';
@@ -18,6 +20,8 @@ export interface CliDeps {
   prompter: () => Prompter;
   /** Where `~/.specrun/config.json` lives; tests point it into a temp dir. */
   homedir: () => string;
+  /** The seam to Claude Code on this terminal; tests replace `launch` and the account seams. */
+  claudeCode: { launch: InteractiveRunner; accounts?: SessionAccountSeams };
 }
 
 export function defaultCliDeps(): CliDeps {
@@ -30,6 +34,7 @@ export function defaultCliDeps(): CliDeps {
     interactive: process.stdin.isTTY === true && process.stdout.isTTY === true,
     prompter: () => createTerminalPrompter(),
     homedir,
+    claudeCode: { launch: runInteractive },
   };
 }
 

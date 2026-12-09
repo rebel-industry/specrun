@@ -17,12 +17,7 @@ import {
 import type { Config } from '../../config/configSchema.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { SpecrunError } from '../../errors.js';
-import {
-  runCommand,
-  runInteractive,
-  type InteractiveRunner,
-  type ProcessRunner,
-} from '../../process/run.js';
+import { runCommand, type ProcessRunner } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
 import { withAbortOnSignal, type SignalSource } from '../abortOnSignal.js';
 import { machineVerifyLock, type CliDeps } from '../cliDeps.js';
@@ -39,7 +34,6 @@ import { runReview } from './review.js';
 export interface CloseOverrides {
   run?: ProcessRunner;
   isAlive?: (pid: number) => boolean;
-  launch?: InteractiveRunner;
   setExitCode?: (code: number) => void;
   /** Registers the SIGINT and SIGTERM handlers; returns the unregister function. */
   onSignal?: SignalSource;
@@ -123,7 +117,7 @@ function closeDepsOf(
     verifyLock: machineVerifyLock(deps),
     ...(signal === undefined ? {} : { signal }),
     onProgress: (step: CloseStep) => deps.stdout(`${progressLine(step)}\n`),
-    ...conflictResolvers(repoRoot, config, deps, overrides.launch ?? runInteractive),
+    ...conflictResolvers(repoRoot, config, deps),
   };
 }
 
@@ -184,7 +178,6 @@ async function settleBeforeClose(
       review: () =>
         runReview(specs, {}, repoRoot, config, deps, {
           ...(overrides.run === undefined ? {} : { run: overrides.run }),
-          ...(overrides.launch === undefined ? {} : { launch: overrides.launch }),
         }),
       run: closeDeps.run,
     },
@@ -244,7 +237,6 @@ export async function runClose(
   deps.stdout(`${closed.lines.join('\n')}\n`);
   await offerImprove({ repoRoot, config, archived: closed.archived }, deps, {
     ...(overrides.run === undefined ? {} : { run: overrides.run }),
-    ...(overrides.launch === undefined ? {} : { launch: overrides.launch }),
   });
 }
 

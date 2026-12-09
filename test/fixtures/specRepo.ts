@@ -54,6 +54,11 @@ export function captureDeps(cwd: string): CapturedDeps {
       throw new Error('captureDeps is not interactive');
     },
     homedir: () => join(cwd, '.test-home'),
+    claudeCode: {
+      launch: () => {
+        throw new Error('captureDeps launches no claude');
+      },
+    },
     out,
     err,
   };

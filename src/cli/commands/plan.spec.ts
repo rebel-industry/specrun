@@ -51,34 +51,25 @@ async function plan(
   out: string;
   err: string;
 }> {
-  const deps = { ...captureDeps(dir), interactive, env };
   const envs: unknown[] = [];
   const launches: (readonly string[])[] = [];
   const exit: number[] = [];
   const program = new Command('specrun');
-  register(program, deps, {
-    launch: (_cmd, launchArgs, opts) => {
+  const claudeCode = {
+    launch: (_cmd: string, launchArgs: readonly string[], opts: { env?: unknown }) => {
       launches.push(launchArgs);
       envs.push(opts.env);
       if (writeSpec) writeValidSpec();
       if (message !== null) writeFileSync(commitFile(), message);
       return Promise.resolve(result);
     },
+  };
+  const deps = { ...captureDeps(dir), interactive, env, claudeCode };
+  register(program, deps, {
     run: runCommand,
     setExitCode: (c) => void exit.push(c),
     newSessionId: () => id,
     claudeConfigDir: claude,
-    // Every account has capacity: the choice itself is covered by the review tests.
-    accounts: {
-      probe: () =>
-        Promise.resolve({
-          session: { leftPercent: 80, resetsAt: null },
-          weekly: { leftPercent: 60, resetsAt: null },
-          source: 'probe',
-          at: new Date('2026-01-01T10:00:00.000Z'),
-          rejected: false,
-        }),
-    },
   });
   await program.parseAsync(['node', 'specrun', 'plan', ...args]);
   return { launches, envs, exit, out: deps.out.join(''), err: deps.err.join('') };
@@ -270,28 +261,7 @@ describe('specrun plan', () => {
     expect(existsSync(join(dir, 'spec'))).toBe(false);
   });
 
-  it('explains a missing claude binary', async () => {
-    await expect(
-      plan(['demo'], { result: { code: -1, error: 'spawn claude ENOENT' } }),
-    ).rejects.toThrow('Could not start claude');
-  });
-
   describe('accounts', () => {
-    const tokenOf = (env: unknown): unknown =>
-      (env as Record<string, string | undefined>)['CLAUDE_CODE_OAUTH_TOKEN'];
-
-    it('launches on the priority account', async () => {
-      writeAccounts();
-      const { envs } = await plan(['demo'], { env: TOKEN_ENV });
-      expect(tokenOf(envs[0])).toBe('lorem-token');
-    });
-
-    it('--account picks another one', async () => {
-      writeAccounts();
-      const { envs } = await plan(['demo', '--account', 'ipsum'], { env: TOKEN_ENV });
-      expect(tokenOf(envs[0])).toBe('ipsum-token');
-    });
-
     it('fails on an unknown account without launching or writing', async () => {
       writeAccounts();
       await expect(plan(['demo', '--account', 'dolor'], { env: TOKEN_ENV })).rejects.toMatchObject({

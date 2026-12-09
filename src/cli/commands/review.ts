@@ -5,28 +5,21 @@ import type { Config } from '../../config/configSchema.js';
 import { findRepoRoot, loadConfig } from '../../config/loadConfig.js';
 import { SpecrunError } from '../../errors.js';
 import { DEVIATION_KINDS } from '../../events/eventSchema.js';
-import {
-  runCommand,
-  runInteractive,
-  type InteractiveRunner,
-  type ProcessRunner,
-} from '../../process/run.js';
+import { runCommand, type ProcessRunner } from '../../process/run.js';
 import { buildReview } from '../../review/buildReview.js';
 import { selectImprovements } from '../../improve/selectImprovements.js';
 import { markReviewed } from '../../review/markReviewed.js';
 import { gatherReviewContext } from '../../review/reviewContext.js';
 import { listSpecs } from '../../spec/loadSpec.js';
-import { accountForSession, type SessionAccountSeams } from '../accountsFor.js';
+import { openClaudeCode } from '../claudeCodeSession.js';
 import type { CliDeps } from '../cliDeps.js';
 import { formatListing, selectDeviations } from '../deviationListing.js';
 import { askYes } from '../prompter.js';
 import { dirtyWorkspaces, offerReviewCommit, type ReviewWorkspaces } from '../reviewCommit.js';
 
-/** Seams for tests: git, the Claude Code process, the account choice and the exit code. */
+/** Seams for tests: git and the exit code. */
 export interface ReviewOverrides {
   run?: ProcessRunner;
-  accounts?: SessionAccountSeams;
-  launch?: InteractiveRunner;
   setExitCode?: (code: number) => void;
 }
 
@@ -92,19 +85,16 @@ export async function runReview(
     deps.stdout(`${review.systemPrompt}\n---\n\n${review.message}\n`);
     return 0;
   }
-  if (!deps.interactive) {
-    throw new SpecrunError('terminal-required', 'specrun review needs a terminal', [
-      'run it in a terminal, or use --print (or specrun deviations) for the text',
-    ]);
-  }
-
-  // MAD-15: the token is resolved before anything is written; an error ends the command here.
-  const account = await accountForSession(
-    repoRoot,
-    config,
-    flags.account,
+  // MAD-15: the terminal and the token are checked before anything is written.
+  const session = await openClaudeCode(
+    {
+      repoRoot,
+      config,
+      command: 'specrun review',
+      printHint: 'use --print (or specrun deviations) for the text',
+      account: flags.account,
+    },
     deps,
-    overrides.accounts,
   );
 
   // A file, not an argument: the context outgrows the per-argument limit of some systems.
@@ -120,17 +110,10 @@ export async function runReview(
   const joined =
     parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
   deps.stdout(`Reviewing ${joined} with Claude — context in ${relative(repoRoot, file)}\n`);
-  const result = await (overrides.launch ?? runInteractive)(
-    'claude',
-    ['--append-system-prompt-file', file, review.message],
-    { cwd: repoRoot, env: account.env ?? deps.env },
-  );
-  if (result.error !== null) {
-    throw new SpecrunError('claude-missing', 'Could not start claude', [
-      result.error,
-      'install Claude Code (https://claude.com/claude-code), or use --print',
-    ]);
-  }
+  const result = await session.start(['--append-system-prompt-file', file, review.message], {
+    cwd: repoRoot,
+    fallback: 'use --print',
+  });
 
   // Asked, not assumed: a review cut short should come back next time.
   const unreviewed = entries.filter((e) => !e.reviewed).length;
