@@ -143,6 +143,8 @@ export function createEventFormatter(): EventFormatter {
         }
         case 'improve':
           return one(`improve · ${improveText(phase)}`);
+        case 'merge':
+          return one(`merge · resolving ${phase.conflicts.join(', ')}`);
         default:
           return null;
       }

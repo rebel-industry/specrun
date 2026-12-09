@@ -106,6 +106,8 @@ function phaseLabel(phase: RunPhase): string {
       return `${phase.task} commit`;
     case 'improve':
       return 'improve';
+    case 'merge':
+      return 'merge';
   }
 }
 

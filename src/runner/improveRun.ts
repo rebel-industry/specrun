@@ -22,13 +22,14 @@ import {
   type ImproveSpecContext,
 } from '../session/improvePrompt.js';
 import type { ReportedImprovement } from '../session/specrunTools.js';
+import { toolDetail } from '../session/sessionDriver.js';
 import { isTransientError, TRANSIENT_WAITS_MS } from '../session/transientError.js';
 import { loadSpec, type LoadedSpec } from '../spec/loadSpec.js';
 import { deviationEntries, deviationId } from '../stats/aggregate.js';
 import { createAccountPool, type RunAccount } from './accountPool.js';
 import type { Lock } from './lock.js';
 import { IMPROVE_ACTIVITY } from './reporter.js';
-import { toolDetail, type RunSpecDeps } from './runSpec.js';
+import type { RunSpecDeps } from './runSpec.js';
 import { NO_STOP } from './stopRequest.js';
 
 export interface ImproveRunOptions {

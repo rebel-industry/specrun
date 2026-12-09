@@ -44,13 +44,18 @@ export type RunPhase =
   | { kind: 'verify-step'; task: string; finished: VerifyStepResult; next: string | null }
   | { kind: 'commit'; task: string }
   /** IMD-13: the improve session on the finished specs; `deviations` it knows of, in total. */
-  | { kind: 'improve'; specs: string[]; deviations: number };
+  | { kind: 'improve'; specs: string[]; deviations: number }
+  /** SRD-31: the session resolving the conflicts of merging the base into the shared branch. */
+  | { kind: 'merge'; conflicts: string[] };
 
 /**
  * The `task` of the improve session's activity and turn updates. Task ids can't contain spaces or
  * parentheses, so it never clashes with one.
  */
 export const IMPROVE_ACTIVITY = '(improve)';
+
+/** The `task` of the merge session's activity and turn updates; like `IMPROVE_ACTIVITY`. */
+export const MERGE_ACTIVITY = '(merge)';
 
 export interface RunPlan {
   /** The worktree's copy of the spec. */

@@ -96,6 +96,41 @@ export function noCallNudgePrompt(): string {
   ].join('\n');
 }
 
+const END_MERGE_WITH_A_TOOL =
+  'Do not stage or commit. End the session by calling complete_task when the conflicts are ' +
+  'resolved, or block_task if you cannot resolve them.';
+
+/** The merge session continues after a plan usage limit reset. */
+export function mergeLimitResumePrompt(): string {
+  return [
+    'The session was paused because the plan usage limit was reached; the limit has reset.',
+    'Continue resolving the conflicts where you stopped. A command that was running may not ' +
+      'have finished — run it again. ' +
+      END_MERGE_WITH_A_TOOL,
+  ].join('\n');
+}
+
+/** The merge session continues after a transient error. */
+export function mergeErrorRetryPrompt(error: string): string {
+  const shown = error.length > 200 ? `${error.slice(0, 200)}…` : error;
+  return [
+    `The session failed with a transient error: "${shown}"`,
+    'The working tree is as you left it. Continue resolving the conflicts where you stopped. ' +
+      'A command that was running may not have finished — run it again. ' +
+      END_MERGE_WITH_A_TOOL,
+  ].join('\n');
+}
+
+/** Sent once, in the same session, when the merge session ended without a tool call. */
+export function mergeReminderPrompt(): string {
+  return [
+    'You ended without calling complete_task or block_task — nothing was recorded.',
+    'If the conflicts are resolved, call complete_task now. If they are not, resolve them ' +
+      'first. If you cannot resolve them, call block_task with the exact reason. Do not stage ' +
+      'or commit.',
+  ].join('\n');
+}
+
 /**
  * `run --all` (SRD-31): merging the base into the shared branch stopped on conflicts. The runner
  * stages and commits the merge after the session (SRD-6), then verifies it.

@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { basename, join, relative } from 'node:path';
-import { z } from 'zod';
 import { describeDiff, type ConfigDiff } from '../config/configDiff.js';
 import type { Config } from '../config/configSchema.js';
 import { CONFIG_FILE } from '../config/loadConfig.js';
@@ -55,6 +54,7 @@ import {
   noCallNudgePrompt,
   verifyFailedPrompt,
 } from '../session/followUps.js';
+import { toolDetail } from '../session/sessionDriver.js';
 import { writeIndexes } from '../index/syncIndex.js';
 import { loadSpec, specDir } from '../spec/loadSpec.js';
 import type { SpecTask } from '../spec/specSchema.js';
@@ -156,25 +156,6 @@ const NO_ROUNDS = { fixRounds: 0, verifyRound: 0 } as const;
 
 // Follow-up prompts carry none of the initial parts.
 const NO_PARTS: PromptParts = { protocol: 0, spec: 0, brief: 0, deps: 0 };
-
-const ToolInputSchema = z
-  .object({
-    file_path: z.string(),
-    path: z.string(),
-    command: z.string(),
-    pattern: z.string(),
-    description: z.string(),
-  })
-  .partial();
-
-/** The file, path, command or pattern of a tool call, for the live activity line. */
-export function toolDetail(input: unknown): string {
-  const parsed = ToolInputSchema.safeParse(input);
-  if (!parsed.success) return '';
-  const { file_path, path, command, pattern, description } = parsed.data;
-  const detail = file_path ?? path ?? command ?? pattern ?? description ?? '';
-  return detail.split('\n')[0] ?? '';
-}
 
 export function workspacePhase(repoRoot: string, step: WorktreeStep): RunPhase {
   switch (step.step) {
