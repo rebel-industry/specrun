@@ -122,7 +122,7 @@ export function register(program: Command, deps: CliDeps): void {
                 recordAnalytics({
                   store,
                   transcriptFile,
-                  task: s.task,
+                  scope: { kind: 'task', task: s.task },
                   sessionId: s.sessionId,
                   segment: s.segment,
                   reason: s.reason ?? 'start',

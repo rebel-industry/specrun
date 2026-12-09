@@ -30,7 +30,7 @@ describe('createLineReporter', () => {
       reporter.event(
         asEvent({
           t: 'session.finished',
-          task: 'SR-1',
+          scope: { kind: 'task', task: 'SR-1' },
           sessionId: 's',
           segment: 0,
           outcome: 'completed',
@@ -123,7 +123,7 @@ describe('createLineReporter', () => {
     reporter.event(
       asEvent({
         t: 'session.started',
-        task: 'SR-1',
+        scope: { kind: 'task', task: 'SR-1' },
         sessionId: null,
         segment: 0,
         attempt: 1,

@@ -177,7 +177,7 @@ describe('event store', () => {
     };
     const started: NewEvent = {
       t: 'session.started',
-      task: 'SR-1',
+      scope: { kind: 'task', task: 'SR-1' },
       sessionId: null,
       segment: 1,
       attempt: 1,
@@ -232,7 +232,7 @@ describe('event store', () => {
     const store = createEventStore({ file, runId: 'r', clock });
     const identified: NewEvent = {
       t: 'session.identified',
-      task: 'SR-1',
+      scope: { kind: 'task', task: 'SR-1' },
       sessionId: '7f3c2a9e-1b4d-4e8a-9c21-5d6f0b8e4a13',
       segment: 0,
     };
@@ -249,7 +249,7 @@ describe('event store', () => {
       at: AT.toISOString(),
       runId: 'r',
       t: 'session.started',
-      task: 'SR-1',
+      scope: { kind: 'task', task: 'SR-1' },
       sessionId: 's1',
       segment: 0,
       attempt: 1,
@@ -262,5 +262,62 @@ describe('event store', () => {
     const [event] = readEvents(flat).events;
     expect(event).toEqual(line);
     expect(event).not.toHaveProperty('account');
+  });
+
+  describe('session scope (DSD-7)', () => {
+    const finishedLine = {
+      v: 1,
+      at: AT.toISOString(),
+      runId: 'r',
+      t: 'session.finished',
+      sessionId: 's1',
+      segment: 0,
+      outcome: 'completed',
+      turns: 12,
+      peakContext: 64_000,
+      inputTokens: 1_200,
+      outputTokens: 800,
+      cacheRead: 30_000,
+      cacheWrite: 4_000,
+      costUsd: 0.42,
+      durationMs: 95_000,
+    };
+
+    it('reads a legacy session.finished with a task as task scope without rewriting the file', () => {
+      const flat = join(dir, 'events.jsonl');
+      const text = `${JSON.stringify({ ...finishedLine, task: 'SR-1' })}\n`;
+      writeFileSync(flat, text);
+
+      const [event] = readEvents(flat).events;
+      expect(event).toEqual({ ...finishedLine, scope: { kind: 'task', task: 'SR-1' } });
+      expect(event).not.toHaveProperty('task');
+      expect(readFileSync(flat, 'utf8')).toBe(text);
+    });
+
+    it('reads a legacy analytics.session with a task as task scope', () => {
+      const flat = join(dir, 'events.jsonl');
+      const line = {
+        v: 1,
+        at: AT.toISOString(),
+        runId: 'r',
+        t: 'analytics.session',
+        task: 'SR-2',
+        sessionId: 's2',
+        segment: 1,
+        analyzerVersion: 3,
+        metrics: {},
+      };
+      writeFileSync(flat, `${JSON.stringify(line)}\n`);
+
+      expect(readEvents(flat).events[0]).toMatchObject({ scope: { kind: 'task', task: 'SR-2' } });
+    });
+
+    it('reads an improve-scope session.finished unchanged', () => {
+      const flat = join(dir, 'events.jsonl');
+      const line = { ...finishedLine, scope: { kind: 'improve' } };
+      writeFileSync(flat, `${JSON.stringify(line)}\n`);
+
+      expect(readEvents(flat).events).toEqual([line]);
+    });
   });
 });

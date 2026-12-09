@@ -160,7 +160,7 @@ export function parseEvents(text: string, file: string, options: ReadOptions = {
       unknown += 1;
       continue;
     }
-    const parsed = EventSchema.safeParse(value);
+    const parsed = EventSchema.safeParse(upgradeLegacy(value));
     if (!parsed.success) {
       throw new SpecrunError(
         'events-invalid',
@@ -171,4 +171,22 @@ export function parseEvents(text: string, file: string, options: ReadOptions = {
     events.push(parsed.data);
   }
   return { events, unknown };
+}
+
+const SCOPED_EVENT_TYPES: ReadonlySet<unknown> = new Set([
+  'session.started',
+  'session.identified',
+  'session.finished',
+  'analytics.session',
+]);
+
+/** DSD-7: session events written before scopes name a `task`; read them as its task scope. */
+function upgradeLegacy(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return value;
+  const record = value as Record<string, unknown>;
+  if (!SCOPED_EVENT_TYPES.has(record['t']) || 'scope' in record || !('task' in record)) {
+    return value;
+  }
+  const { task, ...rest } = record;
+  return { ...rest, scope: { kind: 'task', task } };
 }

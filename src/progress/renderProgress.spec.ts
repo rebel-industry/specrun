@@ -26,7 +26,7 @@ function session(task: string, sessionId: string, turns: number, costUsd: number
   return [
     {
       t: 'session.started',
-      task,
+      scope: { kind: 'task', task },
       sessionId: null,
       segment: 0,
       attempt: 1,
@@ -36,7 +36,7 @@ function session(task: string, sessionId: string, turns: number, costUsd: number
     },
     {
       t: 'session.finished',
-      task,
+      scope: { kind: 'task', task },
       sessionId,
       segment: 0,
       outcome: 'completed',

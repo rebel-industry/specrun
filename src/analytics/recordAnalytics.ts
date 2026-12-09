@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import type { SpecrunEvent } from '../events/eventSchema.js';
+import type { SessionScope, SpecrunEvent } from '../events/eventSchema.js';
 import type { EventStore } from '../events/eventStore.js';
 import { readTranscript } from '../session/transcript.js';
 import { analyzeSession, testPatternsFor } from './analyzeSession.js';
@@ -9,7 +9,7 @@ import { parseReadFirst } from './readFirst.js';
 export interface RecordAnalyticsInput {
   store: Pick<EventStore, 'append'>;
   transcriptFile: string;
-  task: string;
+  scope: SessionScope;
   sessionId: string;
   segment: number;
   /** Why the segment started; `verify-fix` makes every turn a fix turn. */
@@ -36,7 +36,7 @@ export function recordAnalytics(input: RecordAnalyticsInput): SpecrunEvent {
   });
   return input.store.append({
     t: 'analytics.session',
-    task: input.task,
+    scope: input.scope,
     sessionId: input.sessionId,
     segment: input.segment,
     analyzerVersion: ANALYZER_VERSION,

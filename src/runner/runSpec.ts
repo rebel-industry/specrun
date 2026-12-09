@@ -15,6 +15,7 @@ import type {
 import { EVENTS_FILE, createEventStore } from '../events/eventStore.js';
 import {
   deriveState,
+  eventTask,
   isLastOpenTask,
   lowestOpenPhase,
   nextAction,
@@ -248,7 +249,7 @@ function nextSegmentOf(state: SpecState, task: string, sessionId: string): numbe
 function pendingConflicts(events: readonly SpecrunEvent[], task: string): string[] {
   for (let i = events.length - 1; i >= 0; i -= 1) {
     const event = events[i];
-    if (event === undefined || !('task' in event) || event.task !== task) continue;
+    if (event === undefined || eventTask(event) !== task) continue;
     if (event.t === 'task.restored') return event.conflicts;
     if (event.t === 'session.started') return [];
   }
@@ -682,7 +683,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         reporter.phase({ kind: 'agent', task: task.id });
         append({
           t: 'session.started',
-          task: task.id,
+          scope: { kind: 'task', task: task.id },
           account: account.name,
           sessionId,
           segment,
@@ -734,7 +735,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
             onSessionId: (id) =>
               append({
                 t: 'session.identified',
-                task: task.id,
+                scope: { kind: 'task', task: task.id },
                 sessionId: id,
                 segment: thisSegment,
               }),
@@ -746,7 +747,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
         );
         append({
           t: 'session.finished',
-          task: task.id,
+          scope: { kind: 'task', task: task.id },
           account: account.name,
           sessionId: result.sessionId ?? sessionId,
           segment,
@@ -761,7 +762,7 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
             recordAnalytics({
               store,
               transcriptFile: transcriptFile(finishedId),
-              task: task.id,
+              scope: { kind: 'task', task: task.id },
               sessionId: finishedId,
               segment: thisSegment,
               reason,

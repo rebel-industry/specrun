@@ -210,7 +210,7 @@ export function verifySummary(events: readonly SpecrunEvent[]): VerifySummary | 
     }
   }
   const sessionMs = events.reduce(
-    (sum, e) => sum + (e.t === 'session.finished' ? e.durationMs : 0),
+    (sum, e) => sum + (isTaskSessionFinished(e) ? e.durationMs : 0),
     0,
   );
   return {
@@ -231,7 +231,7 @@ export function verifySummary(events: readonly SpecrunEvent[]): VerifySummary | 
 export function accountSummary(events: readonly SpecrunEvent[]): AccountSummary[] {
   const accounts = new Map<string, AccountSummary>();
   for (const e of events) {
-    if (e.t !== 'session.finished') continue;
+    if (!isTaskSessionFinished(e)) continue;
     const name = e.account ?? IMPLICIT_ACCOUNT;
     const entry = accounts.get(name) ?? { account: name, segments: 0, turns: 0, costUsd: 0 };
     entry.segments += 1;
@@ -240,6 +240,11 @@ export function accountSummary(events: readonly SpecrunEvent[]): AccountSummary[
     accounts.set(name, entry);
   }
   return [...accounts.values()];
+}
+
+/** DSD-8: improve and merge sessions are not counted as task work. */
+function isTaskSessionFinished(e: SpecrunEvent): e is EventOf<'session.finished'> {
+  return e.t === 'session.finished' && e.scope.kind === 'task';
 }
 
 /** Nearest-rank percentile, p in 0..100; 0 for no values. */

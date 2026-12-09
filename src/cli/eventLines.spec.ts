@@ -12,7 +12,7 @@ const text = (event: SpecrunEvent): string | undefined =>
 
 const started = {
   t: 'session.started',
-  task: 'LO-1',
+  scope: { kind: 'task', task: 'LO-1' },
   sessionId: null,
   segment: 0,
   attempt: 1,
@@ -129,5 +129,65 @@ describe('eventLines improve', () => {
     );
     expect(failed).toEqual([{ text: 'improve failed: max turns', tone: 'yellow' }]);
     expect(text(finished({ outcome: 'stopped', stats }))).toBe('improve stopped');
+  });
+});
+
+describe('eventLines session scopes (DSD-8)', () => {
+  const ended = (scope: object, turns: number, costUsd: number, extra: object = {}): SpecrunEvent =>
+    asEvent({
+      t: 'session.finished',
+      scope,
+      sessionId: 's1',
+      segment: 0,
+      outcome: 'completed',
+      turns,
+      peakContext: 50_000,
+      inputTokens: 1,
+      outputTokens: 1,
+      cacheRead: 1,
+      cacheWrite: 1,
+      costUsd,
+      durationMs: 1_000,
+      ...extra,
+    });
+
+  it('names improve and merge sessions on start', () => {
+    expect(text(asEvent({ ...started, scope: { kind: 'improve' }, reason: 'start' }))).toBe(
+      '▶ improve (start, opus)',
+    );
+    expect(text(asEvent({ ...started, scope: { kind: 'merge' }, account: 'ipsum' }))).toBe(
+      '▶ merge (start, opus) on ipsum',
+    );
+  });
+
+  it('names task, improve and merge sessions on end', () => {
+    expect(text(ended({ kind: 'task', task: 'LO-1' }, 1, 0.1))).toBe(
+      '■ LO-1 session ended (completed)',
+    );
+    expect(text(ended({ kind: 'improve' }, 1, 0.1))).toBe('■ improve session ended (completed)');
+    expect(text(ended({ kind: 'merge' }, 1, 0.1, { outcome: 'error', error: 'overloaded' }))).toBe(
+      '■ merge session ended (error: overloaded)',
+    );
+  });
+
+  it('leaves improve and merge sessions out of the task tallies', () => {
+    const formatter = createEventFormatter();
+    formatter.event(ended({ kind: 'task', task: 'LO-1' }, 7, 0.25));
+    formatter.event(ended({ kind: 'improve' }, 40, 3));
+    formatter.event(ended({ kind: 'merge' }, 20, 2));
+    const line = formatter
+      .event(
+        asEvent({
+          t: 'task.committed',
+          task: 'LO-1',
+          commit: 'abcdef1234',
+          filesChanged: 1,
+          insertions: 1,
+          deletions: 0,
+        }),
+      )
+      ?.map((segment) => segment.text)
+      .join('');
+    expect(line).toBe('✔ LO-1 committed abcdef1 · 7 turns · peak 50k · $0.25');
   });
 });

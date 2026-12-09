@@ -124,10 +124,21 @@ export const SESSION_REASONS = [
   'error-retry',
 ] as const;
 
+/**
+ * DSD-7: whose session a `session.*` / `analytics.session` event belongs to — a task's, the
+ * improve session's or the merge session's. Legacy lines name a `task` and are upgraded on read.
+ */
+export const SessionScopeSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('task'), task: z.string() }),
+  z.object({ kind: z.literal('improve') }),
+  z.object({ kind: z.literal('merge') }),
+]);
+export type SessionScope = z.infer<typeof SessionScopeSchema>;
+
 export const SessionStartedSchema = z.object({
   ...EVENT_BASE,
   t: z.literal('session.started'),
-  task: z.string(),
+  scope: SessionScopeSchema,
   sessionId: z.string().nullable(),
   segment: Segment,
   attempt: z.number().int().min(1),
@@ -144,7 +155,7 @@ export const SessionStartedSchema = z.object({
 export const SessionIdentifiedSchema = z.object({
   ...EVENT_BASE,
   t: z.literal('session.identified'),
-  task: z.string(),
+  scope: SessionScopeSchema,
   sessionId: z.string().min(1),
   segment: Segment,
 });
@@ -162,7 +173,7 @@ export const SESSION_OUTCOMES = [
 export const SessionFinishedSchema = z.object({
   ...EVENT_BASE,
   t: z.literal('session.finished'),
-  task: z.string(),
+  scope: SessionScopeSchema,
   // null when the SDK failed before reporting a session id.
   sessionId: z.string().nullable(),
   segment: Segment,
@@ -297,7 +308,7 @@ export const DeviationsReviewedSchema = z.object({
 export const AnalyticsSessionSchema = z.object({
   ...EVENT_BASE,
   t: z.literal('analytics.session'),
-  task: z.string(),
+  scope: SessionScopeSchema,
   sessionId: z.string(),
   segment: Segment,
   analyzerVersion: z.number().int().min(1),

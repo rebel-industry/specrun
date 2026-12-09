@@ -218,7 +218,7 @@ describe('verifySummary', () => {
     ({
       ...base,
       t: 'session.finished',
-      task: 'D-1',
+      scope: { kind: 'task', task: 'D-1' },
       sessionId: 's1',
       segment: 0,
       outcome: 'completed',
@@ -291,6 +291,13 @@ describe('verifySummary', () => {
   it('returns null without verify rounds', () => {
     expect(verifySummary([session(1000)])).toBeNull();
   });
+
+  it('counts only task sessions in sessionMs (DSD-8)', () => {
+    const improve = { ...session(4000), scope: { kind: 'improve' } } as SpecrunEvent;
+    const merge = { ...session(2000), scope: { kind: 'merge' } } as SpecrunEvent;
+    const s = verifySummary([session(9000), improve, merge, round(true, [['test', true, 500]])]);
+    expect(s?.sessionMs).toBe(9000);
+  });
 });
 
 describe('accountSummary', () => {
@@ -300,7 +307,7 @@ describe('accountSummary', () => {
       at: '2026-01-01T09:00:00.000Z',
       runId: 'r1',
       t: 'session.finished',
-      task: 'D-1',
+      scope: { kind: 'task', task: 'D-1' },
       sessionId: 's1',
       segment: 0,
       outcome: 'completed',
@@ -336,5 +343,13 @@ describe('accountSummary', () => {
 
   it('is empty without session.finished', () => {
     expect(accountSummary([])).toEqual([]);
+  });
+
+  it('skips improve and merge sessions (DSD-8)', () => {
+    const improve = { ...finished('ipsum', 30, 2), scope: { kind: 'improve' } } as SpecrunEvent;
+    const merge = { ...finished('ipsum', 10, 1), scope: { kind: 'merge' } } as SpecrunEvent;
+    expect(accountSummary([finished('lorem', 2, 0.5), improve, merge])).toEqual([
+      { account: 'lorem', segments: 1, turns: 2, costUsd: 0.5 },
+    ]);
   });
 });

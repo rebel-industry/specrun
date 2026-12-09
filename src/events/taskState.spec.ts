@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Spec, SpecTask } from '../spec/specSchema.js';
-import type { CompleteTaskPayload, EventOf, NewEvent, SpecrunEvent } from './eventSchema.js';
+import type {
+  CompleteTaskPayload,
+  EventOf,
+  NewEvent,
+  SessionScope,
+  SpecrunEvent,
+} from './eventSchema.js';
+import { parseEvents } from './eventStore.js';
 import {
   deriveState,
   isLastOpenTask,
@@ -39,7 +46,7 @@ function started(
 ): NewEvent {
   return {
     t: 'session.started',
-    task: taskId,
+    scope: { kind: 'task', task: taskId },
     sessionId,
     segment,
     attempt: 1,
@@ -62,7 +69,7 @@ function finished(
 ): NewEvent {
   return {
     t: 'session.finished',
-    task: taskId,
+    scope: { kind: 'task', task: taskId },
     sessionId,
     segment,
     outcome,
@@ -401,7 +408,7 @@ describe('deriveState block, parked work and resume point', () => {
     const state = stateOf(
       log(started('A-1', null, 0), {
         t: 'session.identified',
-        task: 'A-1',
+        scope: { kind: 'task', task: 'A-1' },
         sessionId: 's1',
         segment: 0,
       }),
@@ -417,7 +424,7 @@ describe('deriveState block, parked work and resume point', () => {
   it('counts a session with session.identified and session.finished once', () => {
     const identified: NewEvent = {
       t: 'session.identified',
-      task: 'A-1',
+      scope: { kind: 'task', task: 'A-1' },
       sessionId: 's1',
       segment: 0,
     };
@@ -555,5 +562,43 @@ describe('isLastOpenTask', () => {
 
   it('is false while another task is blocked', () => {
     expect(isLast(log(committed('A-1', 'c1'), blocked('A-2', 'red')), 'A-3')).toBe(false);
+  });
+});
+
+describe('session scopes (DSD-7)', () => {
+  const withScope = (event: NewEvent, scope: SessionScope): NewEvent =>
+    ({ ...event, scope }) as NewEvent;
+
+  it.each<SessionScope>([{ kind: 'improve' }, { kind: 'merge' }])(
+    'ignores $kind-scope session events for task state and sessions',
+    (scope) => {
+      const base = log(committed('A-1', 'c1'));
+      const scoped = log(
+        committed('A-1', 'c1'),
+        withScope(started('A-1', null, 0), scope),
+        { t: 'session.identified', scope, sessionId: 's-other', segment: 0 },
+        withScope(finished('A-1', 's-other', 0), scope),
+      );
+
+      const before = deriveState(spec, base);
+      const after = deriveState(spec, scoped);
+      expect(after.tasks).toEqual(before.tasks);
+      expect(after.sessions).toEqual([]);
+    },
+  );
+
+  it('folds legacy task lines the same as task-scope events', () => {
+    const current = log(started('A-1', null, 0), finished('A-1', 's1', 0));
+    const legacyText = current
+      .map((event) => {
+        if (!('scope' in event) || event.scope.kind !== 'task') return JSON.stringify(event);
+        const { scope, ...rest } = event;
+        return JSON.stringify({ ...rest, task: scope.task });
+      })
+      .join('\n');
+    const legacy = parseEvents(legacyText, 'events.jsonl').events;
+
+    expect(deriveState(spec, legacy)).toEqual(deriveState(spec, current));
+    expect(deriveState(spec, legacy).sessions).toMatchObject([{ task: 'A-1', sessionId: 's1' }]);
   });
 });

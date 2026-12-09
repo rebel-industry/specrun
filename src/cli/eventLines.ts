@@ -1,4 +1,4 @@
-import type { SpecrunEvent } from '../events/eventSchema.js';
+import type { SessionScope, SpecrunEvent } from '../events/eventSchema.js';
 import { formatTokens, formatUsd } from '../progress/renderProgress.js';
 import type { RunPhase } from '../runner/reporter.js';
 import type { Spec } from '../spec/specSchema.js';
@@ -102,6 +102,13 @@ const one = (text: string, tone?: Tone): Segment[] => [
   tone === undefined ? { text } : { text, tone },
 ];
 
+/** DSD-8: a task session names the task and its title; improve and merge sessions their kind. */
+function sessionName(scope: SessionScope, titles: ReadonlyMap<string, string>): string {
+  if (scope.kind !== 'task') return scope.kind;
+  const title = titles.get(scope.task);
+  return title === undefined ? scope.task : `${scope.task} ${title}`;
+}
+
 /** Milestone lines of a run, shared by the line reporter and the dashboard's log. */
 export function createEventFormatter(): EventFormatter {
   const tallies = new Map<string, TaskTally>();
@@ -149,21 +156,24 @@ export function createEventFormatter(): EventFormatter {
           return one(`run finished: ${event.reason}${message}`);
         }
         case 'session.started': {
-          const title = titles.get(event.task);
-          const name = title === undefined ? event.task : `${event.task} ${title}`;
+          const name = sessionName(event.scope, titles);
           const account = otherAccount(event.account);
           const on = account === null ? '' : ` on ${account}`;
           return one(`▶ ${name} (${event.reason}, ${event.model})${on}`);
         }
         case 'session.finished': {
-          const tally = tallies.get(event.task) ?? { turns: 0, peak: 0, cost: 0 };
-          tallies.set(event.task, {
-            turns: tally.turns + event.turns,
-            peak: Math.max(tally.peak, event.peakContext),
-            cost: tally.cost + event.costUsd,
-          });
+          const { scope } = event;
+          if (scope.kind === 'task') {
+            const tally = tallies.get(scope.task) ?? { turns: 0, peak: 0, cost: 0 };
+            tallies.set(scope.task, {
+              turns: tally.turns + event.turns,
+              peak: Math.max(tally.peak, event.peakContext),
+              cost: tally.cost + event.costUsd,
+            });
+          }
           const error = event.error === undefined ? '' : `: ${event.error}`;
-          return one(`■ ${event.task} session ended (${event.outcome}${error})`);
+          const who = scope.kind === 'task' ? scope.task : scope.kind;
+          return one(`■ ${who} session ended (${event.outcome}${error})`);
         }
         case 'task.completed':
           return one(

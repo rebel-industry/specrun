@@ -5,7 +5,7 @@ export function doneTask(task: string, turns: number, costUsd: number, extra = '
   return (
     eventLine({
       t: 'session.started',
-      task,
+      scope: { kind: 'task', task },
       sessionId: null,
       segment: 0,
       attempt: 1,
@@ -15,7 +15,7 @@ export function doneTask(task: string, turns: number, costUsd: number, extra = '
     }) +
     eventLine({
       t: 'session.finished',
-      task,
+      scope: { kind: 'task', task },
       sessionId: `s-${task}`,
       segment: 0,
       outcome: 'completed',

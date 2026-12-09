@@ -20,7 +20,7 @@ const asEvent = (minute: number, event: object): SpecrunEvent =>
 const started = (minute: number, task: string): SpecrunEvent =>
   asEvent(minute, {
     t: 'session.started',
-    task,
+    scope: { kind: 'task', task },
     sessionId: null,
     segment: 0,
     attempt: 1,
@@ -32,7 +32,7 @@ const started = (minute: number, task: string): SpecrunEvent =>
 const finished = (minute: number, task: string, turns: number, costUsd: number): SpecrunEvent =>
   asEvent(minute, {
     t: 'session.finished',
-    task,
+    scope: { kind: 'task', task },
     sessionId: `s-${task}`,
     segment: 0,
     outcome: 'completed',
@@ -88,6 +88,33 @@ describe('createDashboardStore', () => {
     ]);
     expect(view.activeAccount).toBe('ipsum');
     expect(view.usage?.sessionLeft).toBe(80);
+  });
+
+  it('follows the account of an improve session without running a task (DSD-8)', () => {
+    const { store } = setup();
+    store.plan({ spec, events: [] });
+    store.event(
+      asEvent(1, {
+        t: 'session.started',
+        scope: { kind: 'improve' },
+        sessionId: null,
+        segment: 0,
+        attempt: 1,
+        model: 'sonnet',
+        reason: 'start',
+        prompt: { protocol: 1, spec: 1, brief: 1, deps: 0 },
+        account: 'ipsum',
+      }),
+    );
+
+    const view = store.snapshot();
+    expect(view.activeAccount).toBe('ipsum');
+    expect(view.running).toBeNull();
+    expect(view.rows.map((row) => [row.id, row.status, row.model])).toEqual([
+      ['TR-1', 'todo', null],
+      ['TR-2', 'todo', null],
+      ['TR-3', 'todo', null],
+    ]);
   });
 
   it('starts the rows over for the next spec of run --all and shows its position', () => {

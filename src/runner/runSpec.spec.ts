@@ -10,6 +10,7 @@ import { ANALYZER_VERSION } from '../analytics/metricsSchema.js';
 import { ConfigSchema, type Config } from '../config/configSchema.js';
 import type { EventOf, EventType, SpecrunEvent } from '../events/eventSchema.js';
 import { readEvents } from '../events/eventStore.js';
+import { eventTask } from '../events/taskState.js';
 import type { UsageSnapshot } from '../limits/usage.js';
 import { createUsageStore, type UsageStore } from '../limits/usageStore.js';
 import { runCommand } from '../process/run.js';
@@ -225,7 +226,12 @@ describe('runSpec', () => {
       .filter((t) => t === 'session.finished' || t === 'analytics.session');
     expect(types).toEqual(['session.finished', 'analytics.session']);
     expect(ofType('analytics.session')).toMatchObject([
-      { task: 'A-1', sessionId: 'session-1', segment: 0, analyzerVersion: ANALYZER_VERSION },
+      {
+        scope: { kind: 'task', task: 'A-1' },
+        sessionId: 'session-1',
+        segment: 0,
+        analyzerVersion: ANALYZER_VERSION,
+      },
     ]);
   });
 
@@ -244,7 +250,7 @@ describe('runSpec', () => {
       'session.finished',
     ]);
     expect(ofType('session.identified')).toMatchObject([
-      { task: 'A-1', sessionId: 'session-1', segment: 0 },
+      { scope: { kind: 'task', task: 'A-1' }, sessionId: 'session-1', segment: 0 },
     ]);
   });
 
@@ -496,7 +502,9 @@ describe('runSpec', () => {
     expect(existsSync(join(worktree, 'fail.txt'))).toBe(false);
     expect(git(worktree, 'status', '--porcelain')).toBe('');
     expect(ofType('task.committed').map((e) => e.task)).toEqual(['A-3']);
-    expect(ofType('session.started').map((e) => e.task)).toEqual(['A-1', 'A-1', 'A-3']);
+    expect(ofType('session.started').map((e) => e.scope)).toEqual(
+      ['A-1', 'A-1', 'A-3'].map((task) => ({ kind: 'task', task })),
+    );
     expect(filesIn(commitOf('A-3'))).not.toContain('fail.txt');
   });
 
@@ -1023,7 +1031,7 @@ describe('runSpec with several accounts', () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(ofType('session.started').map((e) => [e.task, e.account])).toEqual([
+    expect(ofType('session.started').map((e) => [eventTask(e), e.account])).toEqual([
       ['A-1', 'p'],
       ['A-1', 'f'],
       ['A-2', 'f'],
@@ -1051,7 +1059,7 @@ describe('runSpec with several accounts', () => {
     });
 
     expect(result.exitCode).toBe(0);
-    expect(ofType('session.started').map((e) => [e.task, e.account])).toEqual([
+    expect(ofType('session.started').map((e) => [eventTask(e), e.account])).toEqual([
       ['A-1', 'f'],
       ['A-2', 'p'],
     ]);

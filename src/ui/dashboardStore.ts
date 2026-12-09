@@ -148,7 +148,9 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
   const record = (event: SpecrunEvent): void => {
     events.push(event);
     state = null;
-    if (event.t === 'session.started') models.set(event.task, event.model);
+    if (event.t === 'session.started' && event.scope.kind === 'task') {
+      models.set(event.scope.task, event.model);
+    }
     const view = usageOf(event);
     if (view !== null && event.t === 'usage.snapshot') {
       accountUsage.set(event.account ?? 'default', view);
@@ -212,13 +214,16 @@ export function createDashboardStore(options: { now: () => Date }): DashboardSto
     event(event) {
       record(event);
       switch (event.t) {
-        case 'session.started':
-          if (running?.task !== event.task) {
-            running = { task: event.task, since: new Date(event.at) };
-            live.delete(event.task);
+        case 'session.started': {
+          // DSD-8: improve and merge sessions don't run a task row.
+          const { scope } = event;
+          if (scope.kind === 'task' && running?.task !== scope.task) {
+            running = { task: scope.task, since: new Date(event.at) };
+            live.delete(scope.task);
           }
           waiting = null;
           break;
+        }
         case 'task.committed':
         case 'task.blocked':
           if (running?.task === event.task) running = null;

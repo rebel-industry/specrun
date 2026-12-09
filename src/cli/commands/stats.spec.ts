@@ -92,7 +92,7 @@ describe('specrun stats', () => {
     const finished = (account: string) =>
       eventLine({
         t: 'session.finished',
-        task: 'D-1',
+        scope: { kind: 'task', task: 'D-1' },
         sessionId: null,
         segment: 1,
         outcome: 'completed',

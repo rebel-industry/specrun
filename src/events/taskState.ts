@@ -56,8 +56,9 @@ export interface TaskState {
 type SessionFinished = EventOf<'session.finished'>;
 type SessionStarted = EventOf<'session.started'>;
 
-/** One finished segment, joined with the `session.started` that opened it. */
-export type SessionStats = Omit<SessionFinished, 'v' | 't' | 'runId'> & {
+/** One finished task segment, joined with the `session.started` that opened it. */
+export type SessionStats = Omit<SessionFinished, 'v' | 't' | 'runId' | 'scope'> & {
+  task: string;
   attempt: number | null;
   model: string | null;
   reason: SessionStarted['reason'] | null;
@@ -120,8 +121,9 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
   const sessions: SessionStats[] = [];
 
   for (const event of events) {
-    if (!('task' in event) || event.task === undefined) continue;
-    const entry = acc.get(event.task);
+    const task = eventTask(event);
+    if (task === undefined) continue;
+    const entry = acc.get(task);
     if (entry === undefined) continue;
     const { state } = entry;
     if ('sessionId' in event && event.sessionId !== null) state.lastSessionId = event.sessionId;
@@ -147,7 +149,7 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
         const started = entry.started?.segment === event.segment ? entry.started : null;
         sessions.push({
           at: event.at,
-          task: event.task,
+          task,
           sessionId: event.sessionId,
           segment: event.segment,
           outcome: event.outcome,
@@ -231,6 +233,12 @@ export function deriveState(spec: Spec, events: readonly SpecrunEvent[]): SpecSt
     tasks.set(id, state);
   }
   return { tasks, sessions };
+}
+
+/** The task an event counts for; session events of improve / merge scopes count for none. */
+export function eventTask(event: SpecrunEvent): string | undefined {
+  if ('scope' in event) return event.scope.kind === 'task' ? event.scope.task : undefined;
+  return 'task' in event ? event.task : undefined;
 }
 
 function isSessionEvent(

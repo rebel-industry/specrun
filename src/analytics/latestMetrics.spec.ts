@@ -10,7 +10,7 @@ function event(analyzerVersion: number, metrics: unknown, segment = 0): SpecrunE
     at: '2026-11-09T10:00:00.000Z',
     runId: 'r',
     t: 'analytics.session',
-    task: 'A-1',
+    scope: { kind: 'task', task: 'A-1' },
     sessionId: 's',
     segment,
     analyzerVersion,
