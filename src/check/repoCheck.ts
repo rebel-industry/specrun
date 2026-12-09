@@ -24,7 +24,7 @@ import {
 import type { Problem } from '../features/markdown.js';
 import { generateIndex, generateIndexes, type GeneratedIndex } from '../index/syncIndex.js';
 import { listSpecs, loadSpec } from '../spec/loadSpec.js';
-import { activeSpecFiles } from '../cli/cliDeps.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 
 /** One check inside a group: `features`, `index` or unnamed (ADRs, root index). */
 export type CheckPart =
@@ -65,7 +65,7 @@ function gatherActiveSpecs(repoRoot: string, config: Config, active: string[]): 
   for (const name of active) {
     // A spec that fails to load is `specrun status`' business, not the map's.
     try {
-      const { base } = activeSpecFiles(repoRoot, config, name);
+      const base = specWorkspace({ repoRoot, config }, name).path;
       const { spec } = loadSpec(base, config, name);
       result.push({
         spec: name,

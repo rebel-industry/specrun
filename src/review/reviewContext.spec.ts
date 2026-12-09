@@ -12,7 +12,7 @@ import { loadRunHistory } from '../cli/specInputs.js';
 import { loadConfig } from '../config/loadConfig.js';
 import { runCommand, type ProcessRunner } from '../process/run.js';
 import { deviationEntries, deviationId, type DeviationEntry } from '../stats/aggregate.js';
-import { gatherReviewContext, readmeFacts } from './reviewContext.js';
+import { gatherReviewContext, readmeFacts, type ReviewLocation } from './reviewContext.js';
 
 const env = {
   ...process.env,
@@ -262,5 +262,45 @@ describe('readmeFacts', () => {
       lastRow: { decision: null, question: null },
       next: { decision: null, question: null },
     });
+  });
+});
+
+describe('gatherReviewContext spec of run --all', () => {
+  async function gatherShared(): Promise<ReviewLocation | undefined> {
+    const config = loadConfig(dir);
+    const shared = join(dir, '.specrun', 'worktrees', '.all');
+    cpSync(join(dir, 'specrun', 'specs'), join(shared, 'specrun', 'specs'), { recursive: true });
+    writeFileSync(
+      join(shared, 'specrun', 'specs', 'demo', 'events.jsonl'),
+      eventLine({
+        t: 'run.started',
+        spec: 'demo',
+        branch: 'specrun/all',
+        base: 'main',
+        version: '1.0.0',
+        options: {},
+      }),
+    );
+    writeAdrOfSpecs(shared, config, 'use-shared-adr', 'proposed', ['demo']);
+    const { inputs, archived } = loadRunHistory(dir, config, []);
+    const { specs } = await gatherReviewContext({
+      repoRoot: dir,
+      config,
+      inputs,
+      archived,
+      entries: [],
+      improvements: [],
+      run,
+    });
+    return specs[0]?.location;
+  }
+
+  it('names the shared branch and reports null while it does not exist', async () => {
+    expect(await gatherShared()).toMatchObject({ branch: 'specrun/all', merged: null });
+  });
+
+  it('reports whether the shared branch is an ancestor of HEAD', async () => {
+    sh(dir, 'branch', 'specrun/all');
+    expect(await gatherShared()).toMatchObject({ branch: 'specrun/all', merged: true });
   });
 });

@@ -1,7 +1,7 @@
 import type { Config } from '../config/configSchema.js';
 import { readEvents } from '../events/eventStore.js';
 import { deriveState, runnableTasks } from '../events/taskState.js';
-import { activeSpecFiles } from '../cli/cliDeps.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 import { listSpecs, loadSpec } from '../spec/loadSpec.js';
 import { table } from '../cli/table.js';
 import { tally } from './runAll.js';
@@ -20,8 +20,8 @@ export function runnableSpecs(repoRoot: string, config: Config): RunnableSpec[] 
   const found: RunnableSpec[] = [];
   for (const name of listSpecs(repoRoot, config)) {
     try {
-      const files = activeSpecFiles(repoRoot, config, name);
-      const loaded = loadSpec(files.base, config, name);
+      const files = specWorkspace({ repoRoot, config }, name);
+      const loaded = loadSpec(files.path, config, name);
       const state = deriveState(loaded.spec, readEvents(files.eventsFile).events);
       const { done, total } = tally(loaded, state);
       const plain = runnableTasks(loaded.spec, state, { retryBlocked: false }).length;

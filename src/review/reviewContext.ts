@@ -14,7 +14,7 @@ import {
   type SpecInput,
 } from '../stats/aggregate.js';
 import type { ImprovementEntry } from '../improve/improvements.js';
-import { activeSpecFiles } from '../cli/cliDeps.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 
 // Budgets keep the context a fraction of the window; what is left out is named, so Claude can
 // still read it.
@@ -313,7 +313,7 @@ export async function gatherReviewContext(input: GatherInput): Promise<ReviewCon
   for (const specInput of input.inputs) {
     const { name, spec, state } = specInput;
     const tasks = byTask(entries, name);
-    const files = activeSpecFiles(repoRoot, config, name);
+    const files = specWorkspace({ repoRoot, config }, name);
     const proposedAdrs = proposedAdrsOf(files.worktree ?? repoRoot, repoRoot, config, name, budget);
     const improvements = reviewImprovements(
       input.improvements,
@@ -321,8 +321,8 @@ export async function gatherReviewContext(input: GatherInput): Promise<ReviewCon
       deviationEntries([specInput]),
     );
     if (tasks.size === 0 && proposedAdrs.length === 0 && improvements.length === 0) continue;
-    const dir = specDir(files.base, config, name);
-    const branch = spec.branch ?? `specrun/${name}`;
+    const dir = specDir(files.path, config, name);
+    const branch = files.branch();
     const readme = readText(join(dir, 'README.md'));
     const facts = readmeFacts(readme, referencedDecisions([...tasks.values()].flat()));
     const reviewTasks: ReviewTask[] = [];

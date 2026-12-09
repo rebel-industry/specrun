@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { archiveRoot, HISTORY_FILE, type History } from '../archive/history.js';
-import { activeSpecFiles } from '../cli/cliDeps.js';
+import { specWorkspace } from '../workspace/specWorkspace.js';
 import type { Config } from '../config/configSchema.js';
 import { createEventStore } from '../events/eventStore.js';
 import type { ImprovementEntry } from '../improve/improvements.js';
@@ -54,7 +54,7 @@ export function markReviewed(input: MarkReviewedInput): string[] {
     improvementsBySpec.set(e.spec, [...(improvementsBySpec.get(e.spec) ?? []), e]);
   }
   for (const spec of new Set([...bySpec.keys(), ...improvementsBySpec.keys()])) {
-    const file = activeSpecFiles(repoRoot, config, spec).eventsFile;
+    const file = specWorkspace({ repoRoot, config }, spec).eventsFile;
     // One run id per spec: both events belong to the same review.
     const store = createEventStore({ file, runId: `review-${randomUUID()}`, clock: { now } });
     const entries = bySpec.get(spec) ?? [];
