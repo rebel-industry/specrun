@@ -3,8 +3,18 @@ id: session-driver
 title: Every unattended agent session runs through the session driver
 status: proposed
 date: 2026-12-09
-keywords: [session driver, agent session, segment, usage limits, accounts, transient retry, improve session, merge session]
-specs: [deepen-session-runner]
+keywords:
+  [
+    session driver,
+    agent session,
+    segment,
+    usage limits,
+    accounts,
+    transient retry,
+    improve session,
+    merge session,
+  ]
+specs: [012-deepen-session-runner]
 superseded_by:
 ---
 

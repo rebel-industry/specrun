@@ -3,8 +3,9 @@ id: session-event-scope
 title: Session events carry a scope — a task, an improve session or a merge
 status: proposed
 date: 2026-12-09
-keywords: [session events, scope, run log, events.jsonl, improve session, merge session, analytics, stats]
-specs: [deepen-session-runner]
+keywords:
+  [session events, scope, run log, events.jsonl, improve session, merge session, analytics, stats]
+specs: [012-deepen-session-runner]
 superseded_by:
 ---
 
