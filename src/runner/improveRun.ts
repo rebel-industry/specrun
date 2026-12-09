@@ -5,13 +5,7 @@ import type { Improvement, ImproveStats, NewEvent, SpecrunEvent } from '../event
 import { EVENTS_FILE, createEventStore, type EventStore } from '../events/eventStore.js';
 import { deriveState } from '../events/taskState.js';
 import { createGit, type Git } from '../git/git.js';
-import {
-  CHECKOUT_LOCK,
-  specWorkspace,
-  sharedWorktreePath,
-  SHARED_ID,
-} from '../workspace/specWorkspace.js';
-import { worktreePath } from '../git/worktree.js';
+import { acquireRunLocks, sharedWorkspace, specWorkspace } from '../workspace/specWorkspace.js';
 import { NO_USAGE_STORE } from '../limits/usageStore.js';
 import type { UsageSnapshot } from '../limits/usage.js';
 import type { ProcessRunner } from '../process/run.js';
@@ -32,7 +26,7 @@ import { isTransientError, TRANSIENT_WAITS_MS } from '../session/transientError.
 import { loadSpec, type LoadedSpec } from '../spec/loadSpec.js';
 import { deviationEntries, deviationId } from '../stats/aggregate.js';
 import { createAccountPool, type RunAccount } from './accountPool.js';
-import { acquireLock, isProcessAlive, lockFile, type Lock } from './lock.js';
+import type { Lock } from './lock.js';
 import { IMPROVE_ACTIVITY } from './reporter.js';
 import { toolDetail, type RunSpecDeps } from './runSpec.js';
 import { NO_STOP } from './stopRequest.js';
@@ -142,29 +136,10 @@ function workspaceOf(
   specs: number,
 ): { cwd: string; shared: boolean } {
   const { repoRoot, config } = deps;
-  const shared = specs > 1 || specWorkspace({ repoRoot, config }, owner).shared;
+  const workspace = specWorkspace({ repoRoot, config }, owner);
+  const shared = specs > 1 || workspace.shared;
   if (!config.worktree) return { cwd: repoRoot, shared };
-  return { cwd: shared ? sharedWorktreePath(repoRoot) : worktreePath(repoRoot, owner), shared };
-}
-
-/** The same locks a run of these specs takes, in the same order. */
-function takeLocks(deps: ImproveRunDeps, specs: readonly string[], shared: boolean): Lock[] {
-  const { repoRoot } = deps;
-  const take = (name: string): Lock =>
-    acquireLock(lockFile(repoRoot, name), deps.pid ?? process.pid, deps.isAlive ?? isProcessAlive);
-  const names = [
-    ...specs,
-    ...(shared ? [SHARED_ID] : []),
-    ...(deps.config.worktree ? [] : [CHECKOUT_LOCK]),
-  ];
-  const locks: Lock[] = [];
-  try {
-    for (const name of names) locks.push(take(name));
-  } catch (error) {
-    for (const lock of locks.reverse()) lock.release();
-    throw error;
-  }
-  return locks;
+  return { cwd: shared ? sharedWorkspace({ repoRoot, config }).path : workspace.path, shared };
 }
 
 /** Changed files of a commit without the run log. */
@@ -220,9 +195,17 @@ export async function improveRun(
   const { reporter } = deps;
   const owner = options.specs[options.specs.length - 1] ?? options.specs[0];
   const { cwd, shared } = workspaceOf(deps, owner, options.specs.length);
-  let locks: Lock[] = [];
+  let locks: Lock | null = null;
   try {
-    locks = takeLocks(deps, options.specs, shared);
+    locks = acquireRunLocks(
+      {
+        repoRoot: deps.repoRoot,
+        config: deps.config,
+        ...(deps.pid === undefined ? {} : { pid: deps.pid }),
+        ...(deps.isAlive === undefined ? {} : { isAlive: deps.isAlive }),
+      },
+      { specs: options.specs, shared },
+    );
     return await improveIn(options, deps, { owner, cwd });
   } catch (error) {
     if (isAbort(error) || deps.signal.aborted) return { kind: 'interrupted' };
@@ -230,7 +213,7 @@ export async function improveRun(
     reporter.log('warn', `improve failed: ${why}`);
     return { kind: 'failed', why };
   } finally {
-    for (const lock of locks.reverse()) lock.release();
+    locks?.release();
   }
 }
 

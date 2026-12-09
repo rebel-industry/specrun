@@ -26,7 +26,12 @@ import {
 import { buildCommitMessage } from '../git/commitMessage.js';
 import { recordAnalytics } from '../analytics/recordAnalytics.js';
 import { createGit } from '../git/git.js';
-import { CHECKOUT_LOCK, SHARED_BRANCH, SHARED_ID } from '../workspace/specWorkspace.js';
+import {
+  acquireRunLocks,
+  SHARED_BRANCH,
+  SHARED_ID,
+  specBranch,
+} from '../workspace/specWorkspace.js';
 import { ensureCheckout, ensureWorktree, type WorktreeStep } from '../git/worktree.js';
 import { isTransientError, TRANSIENT_WAITS_MS } from '../session/transientError.js';
 import type { Clock } from '../limits/clock.js';
@@ -64,7 +69,6 @@ import {
   type Propagation,
 } from './configChange.js';
 import { worktreeBuildValidator, type WorktreeConfigValidator } from './selfHosted.js';
-import { acquireLock, isProcessAlive, lockFile, type Lock } from './lock.js';
 import { createAccountPool, type RunAccount } from './accountPool.js';
 import type { RunPhase, RunReporter } from './reporter.js';
 import { NO_STOP, type StopRequest } from './stopRequest.js';
@@ -280,17 +284,20 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
   let settled = deps.config;
   let config = settled;
   const stop = deps.stop ?? NO_STOP;
-  const take = (name: string): Lock =>
-    acquireLock(lockFile(repoRoot, name), deps.pid ?? process.pid, deps.isAlive ?? isProcessAlive);
   const shared = options.workspace === 'shared';
-  const locks = [take(options.spec)];
+  const locks = acquireRunLocks(
+    {
+      repoRoot,
+      config,
+      ...(deps.pid === undefined ? {} : { pid: deps.pid }),
+      ...(deps.isAlive === undefined ? {} : { isAlive: deps.isAlive }),
+    },
+    { specs: [options.spec], shared },
+  );
   try {
-    // One worktree, so one run in it at a time.
-    if (shared) locks.push(take(SHARED_ID));
-    if (!config.worktree) locks.push(take(CHECKOUT_LOCK));
     const branch = shared
       ? SHARED_BRANCH
-      : (loadSpec(repoRoot, config, options.spec).spec.branch ?? `specrun/${options.spec}`);
+      : specBranch(options.spec, loadSpec(repoRoot, config, options.spec).spec);
     const workspace = {
       repoRoot,
       spec: shared ? SHARED_ID : options.spec,
@@ -1116,6 +1123,6 @@ export async function runSpec(options: RunSpecOptions, deps: RunSpecDeps): Promi
       ...(end.message === undefined ? {} : { message: end.message }),
     };
   } finally {
-    for (const lock of locks.reverse()) lock.release();
+    locks.release();
   }
 }

@@ -6,23 +6,20 @@ import { EVENTS_FILE, readEvents } from '../events/eventStore.js';
 import { deriveState, runnableTasks, type SpecState } from '../events/taskState.js';
 import { createGit } from '../git/git.js';
 import {
-  CHECKOUT_LOCK,
+  acquireRunLocks,
   SHARED_BRANCH,
   SHARED_ID,
   sharedWorktreePath,
+  specBranch,
+  specWorkspace,
 } from '../workspace/specWorkspace.js';
-import {
-  ensureCheckout,
-  ensureWorktree,
-  worktreePath,
-  type WorktreeStep,
-} from '../git/worktree.js';
+import { ensureCheckout, ensureWorktree, type WorktreeStep } from '../git/worktree.js';
 import { resolveIndexConflict } from '../index/resolveIndexConflict.js';
 import type { ProcessRunner } from '../process/run.js';
 import { listSpecs, loadSpec, SPEC_FILE, specDir, type LoadedSpec } from '../spec/loadSpec.js';
 import { projectsOfSpecs } from '../spec/specProjects.js';
 import { finalVerifySteps, runVerify } from '../verify/verify.js';
-import { acquireLock, isProcessAlive, lockFile, type Lock } from './lock.js';
+import type { Lock } from './lock.js';
 import { resolveMerge } from './resolveMerge.js';
 import type { RunReporter } from './reporter.js';
 import {
@@ -101,9 +98,9 @@ function stateOf(loaded: LoadedSpec): SpecState {
 /** The spec's own branch: tasks.yaml `branch`, else `specrun/<name>`. An unloadable spec keeps the default; its load error surfaces later. */
 function ownBranchOf(repoRoot: string, config: Config, name: string): string {
   try {
-    return loadSpec(repoRoot, config, name).spec.branch ?? `specrun/${name}`;
+    return specBranch(name, loadSpec(repoRoot, config, name).spec);
   } catch {
-    return `specrun/${name}`;
+    return specBranch(name, {});
   }
 }
 
@@ -117,9 +114,10 @@ async function ownWorkspaces(
   const git = createGit(repoRoot, run);
   const found: string[] = [];
   for (const name of names) {
-    const path = worktreePath(repoRoot, name);
-    if (existsSync(path)) found.push(`${name}: own worktree ${relative(repoRoot, path)}`);
-    else {
+    const workspace = specWorkspace({ repoRoot, config }, name);
+    if (workspace.kind === 'own') {
+      found.push(`${name}: own worktree ${relative(repoRoot, workspace.path)}`);
+    } else {
       const branch = ownBranchOf(repoRoot, config, name);
       if (await git.branchExists(branch)) found.push(`${name}: own branch ${branch}`);
     }
@@ -220,21 +218,6 @@ function lockOption(deps: Pick<RunSpecDeps, 'verifyLock' | 'reporter' | 'signal'
   };
 }
 
-function acquireAll(names: readonly string[], deps: RunSpecDeps): Lock[] {
-  const locks: Lock[] = [];
-  const pid = deps.pid ?? process.pid;
-  const isAlive = deps.isAlive ?? isProcessAlive;
-  try {
-    for (const name of [SHARED_ID, ...names, ...(deps.config.worktree ? [] : [CHECKOUT_LOCK])]) {
-      locks.push(acquireLock(lockFile(deps.repoRoot, name), pid, isAlive));
-    }
-    return locks;
-  } catch (error) {
-    for (const lock of locks.reverse()) lock.release();
-    throw error;
-  }
-}
-
 function withPosition(reporter: RunReporter, index: number, total: number): RunReporter {
   return { ...reporter, plan: (plan) => reporter.plan({ ...plan, position: { index, total } }) };
 }
@@ -258,7 +241,15 @@ export async function runAll(options: RunAllOptions, deps: RunAllDeps): Promise<
     ]);
   }
 
-  const locks = acquireAll(names, deps);
+  const locks = acquireRunLocks(
+    {
+      repoRoot,
+      config,
+      ...(deps.pid === undefined ? {} : { pid: deps.pid }),
+      ...(deps.isAlive === undefined ? {} : { isAlive: deps.isAlive }),
+    },
+    { specs: names, shared: true },
+  );
   try {
     // Before the checkout may switch to the shared branch, which would move HEAD.
     const baseSha = await createGit(repoRoot, deps.run).resolve(options.base);
@@ -373,7 +364,7 @@ export async function runAll(options: RunAllOptions, deps: RunAllDeps): Promise<
       ...(end?.message === undefined ? {} : { message: end.message }),
     };
   } finally {
-    for (const lock of locks.reverse()) lock.release();
+    locks.release();
   }
 }
 
