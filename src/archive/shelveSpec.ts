@@ -1,8 +1,9 @@
 import { existsSync } from 'node:fs';
-import { dirname, join, relative } from 'node:path';
+import { join, relative } from 'node:path';
 import { SpecrunError } from '../errors.js';
 import { createGit } from '../git/git.js';
-import { specWorkspace, sharedWorktreePath, SHARED_BRANCH } from '../workspace/specWorkspace.js';
+import { worktreePath } from '../git/worktree.js';
+import { specWorkspace, SHARED_BRANCH } from '../workspace/specWorkspace.js';
 import { loadSpec, specDir } from '../spec/loadSpec.js';
 import {
   oneLine,
@@ -77,10 +78,7 @@ export async function shelveSpec(options: ShelveOptions, deps: ShelveDeps): Prom
   const branch = workspace.branch();
   const current = await git.currentBranch();
   if ((await liveGit.currentBranch()) !== branch) {
-    const rel = relative(
-      repoRoot,
-      workspace.worktree ?? join(dirname(sharedWorktreePath(repoRoot)), name),
-    );
+    const rel = relative(repoRoot, workspace.worktree ?? worktreePath(repoRoot, name));
     throw new SpecrunError('spec-invalid', `Spec "${name}" has no workspace on ${branch}`, [
       (await git.branchExists(branch))
         ? `recreate the worktree (git worktree add ${rel} ${branch}), then shelve again`
