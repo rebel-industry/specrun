@@ -370,6 +370,25 @@ describe('createGit', () => {
       );
     });
 
+    it('amends the staged change into a merge commit, keeping its parents and message', async () => {
+      const tip = specBranchAhead();
+      const before = sh(dir, 'rev-parse', 'HEAD').trim();
+      await git.merge('specrun/invoice-export', 'no-ff');
+      const merged = sh(dir, 'rev-parse', 'HEAD').trim();
+      writeFileSync(join(dir, 'export.ts'), 'export const format = "json";\n');
+      sh(dir, 'add', '-A');
+
+      const amended = await git.amend();
+      expect(amended).toBe(sh(dir, 'rev-parse', 'HEAD').trim());
+      expect(amended).not.toBe(merged);
+      expect(parents('HEAD')).toEqual([before, tip]);
+      expect(sh(dir, 'log', '-1', '--format=%s').trim()).toBe(
+        "Merge branch 'specrun/invoice-export'",
+      );
+      expect(sh(dir, 'show', 'HEAD:export.ts')).toBe('export const format = "json";\n');
+      expect(sh(dir, 'status', '--porcelain')).toBe('');
+    });
+
     it('reads no tag, sets a lightweight tag and moves it', async () => {
       const first = sh(dir, 'rev-parse', 'HEAD').trim();
       expect(await git.tagTarget('spec/invoice-export')).toBeNull();

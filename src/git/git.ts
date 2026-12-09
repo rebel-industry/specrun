@@ -91,6 +91,8 @@ export interface Git {
   addPaths(paths: readonly string[]): Promise<void>;
   /** Commits the merge in progress with the message git prepared (`git commit --no-edit`). */
   concludeMerge(): Promise<string>;
+  /** Amends HEAD with what is staged, keeping its message (`git commit --amend --no-edit`). */
+  amend(): Promise<string>;
   /**
    * `git cherry-pick -x` onto the checked-out branch; on failure aborts it (a conflict would leave
    * the checkout half-applied) and returns git's message.
@@ -406,6 +408,11 @@ export function createGit(cwd: string, run: ProcessRunner): Git {
 
     async concludeMerge() {
       await git(['commit', '-q', '--no-edit']);
+      return api.head();
+    },
+
+    async amend() {
+      await git(['commit', '-q', '--amend', '--no-edit']);
       return api.head();
     },
 

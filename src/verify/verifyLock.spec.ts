@@ -8,6 +8,7 @@ import { createFakeClock, type FakeClock } from '../../test/fakes/fakeClock.js';
 import {
   acquireVerifyLock,
   createVerifyLock,
+  holdVerifyLock,
   VERIFY_LOCK_MAX_WAIT_MS,
   VERIFY_LOCK_POLL_MS,
   verifyLockFile,
@@ -173,6 +174,41 @@ describe('acquireVerifyLock', () => {
       'waited 60 minutes for the verify lock held by pid 4101; verifying without it',
     ]);
     lock.release();
+    expect(holderPid()).toBe('4101');
+  });
+});
+
+describe('holdVerifyLock', () => {
+  it('returns a lock that releases nothing without a verify lock', async () => {
+    writeHolder('4101\n');
+    const lock = await holdVerifyLock(undefined, {});
+    lock.release();
+    expect(holderPid()).toBe('4101');
+    expect(clock.sleeps).toEqual([]);
+  });
+
+  it('holds the verify lock until released', async () => {
+    const verifyLock = createVerifyLock({ file, pid: 4102, isAlive: () => true, clock });
+    const lock = await holdVerifyLock(verifyLock, {});
+    expect(holderPid()).toBe('4102');
+    lock.release();
+    expect(existsSync(file)).toBe(false);
+  });
+
+  it('reports the wait for another holder and rejects with the AbortError on an abort', async () => {
+    writeHolder('4101\n');
+    const controller = new AbortController();
+    const waits: number[] = [];
+    const verifyLock = createVerifyLock({ file, pid: 4102, isAlive: () => true, clock });
+    const holding = holdVerifyLock(verifyLock, {
+      signal: controller.signal,
+      onWait: (pid) => {
+        waits.push(pid);
+        controller.abort();
+      },
+    });
+    await expect(holding).rejects.toMatchObject({ name: 'AbortError' });
+    expect(waits).toEqual([4101]);
     expect(holderPid()).toBe('4101');
   });
 });

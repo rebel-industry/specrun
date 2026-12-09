@@ -41,6 +41,19 @@ export function createVerifyLock(deps: VerifyLockDeps): VerifyLock {
 
 const UNLOCKED: Lock = { release: () => undefined };
 
+/**
+ * VMD-11: waits for the machine's verify lock and returns it held, so a caller can take it before
+ * the work it guards. Without a verify lock nothing is locked; an aborted wait rejects with the
+ * `AbortError`.
+ */
+export async function holdVerifyLock(
+  lock: VerifyLock | undefined,
+  wait: VerifyLockWait,
+): Promise<Lock> {
+  if (lock === undefined) return UNLOCKED;
+  return lock.acquire(wait);
+}
+
 type Attempt =
   { kind: 'held'; lock: Lock } | { kind: 'busy'; holder: number } | { kind: 'contended' };
 
