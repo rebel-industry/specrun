@@ -29,6 +29,7 @@ import { createRunExecutor } from '../runExecutor.js';
 import { settle } from '../settle.js';
 import { archiveLines, LIVING_DOCS_HINT } from './archive.js';
 import { runReview } from './review.js';
+import { stamped } from '../stamped.js';
 
 /** Seams for tests: git and the verify commands, the lock owner check and the Claude Code process. */
 export interface CloseOverrides {
@@ -117,7 +118,7 @@ function closeDepsOf(
     isAlive: overrides.isAlive ?? isProcessAlive,
     verifyLock: machineVerifyLock(deps),
     ...(signal === undefined ? {} : { signal }),
-    onProgress: (step: CloseStep) => deps.stdout(`${progressLine(step)}\n`),
+    onProgress: (step: CloseStep) => deps.stdout(stamped(deps.now(), `${progressLine(step)}\n`)),
     ...(resolver === null ? {} : { resolver }),
   };
 }
@@ -157,7 +158,9 @@ async function settleBeforeClose(
   const left = works.filter((work) => !isSettled(work));
   if (left.length === 0) return true;
   for (const work of left) {
-    deps.stdout(`${work.spec} is not ready to close: ${describeRemaining(work)}\n`);
+    deps.stdout(
+      stamped(deps.now(), `${work.spec} is not ready to close: ${describeRemaining(work)}\n`),
+    );
   }
 
   const specs = works.map((work) => work.spec);
@@ -235,7 +238,7 @@ export async function runClose(
     overrides.onSignal,
   );
   closed.lines.push(`Nothing was pushed — git push when ${closed.into} is ready.`);
-  deps.stdout(`${closed.lines.join('\n')}\n`);
+  deps.stdout(stamped(deps.now(), `${closed.lines.join('\n')}\n`));
   await offerImprove({ repoRoot, config, archived: closed.archived }, deps, {
     ...(overrides.run === undefined ? {} : { run: overrides.run }),
   });

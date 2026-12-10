@@ -7,6 +7,7 @@ import { specWorkspace } from '../workspace/specWorkspace.js';
 import { askYes } from './prompter.js';
 import { dirtyWorkspaces, workspaceName } from './reviewCommit.js';
 import { settle, type SettleInput } from './settle.js';
+import { stamped } from './stamped.js';
 
 /** `specs`: the spec of `run <spec>`, or every spec of `run --all`. */
 export interface AfterRunInput extends Omit<SettleInput, 'reviewQuestion'> {
@@ -39,12 +40,15 @@ export async function afterRun(input: AfterRunInput, deps: CliDeps): Promise<voi
   if (left.length > 0) {
     const where = left.map((path) => workspaceName(input.repoRoot, path)).join(', ');
     deps.stdout(
-      `Not offering ${input.closeCommand}: uncommitted changes in ${where} — ` +
-        'commit or stash them first.\n',
+      stamped(
+        deps.now(),
+        `Not offering ${input.closeCommand}: uncommitted changes in ${where} — ` +
+          'commit or stash them first.\n',
+      ),
     );
     return;
   }
-  if (!(await askYes(deps.prompter, 'Run specrun close on the finished specs?'))) return;
+  if (!(await askYes(deps, 'Run specrun close on the finished specs?'))) return;
   await input.close();
 }
 

@@ -1,5 +1,6 @@
 import { createInterface } from 'node:readline/promises';
 import { SpecrunError } from '../errors.js';
+import { stamped } from './stamped.js';
 
 export interface ChoiceOption {
   key: string;
@@ -15,12 +16,18 @@ export interface Prompter {
   close(): void;
 }
 
-/** Enter takes yes; Ctrl+C at the question counts as no instead of an error. */
-export async function askYes(prompter: () => Prompter, question: string): Promise<boolean> {
+/**
+ * Enter takes yes; Ctrl+C at the question counts as no instead of an error. Stamped with the time,
+ * as these questions wait for whoever comes back to an unattended run.
+ */
+export async function askYes(
+  deps: { prompter: () => Prompter; now: () => Date },
+  question: string,
+): Promise<boolean> {
   // One prompter per question: Claude Code reads the same stdin in between.
-  const open = prompter();
+  const open = deps.prompter();
   try {
-    return await open.confirm(question, true);
+    return await open.confirm(stamped(deps.now(), question), true);
   } catch (error) {
     if (error instanceof SpecrunError && error.code === 'cancelled') return false;
     throw error;

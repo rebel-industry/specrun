@@ -5,6 +5,7 @@ import { mergedSpecs, offerDue } from '../improve/mergedSpecs.js';
 import type { CliDeps } from './cliDeps.js';
 import { runImprove, type ImproveOverrides } from './commands/improve.js';
 import { askYes } from './prompter.js';
+import { stamped } from './stamped.js';
 
 export interface OfferInput {
   repoRoot: string;
@@ -30,10 +31,10 @@ export async function offerImprove(
   const added = merged.filter((h) => archived.includes(h.spec)).length;
   if (!offerDue({ after: merged.length, added, every })) return;
 
-  deps.stdout(`${merged.length} specs merged.\n`);
-  const yes = await askYes(deps.prompter, `Run specrun improve focused on the last ${every}?`);
+  deps.stdout(stamped(deps.now(), `${merged.length} specs merged.\n`));
+  const yes = await askYes(deps, `Run specrun improve focused on the last ${every}?`);
   if (!yes) {
-    deps.stdout('Later: specrun improve\n');
+    deps.stdout(stamped(deps.now(), 'Later: specrun improve\n'));
     return;
   }
   try {
@@ -41,6 +42,6 @@ export async function offerImprove(
     await runImprove({}, repoRoot, config, deps, overrides);
   } catch (error) {
     if (!(error instanceof SpecrunError)) throw error;
-    deps.stderr(`warning: ${error.message}\n`);
+    deps.stderr(stamped(deps.now(), `warning: ${error.message}\n`));
   }
 }

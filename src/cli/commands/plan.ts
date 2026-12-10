@@ -24,6 +24,7 @@ import { loadSpec, SPEC_FILE } from '../../spec/loadSpec.js';
 import { openClaudeCode } from '../claudeCodeSession.js';
 import type { CliDeps } from '../cliDeps.js';
 import { specWorkspace } from '../../workspace/specWorkspace.js';
+import { stamped } from '../stamped.js';
 
 /** Seams for tests: git, the exit code, the session id and the config dir. */
 export interface PlanOverrides {
@@ -137,7 +138,12 @@ export async function runPlan(
   writeFileSync(contextFile, context);
   // A proposal left by an earlier session would describe an older state of the spec.
   rmSync(commitMessageFile, { force: true });
-  deps.stdout(`Planning ${spec} with Claude — context in ${relative(repoRoot, contextFile)}\n`);
+  deps.stdout(
+    stamped(
+      deps.now(),
+      `Planning ${spec} with Claude — context in ${relative(repoRoot, contextFile)}\n`,
+    ),
+  );
 
   const result = await session.start(args, { cwd: repoRoot, fallback: 'use --print' });
 
@@ -153,9 +159,9 @@ export async function runPlan(
     exitCode: result.code,
     metrics,
   });
-  deps.stdout(`${summaryLine(metrics)}\n`);
+  deps.stdout(stamped(deps.now(), `${summaryLine(metrics)}\n`));
   if (!existsSync(join(folder.dir, SPEC_FILE))) {
-    deps.stdout(`No tasks.yaml yet — specrun plan ${flags.name} continues\n`);
+    deps.stdout(stamped(deps.now(), `No tasks.yaml yet — specrun plan ${flags.name} continues\n`));
     return result.code;
   }
   await commitSpec(
@@ -191,9 +197,12 @@ async function commitSpec(
     loadSpec(repoRoot, config, spec);
   } catch (error) {
     if (!(error instanceof SpecrunError)) throw error;
-    deps.stderr(`warning: ${error.message} — not committed\n`);
+    deps.stderr(stamped(deps.now(), `warning: ${error.message} — not committed\n`));
     deps.stdout(
-      `Fix it (specrun status ${spec}), then commit the spec folder before specrun run\n`,
+      stamped(
+        deps.now(),
+        `Fix it (specrun status ${spec}), then commit the spec folder before specrun run\n`,
+      ),
     );
     return;
   }
@@ -213,16 +222,24 @@ async function commitSpec(
     );
     if (commit !== null) rmSync(commitMessageFile, { force: true });
     deps.stdout(
-      commit === null
-        ? `Spec folder unchanged, nothing to commit — next: specrun run ${spec}\n`
-        : `Committed ${relDir} (commit ${commit.slice(0, 7)}) — next: specrun run ${spec}\n`,
+      stamped(
+        deps.now(),
+        commit === null
+          ? `Spec folder unchanged, nothing to commit — next: specrun run ${spec}\n`
+          : `Committed ${relDir} (commit ${commit.slice(0, 7)}) — next: specrun run ${spec}\n`,
+      ),
     );
   } catch (error) {
     if (!(error instanceof SpecrunError)) throw error;
     deps.stderr(
-      `warning: could not commit ${relDir}: ${[error.message, ...error.details].join(' — ')}\n`,
+      stamped(
+        deps.now(),
+        `warning: could not commit ${relDir}: ${[error.message, ...error.details].join(' — ')}\n`,
+      ),
     );
-    deps.stdout(`Commit the spec folder (incl. events.jsonl) before specrun run\n`);
+    deps.stdout(
+      stamped(deps.now(), `Commit the spec folder (incl. events.jsonl) before specrun run\n`),
+    );
   }
 }
 
@@ -245,12 +262,17 @@ function readMetrics(
     const configDir = overrides.claudeConfigDir ?? claudeConfigDir(deps.env, homedir());
     const transcript = findClaudeTranscript(sessionId, configDir);
     if (transcript !== null) return readPlanMetrics(transcript);
-    deps.stderr(`warning: no Claude Code transcript found for session ${sessionId}\n`);
+    deps.stderr(
+      stamped(deps.now(), `warning: no Claude Code transcript found for session ${sessionId}\n`),
+    );
   } catch (error) {
     deps.stderr(
-      `warning: cannot read the transcript of session ${sessionId}: ${
-        error instanceof Error ? error.message : String(error)
-      }\n`,
+      stamped(
+        deps.now(),
+        `warning: cannot read the transcript of session ${sessionId}: ${
+          error instanceof Error ? error.message : String(error)
+        }\n`,
+      ),
     );
   }
   return null;

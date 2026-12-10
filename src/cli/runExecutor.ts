@@ -55,6 +55,7 @@ import { createLineReporter } from './lineReporter.js';
 import { createRunControls, type RunControls } from './runControls.js';
 import { table } from './table.js';
 import { waitForKey } from './waitForKey.js';
+import { stamped } from './stamped.js';
 
 // Same relative path from src/cli (tsx, vitest) and dist/cli (build).
 const { version } = createRequire(import.meta.url)('../../package.json') as {
@@ -321,14 +322,16 @@ export async function createRunExecutor(
       await ink?.unmount();
       if ('specs' in result) reportAll(result, repoRoot, flags.base, deps);
       if (result.message !== undefined && result.exitCode !== 0) {
-        deps.stderr(`specrun: ${result.message}\n`);
+        deps.stderr(stamped(deps.now(), `specrun: ${result.message}\n`));
       }
       return { code, blocked: counted.blocked() };
     } catch (error) {
       if (controller.signal.aborted) throw error;
       // Printed here, not by main.ts, so the chime can call the user back to it.
       await ink?.unmount();
-      deps.stderr(`specrun: ${error instanceof Error ? error.message : String(error)}\n`);
+      deps.stderr(
+        stamped(deps.now(), `specrun: ${error instanceof Error ? error.message : String(error)}\n`),
+      );
       return { code: 1, blocked: counted.blocked() };
     } finally {
       // Also on a throw, so main.ts prints its error below the last frame, not into it.
@@ -385,9 +388,12 @@ export async function createRunExecutor(
     const silenced = flags.chime !== true && inSilentWindow(deps.now(), config.chimeSilentBetween);
     if (silenced) return true;
     const outcome: ChimeOutcome = code === 0 && blocked === 0 ? 'success' : 'failure';
-    deps.stdout(`♪ ${CHIME_HEADLINES[outcome]} — press any key to stop the chime\n`);
+    deps.stdout(
+      stamped(deps.now(), `♪ ${CHIME_HEADLINES[outcome]} — press any key to stop the chime\n`),
+    );
     const end = await (overrides.chime ?? chimeOnTerminal)(outcome);
-    if (end === 'timeout') deps.stdout(`chime stopped after ${CHIME_MAX_MS / 60_000} min\n`);
+    if (end === 'timeout')
+      deps.stdout(stamped(deps.now(), `chime stopped after ${CHIME_MAX_MS / 60_000} min\n`));
     return end !== 'interrupt';
   };
 

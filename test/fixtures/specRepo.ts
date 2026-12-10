@@ -35,6 +35,14 @@ export function writeDemoSpec(root: string, specsRoot: string = root): string {
   return dir;
 }
 
+/**
+ * Output without the clock stamps (`stamped`): the stamp has its own spec, and the local time of
+ * the fixed `now` depends on the machine's time zone.
+ */
+export function unstamped(text: string): string {
+  return text.replace(/^\d{2}:\d{2}:\d{2} /gm, '');
+}
+
 export interface CapturedDeps extends CliDeps {
   out: string[];
   err: string[];
@@ -45,8 +53,8 @@ export function captureDeps(cwd: string): CapturedDeps {
   const err: string[] = [];
   return {
     cwd,
-    stdout: (text) => void out.push(text),
-    stderr: (text) => void err.push(text),
+    stdout: (text) => void out.push(unstamped(text)),
+    stderr: (text) => void err.push(unstamped(text)),
     env: {},
     now: () => new Date('2026-01-01T10:00:00.000Z'),
     interactive: false,

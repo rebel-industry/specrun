@@ -16,6 +16,7 @@ import type { CliDeps } from '../cliDeps.js';
 import { formatListing, selectDeviations } from '../deviationListing.js';
 import { askYes } from '../prompter.js';
 import { dirtyWorkspaces, offerReviewCommit, type ReviewWorkspaces } from '../reviewCommit.js';
+import { stamped } from '../stamped.js';
 
 /** Seams for tests: git and the exit code. */
 export interface ReviewOverrides {
@@ -68,9 +69,12 @@ export async function runReview(
       : selectDeviations(repoRoot, config, names, flags.kind, true).entries.length +
         selectImprovements(history, flags.kind, true).length;
     deps.stdout(
-      skipped === 0
-        ? 'No deviations, improvements or proposed ADRs — nothing to review.\n'
-        : `All ${skipped} finding(s) were reviewed before — --include-reviewed shows them again.\n`,
+      stamped(
+        deps.now(),
+        skipped === 0
+          ? 'No deviations, improvements or proposed ADRs — nothing to review.\n'
+          : `All ${skipped} finding(s) were reviewed before — --include-reviewed shows them again.\n`,
+      ),
     );
     return null;
   }
@@ -109,7 +113,12 @@ export async function runReview(
   ].filter((part) => part !== null);
   const joined =
     parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts[parts.length - 1]}` : parts[0];
-  deps.stdout(`Reviewing ${joined} with Claude — context in ${relative(repoRoot, file)}\n`);
+  deps.stdout(
+    stamped(
+      deps.now(),
+      `Reviewing ${joined} with Claude — context in ${relative(repoRoot, file)}\n`,
+    ),
+  );
   const result = await session.start(['--append-system-prompt-file', file, review.message], {
     cwd: repoRoot,
     fallback: 'use --print',
@@ -125,7 +134,7 @@ export async function runReview(
   if (
     result.code === 0 &&
     markParts.length > 0 &&
-    (await askYes(deps.prompter, `Mark the ${markParts.join(' and ')} as reviewed?`))
+    (await askYes(deps, `Mark the ${markParts.join(' and ')} as reviewed?`))
   ) {
     const files = markReviewed({
       repoRoot,
@@ -136,8 +145,11 @@ export async function runReview(
       now: deps.now,
     });
     deps.stdout(
-      `Marked as reviewed in ${files.map((f) => relative(repoRoot, f)).join(', ')} — ` +
-        'later reviews skip them (--include-reviewed shows them).\n',
+      stamped(
+        deps.now(),
+        `Marked as reviewed in ${files.map((f) => relative(repoRoot, f)).join(', ')} — ` +
+          'later reviews skip them (--include-reviewed shows them).\n',
+      ),
     );
   }
   return result.code;
@@ -178,7 +190,10 @@ export function register(program: Command, deps: CliDeps, overrides: ReviewOverr
         const committed = await offerReviewCommit(workspaces, dirtyBefore, deps);
         if (committed.kind === 'declined') {
           deps.stdout(
-            'Uncommitted changes left — specrun close refuses until they are committed or stashed.\n',
+            stamped(
+              deps.now(),
+              'Uncommitted changes left — specrun close refuses until they are committed or stashed.\n',
+            ),
           );
         }
       }

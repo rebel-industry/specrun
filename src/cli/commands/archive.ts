@@ -6,6 +6,7 @@ import { isProcessAlive } from '../../runner/lock.js';
 import type { CliDeps } from '../cliDeps.js';
 import { offerImprove } from '../offerImprove.js';
 import type { ImproveOverrides } from './improve.js';
+import { stamped } from '../stamped.js';
 
 /** Printed once per report, after every indented detail line. */
 export const LIVING_DOCS_HINT =
@@ -39,7 +40,9 @@ export function register(program: Command, deps: CliDeps): void {
         { spec: name, force: flags.force === true },
         { repoRoot, config, run: runCommand, now: deps.now, isAlive: isProcessAlive },
       );
-      deps.stdout(`${[...archiveLines(name, result), LIVING_DOCS_HINT].join('\n')}\n`);
+      deps.stdout(
+        stamped(deps.now(), `${[...archiveLines(name, result), LIVING_DOCS_HINT].join('\n')}\n`),
+      );
       await offerImprove({ repoRoot, config, archived: [name] }, deps);
     });
 }

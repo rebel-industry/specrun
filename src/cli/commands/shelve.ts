@@ -6,6 +6,7 @@ import { runCommand } from '../../process/run.js';
 import { isProcessAlive } from '../../runner/lock.js';
 import type { CliDeps } from '../cliDeps.js';
 import type { CloseOverrides } from './close.js';
+import { stamped } from '../stamped.js';
 
 function progressLine(step: ShelveStep): string {
   switch (step.step) {
@@ -74,9 +75,9 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
           run: overrides.run ?? runCommand,
           now: deps.now,
           isAlive: overrides.isAlive ?? isProcessAlive,
-          onProgress: (step) => deps.stdout(`${progressLine(step)}\n`),
+          onProgress: (step) => deps.stdout(stamped(deps.now(), `${progressLine(step)}\n`)),
         },
       );
-      deps.stdout(`${shelveLines(name, result).join('\n')}\n`);
+      deps.stdout(stamped(deps.now(), `${shelveLines(name, result).join('\n')}\n`));
     });
 }

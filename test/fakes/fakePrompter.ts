@@ -1,8 +1,9 @@
 import { createPrompter, type Prompter } from '../../src/cli/prompter.js';
+import { unstamped } from '../fixtures/specRepo.js';
 
 export interface ScriptedPrompter {
   prompter: Prompter;
-  /** Every prompt shown, in order. */
+  /** Every prompt shown, in order, without its clock stamp. */
   prompts: string[];
 }
 
@@ -11,7 +12,7 @@ export function createScriptedPrompter(answers: readonly string[]): ScriptedProm
   const queue = [...answers];
   const prompts: string[] = [];
   const prompter = createPrompter((prompt) => {
-    prompts.push(prompt);
+    prompts.push(unstamped(prompt));
     const answer = queue.shift();
     if (answer === undefined) return Promise.reject(new Error(`unexpected prompt: ${prompt}`));
     return Promise.resolve(answer);

@@ -10,6 +10,7 @@ import { runCommand, type ProcessRunner } from '../../process/run.js';
 import { openClaudeCode } from '../claudeCodeSession.js';
 import type { CliDeps } from '../cliDeps.js';
 import { askYes } from '../prompter.js';
+import { stamped } from '../stamped.js';
 
 const DEFAULT_LAST = 10;
 const SHORT_SHA_LENGTH = 7;
@@ -74,23 +75,31 @@ export async function runImprove(
   );
 
   const focus = specs.length > 0 ? ` — focus: last ${specs.length} merged specs` : '';
-  deps.stdout(`Improving the architecture with Claude${focus}\n`);
+  deps.stdout(stamped(deps.now(), `Improving the architecture with Claude${focus}\n`));
   const cleanBefore = await git.isClean();
   const result = await session.start([message], { cwd: repoRoot, fallback: 'use --print' });
 
   // IMD-6: only what this session left behind is offered; earlier changes are the user's own.
   if (cleanBefore && !(await git.isClean())) {
-    if (await askYes(deps.prompter, 'Commit the improve changes?')) {
+    if (await askYes(deps, 'Commit the improve changes?')) {
       await git.addAll();
       const sha = await git.commit({
         subject: 'docs: improve session',
         body: '',
         trailers: config.commitTrailers,
       });
-      deps.stdout(`✔ Committed docs: improve session (commit ${sha.slice(0, SHORT_SHA_LENGTH)})\n`);
+      deps.stdout(
+        stamped(
+          deps.now(),
+          `✔ Committed docs: improve session (commit ${sha.slice(0, SHORT_SHA_LENGTH)})\n`,
+        ),
+      );
     } else {
       deps.stdout(
-        'Uncommitted changes left — specrun close refuses until they are committed or stashed.\n',
+        stamped(
+          deps.now(),
+          'Uncommitted changes left — specrun close refuses until they are committed or stashed.\n',
+        ),
       );
     }
   }

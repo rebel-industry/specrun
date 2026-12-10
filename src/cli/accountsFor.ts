@@ -19,6 +19,7 @@ import { createUsageStore } from '../limits/usageStore.js';
 import { runCommand } from '../process/run.js';
 import { probeUsage } from '../session/probeUsage.js';
 import type { CliDeps } from './cliDeps.js';
+import { stamped } from './stamped.js';
 
 /**
  * MAD-15: resolves the tokens of the selected accounts once, before any work starts, and prints
@@ -34,7 +35,8 @@ export async function accountsFor(
     { config, global: loadGlobalConfig({ homedir: deps.homedir }), selection },
     tokenDeps(repoRoot, deps),
   );
-  for (const warning of prepared.warnings) deps.stderr(`warning: ${warning}\n`);
+  for (const warning of prepared.warnings)
+    deps.stderr(stamped(deps.now(), `warning: ${warning}\n`));
   return prepared.accounts;
 }
 
@@ -63,7 +65,8 @@ export async function accountForSession(
   }
 
   const resolved = resolveAccounts(config, global);
-  for (const warning of resolved.warnings) deps.stderr(`warning: ${warning}\n`);
+  for (const warning of resolved.warnings)
+    deps.stderr(stamped(deps.now(), `warning: ${warning}\n`));
   const choice = sessionDeps(repoRoot, deps, seams);
   const pinned = name === undefined ? null : findAccount(resolved.accounts, name);
   // One account leaves no choice: like a named one, it starts with a warning when low.
@@ -72,15 +75,16 @@ export async function accountForSession(
 
   if (target !== undefined) {
     const checked = await checkPinnedAccount(target, choice);
-    for (const warning of checked.warnings) deps.stderr(`warning: ${warning}\n`);
+    for (const warning of checked.warnings)
+      deps.stderr(stamped(deps.now(), `warning: ${warning}\n`));
     return checked.account;
   }
 
   const chosen = await chooseSessionAccount(resolved.accounts, choice);
-  for (const warning of chosen.warnings) deps.stderr(`warning: ${warning}\n`);
+  for (const warning of chosen.warnings) deps.stderr(stamped(deps.now(), `warning: ${warning}\n`));
   if (chosen.skipped.length > 0) {
     const why = chosen.skipped.map((skip) => `${skip.name}: ${skip.why}`).join('; ');
-    deps.stdout(`Using account ${chosen.account.name} — ${why}\n`);
+    deps.stdout(stamped(deps.now(), `Using account ${chosen.account.name} — ${why}\n`));
   }
   return chosen.account;
 }
@@ -116,12 +120,12 @@ function sessionDeps(
     store: createUsageStore({
       homedir: deps.homedir,
       now: deps.now,
-      onWarning: (message) => deps.stderr(`warning: ${message}\n`),
+      onWarning: (message) => deps.stderr(stamped(deps.now(), `warning: ${message}\n`)),
     }),
     resolveEnv: async (account) =>
       accountEnv(deps.env, await (seams.resolveToken ?? resolveToken)(account, tokens)),
     probe: (env) => probe({ cwd: repoRoot, env }),
     now: deps.now,
-    onProbe: () => deps.stderr('Checking account usage…\n'),
+    onProbe: () => deps.stderr(stamped(deps.now(), 'Checking account usage…\n')),
   };
 }

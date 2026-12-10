@@ -7,6 +7,7 @@ import { listSpecs, loadSpec } from '../spec/loadSpec.js';
 import type { CliDeps } from './cliDeps.js';
 import { specWorkspace } from '../workspace/specWorkspace.js';
 import { askYes } from './prompter.js';
+import { stamped } from './stamped.js';
 
 export interface ReviewWorkspaces {
   repoRoot: string;
@@ -64,15 +65,18 @@ export async function offerReviewCommit(
   const problems = specProblems(input);
   if (problems.length > 0) {
     deps.stdout(
-      `Not committing: the review left an invalid spec — fix it, then commit and run again.\n` +
-        `${problems.join('\n')}\n`,
+      stamped(
+        deps.now(),
+        `Not committing: the review left an invalid spec — fix it, then commit and run again.\n` +
+          `${problems.join('\n')}\n`,
+      ),
     );
     return { kind: 'invalid' };
   }
   for (const path of await dirtyWorkspaces(input)) {
     if (dirtyBefore.includes(path)) continue;
     const question = `Commit the review changes in ${workspaceName(repoRoot, path)}?`;
-    if (!(await askYes(deps.prompter, question))) return { kind: 'declined', path };
+    if (!(await askYes(deps, question))) return { kind: 'declined', path };
     const git = createGit(path, input.run);
     await git.addAll();
     const scope = specs.length === 1 ? (specs[0] ?? 'specs') : 'specs';

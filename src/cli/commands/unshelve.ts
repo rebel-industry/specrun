@@ -20,6 +20,7 @@ import {
   warningLines,
   type CloseOverrides,
 } from './close.js';
+import { stamped } from '../stamped.js';
 
 function progressLine(step: UnshelveStep): string {
   switch (step.step) {
@@ -107,13 +108,13 @@ export function register(program: Command, deps: CliDeps, overrides: CloseOverri
               isAlive: overrides.isAlive ?? isProcessAlive,
               verifyLock: machineVerifyLock(deps),
               signal,
-              onProgress: (step) => deps.stdout(`${progressLine(step)}\n`),
+              onProgress: (step) => deps.stdout(stamped(deps.now(), `${progressLine(step)}\n`)),
               ...(resolver === null ? {} : { resolver }),
             },
           ),
         overrides.onSignal,
       );
-      deps.stdout(`${unshelveLines(name, result).join('\n')}\n`);
+      deps.stdout(stamped(deps.now(), `${unshelveLines(name, result).join('\n')}\n`));
       if (result.closed === null) return;
       await offerImprove({ repoRoot, config, archived: [name] }, deps, {
         ...(overrides.run === undefined ? {} : { run: overrides.run }),

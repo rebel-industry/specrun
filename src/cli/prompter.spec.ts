@@ -1,6 +1,6 @@
 import { PassThrough } from 'node:stream';
 import { describe, expect, it } from 'vitest';
-import { createPrompter, createTerminalPrompter } from './prompter.js';
+import { askYes, createPrompter, createTerminalPrompter } from './prompter.js';
 
 describe('createTerminalPrompter', () => {
   it('refs the input again, so a question after the Ink dashboard keeps node alive', async () => {
@@ -62,5 +62,23 @@ describe('Prompter.choose', () => {
     const { prompts, prompter } = scripted(['9', '1']);
     await expect(prompter.choose('Choice', options, '2')).resolves.toBe('1');
     expect(prompts).toHaveLength(2);
+  });
+});
+
+describe('askYes', () => {
+  it('stamps the question with the clock time, for whoever comes back to the terminal', async () => {
+    const prompts: string[] = [];
+    const prompter = createPrompter((prompt) => {
+      prompts.push(prompt);
+      return Promise.resolve('');
+    });
+
+    const yes = await askYes(
+      { prompter: () => prompter, now: () => new Date(2026, 11, 10, 18, 42, 3) },
+      'Run specrun close on the finished specs?',
+    );
+
+    expect(yes).toBe(true);
+    expect(prompts).toEqual(['18:42:03 Run specrun close on the finished specs? [Y/n] ']);
   });
 });
